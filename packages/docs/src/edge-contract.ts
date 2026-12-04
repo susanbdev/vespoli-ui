@@ -1,4 +1,4 @@
-import { defineRoute, s, toEndpointContract } from "@vespoli/contracts";
+import { defineRoute, s, toEndpointContract } from "../../contracts/src/schema.ts";
 
 export const EdgeDeploymentsListSchema = s.array(
   s.object({
