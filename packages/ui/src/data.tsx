@@ -59,7 +59,7 @@ export function PropertyItem({
   ...props
 }: PropertyItemProps) {
   const cls =
-    (mono ? "vui-PropertyItem--mono" : "") +
+    (mono ? "vui-property-item--mono" : "") +
     (className ? (mono ? " " : "") + className : "");
   if (term !== undefined || value !== undefined) {
     return (

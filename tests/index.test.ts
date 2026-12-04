@@ -174,7 +174,8 @@ describe("index -- public surface", () => {
       const streamHtml = renderToString(createVNode(ui[name], baseProps));
       assert.equal(streamHtml.replaceAll("<!-- -->", ""), staticHtml, name);
       assert.match(staticHtml, new RegExp(`^<${expectedTag}\\b`), `${name} honest HTML tag`);
-      assert.match(staticHtml, new RegExp(`\\bvui-${name}\\b`), `${name} class token`);
+      const kebabName = name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+      assert.match(staticHtml, new RegExp(`\\bvui-${kebabName}\\b`), `${name} class token`);
       assert.equal(/(?:^|\s)style=/i.test(staticHtml), false, `${name} inline style`);
       assert.equal(vecRe.test(staticHtml), false, `${name} vector markup`);
 
@@ -201,14 +202,14 @@ describe("index -- public surface", () => {
 
   it("handles SSR text boundaries, single-quote escaping, Iterables, camelCase/enumerated attrs, and form value semantics", () => {
     const vnode = createVNode(ui.Badge, { children: ["ring-", "", 1, "'s"] });
-    assert.equal(renderToStaticMarkup(vnode), '<span class="vui-Badge">ring-1&#x27;s</span>');
+    assert.equal(renderToStaticMarkup(vnode), '<span class="vui-badge">ring-1&#x27;s</span>');
     assert.equal(
       renderToString(vnode),
-      '<span class="vui-Badge">ring-<!-- -->1<!-- -->&#x27;s</span>'
+      '<span class="vui-badge">ring-<!-- -->1<!-- -->&#x27;s</span>'
     );
     assert.equal(
       renderToString(createVNode(ui.Badge, { children: ["", "solo", ""] })),
-      '<span class="vui-Badge">solo</span>'
+      '<span class="vui-badge">solo</span>'
     );
 
     const iterableKids = new Set([
@@ -217,7 +218,7 @@ describe("index -- public surface", () => {
     ]);
     assert.equal(
       renderToStaticMarkup(createVNode(ui.Stack, { children: iterableKids })),
-      '<div class="vui-Stack"><code class="vui-Code">a</code><code class="vui-Code">b</code></div>'
+      '<div class="vui-stack"><code class="vui-code">a</code><code class="vui-code">b</code></div>'
     );
 
     const cellHtml = renderMarkup(
@@ -232,7 +233,7 @@ describe("index -- public surface", () => {
     );
     assert.equal(
       cellHtml,
-      '<td colspan="2" rowspan="3" spellcheck="false" draggable="true" class="vui-TableCell">x</td>'
+      '<td colspan="2" rowspan="3" spellcheck="false" draggable="true" class="vui-table-cell">x</td>'
     );
 
     const inputHtml = renderMarkup(
@@ -246,13 +247,13 @@ describe("index -- public surface", () => {
     );
     assert.equal(
       inputHtml,
-      '<input readonly autofocus maxlength="64" autocomplete="off" value="seed" class="vui-Input">'
+      '<input readonly autofocus maxlength="64" autocomplete="off" value="seed" class="vui-input">'
     );
 
     const checkHtml = renderMarkup(
       createVNode(ui.Checkbox, { defaultChecked: true })
     );
-    assert.equal(checkHtml, '<input checked type="checkbox" class="vui-Checkbox">');
+    assert.equal(checkHtml, '<input checked type="checkbox" class="vui-checkbox">');
 
     const selectHtml = renderMarkup(
       createVNode(ui.Select, {
@@ -268,14 +269,14 @@ describe("index -- public surface", () => {
     );
     assert.equal(
       selectHtml,
-      '<select class="vui-Select"><optgroup label="Rings"><option value="a">Alpha</option><option value="b" selected>Beta</option></optgroup></select>'
+      '<select class="vui-select"><optgroup label="Rings"><option value="a">Alpha</option><option value="b" selected>Beta</option></optgroup></select>'
     );
 
     const renderTextLeaf = () => ["depth-", 2];
     const renderOuter = () => createVNode(renderTextLeaf, {});
     assert.equal(
       renderMarkup(createVNode(ui.Badge, { children: createVNode(renderOuter, {}) })),
-      '<span class="vui-Badge">depth-2</span>'
+      '<span class="vui-badge">depth-2</span>'
     );
 
     const renderMultiKids = () => [
@@ -285,7 +286,7 @@ describe("index -- public surface", () => {
     ];
     assert.equal(
       renderMarkup(createVNode(ui.Badge, { children: createVNode(renderMultiKids, {}) })),
-      '<span class="vui-Badge"><code class="vui-Code">one</code> + <code class="vui-Code">two</code></span>'
+      '<span class="vui-badge"><code class="vui-code">one</code> + <code class="vui-code">two</code></span>'
     );
 
     const shrinkHost = createRenderHost();
@@ -355,7 +356,7 @@ describe("index -- public surface", () => {
     assert.throws(() => throwHost.render(createVNode(failRender, {})), /boom/);
     assert.equal(
       renderToStaticMarkup(createVNode(ui.Dialog, { open: true, children: "ssr" })),
-      '<dialog data-vui-morph-target="dialog" class="vui-Dialog">ssr</dialog>'
+      '<dialog data-vui-morph-target="dialog" class="vui-dialog">ssr</dialog>'
     );
     assert.equal(leakedRuns, 0);
 

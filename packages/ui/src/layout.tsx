@@ -198,11 +198,11 @@ const HeadingBox = styled.h2<HeadingStyleProps>`
 
 const HEADING_SIZE_MAP: Readonly<Record<string, string>> = Object.freeze({
   __proto__: null,
-  xs: "vui-Heading--size-xs",
-  sm: "vui-Heading--size-sm",
-  md: "vui-Heading--size-md",
-  lg: "vui-Heading--size-lg",
-  xl: "vui-Heading--size-xl"
+  xs: "vui-heading--size-xs",
+  sm: "vui-heading--size-sm",
+  md: "vui-heading--size-md",
+  lg: "vui-heading--size-lg",
+  xl: "vui-heading--size-xl"
 } as unknown as Record<string, string>);
 
 export interface HeadingProps
@@ -226,7 +226,7 @@ export function Heading({
     ? HEADING_SIZE_MAP[String(size)]!
     : HEADING_SIZE_MAP.md!;
   const cls =
-    "vui-Heading " + sizeCls + (className ? " " + className : "");
+    "vui-heading " + sizeCls + (className ? " " + className : "");
   if (level === 1) return <h1 {...props} className={cls} />;
   if (level === 3) return <h3 {...props} className={cls} />;
   if (level === 4) return <h4 {...props} className={cls} />;
@@ -319,7 +319,7 @@ export function Crumb({
       <span
         {...spanProps}
         aria-current={ariaCurrent}
-        className={"vui-Crumb" + (className ? " " + className : "")}
+        className={"vui-crumb" + (className ? " " + className : "")}
       />
     );
   }

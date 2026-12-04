@@ -194,10 +194,10 @@ describe("overlay -- Dialog specifics", () => {
     assert.equal(closes, 1, "programmatic close already controlled by the open prop");
   });
 
-  it("uses the plain vui-Dialog class", () => {
+  it("uses the plain vui-dialog class", () => {
     assert.equal(
       mountElement(createVNode(overlay.Dialog, { open: false, className: "k" })).el.className,
-      "vui-Dialog k"
+      "vui-dialog k"
     );
   });
 });
@@ -206,14 +206,14 @@ describe("overlay -- Inspector specifics", () => {
   it("maps drawer edge with a right default and fallback", () => {
     const readInspectorClass = (drawer: unknown) =>
       mountElement(createVNode(overlay.Inspector, { open: false, drawer })).el.className;
-    assert.equal(readInspectorClass(undefined), "vui-Inspector vui-Inspector--drawer-right");
-    assert.equal(readInspectorClass("right"), "vui-Inspector vui-Inspector--drawer-right");
-    assert.equal(readInspectorClass("bottom"), "vui-Inspector vui-Inspector--drawer-bottom");
-    assert.equal(readInspectorClass("left"), "vui-Inspector vui-Inspector--drawer-right");
-    assert.equal(readInspectorClass("constructor"), "vui-Inspector vui-Inspector--drawer-right");
+    assert.equal(readInspectorClass(undefined), "vui-inspector vui-inspector--drawer-right");
+    assert.equal(readInspectorClass("right"), "vui-inspector vui-inspector--drawer-right");
+    assert.equal(readInspectorClass("bottom"), "vui-inspector vui-inspector--drawer-bottom");
+    assert.equal(readInspectorClass("left"), "vui-inspector vui-inspector--drawer-right");
+    assert.equal(readInspectorClass("constructor"), "vui-inspector vui-inspector--drawer-right");
     assert.equal(
       mountElement(createVNode(overlay.Inspector, { open: false, drawer: "bottom", className: "k" })).el.className,
-      "vui-Inspector vui-Inspector--drawer-bottom k"
+      "vui-inspector vui-inspector--drawer-bottom k"
     );
   });
 

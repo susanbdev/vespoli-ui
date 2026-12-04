@@ -312,7 +312,7 @@ const SegmentBox = styled.button.attrs({ type: "button", role: "radio" })`
     color: ${t.color.text};
   }
 
-  &.vui-Segment--compact {
+  &.vui-segment--compact {
     padding: 2px ${t.space[2]};
   }
 `;
@@ -335,7 +335,7 @@ export function Segment({
   ...props
 }: SegmentProps) {
   const cls =
-    (compact ? "vui-Segment--compact" : "") +
+    (compact ? "vui-segment--compact" : "") +
     (className ? (compact ? " " : "") + className : "");
   return (
     <SegmentBox
@@ -370,7 +370,7 @@ const TabBox = styled.button.attrs({ type: "button", role: "tab" })`
 
   &[aria-selected="true"] {
     color: ${t.color.text};
-    border-bottom-color: ${t.color.accent};
+    border-bottom-color: ${t.color.primary};
   }
 `;
 
@@ -451,7 +451,7 @@ export function Pagination({
     <PaginationBox {...props} className={className}>
       <button
         type="button"
-        className="vui-Button vui-Button--compact"
+        className="vui-button vui-button--compact"
         disabled={!hasPrev}
         onClick={onPrev}
       >
@@ -460,7 +460,7 @@ export function Pagination({
       {summary ? <span>{summary}</span> : null}
       <button
         type="button"
-        className="vui-Button vui-Button--compact"
+        className="vui-button vui-button--compact"
         disabled={!hasNext}
         onClick={onNext}
       >

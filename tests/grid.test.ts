@@ -11,27 +11,27 @@ import {
 const grid = await loadModule("grid");
 
 describe("grid -- Container", () => {
-  it("renders a bare vui-Container div by default", () => {
+  it("renders a bare vui-container div by default", () => {
     assert.equal(
       renderMarkup(createVNode(grid.Container, { children: "x" })),
-      '<div class="vui-Container">x</div>'
+      '<div class="vui-container">x</div>'
     );
   });
 
   it("maps fluid=true and breakpoint strings to static modifier classes", () => {
     const listFluidClasses = (fluid: unknown) =>
       readClasses(mountElement(createVNode(grid.Container, { fluid })).el);
-    assert.deepEqual(listFluidClasses(true), ["vui-Container", "vui-Container--fluid"]);
-    assert.deepEqual(listFluidClasses(false), ["vui-Container"]);
+    assert.deepEqual(listFluidClasses(true), ["vui-container", "vui-container--fluid"]);
+    assert.deepEqual(listFluidClasses(false), ["vui-container"]);
     for (const bp of ["sm", "md", "lg", "xl", "xxl"]) {
-      assert.deepEqual(listFluidClasses(bp), ["vui-Container", `vui-Container--fluid-${bp}`]);
+      assert.deepEqual(listFluidClasses(bp), ["vui-container", `vui-container--fluid-${bp}`]);
     }
   });
 
   it("ignores unknown and prototype-key fluid values", () => {
     for (const bad of ["huge", "__proto__", "constructor", "toString", "", 3, null]) {
       const { el } = mountElement(createVNode(grid.Container, { fluid: bad }));
-      assert.equal(el.className, "vui-Container", `fluid=${String(bad)} leaked a class`);
+      assert.equal(el.className, "vui-container", `fluid=${String(bad)} leaked a class`);
     }
   });
 
@@ -45,7 +45,7 @@ describe("grid -- Container", () => {
         dangerouslySetInnerHTML: { __html: "<b>x</b>" }
       })
     );
-    assert.equal(el.className, "vui-Container extra");
+    assert.equal(el.className, "vui-container extra");
     assert.equal(el.getAttribute("id"), "main");
     assert.equal(el.getAttribute("data-testid"), "c");
     assert.equal(el.getAttribute("style"), null);
@@ -61,19 +61,19 @@ describe("grid -- Row", () => {
     );
     assert.equal(
       el.className,
-      "vui-Row vui-g-3 vui-gy-2 vui-Row--align-center mine"
+      "vui-row vui-g-3 vui-gy-2 vui-row--align-center mine"
     );
   });
 
   it("emits gutter 0..6, rowGutter 0..6, and every valid align token", () => {
     for (const g of [0, 1, 2, 3, 4, 5, 6]) {
-      assert.equal(mountElement(createVNode(grid.Row, { gutter: g })).el.className, `vui-Row vui-g-${g}`);
-      assert.equal(mountElement(createVNode(grid.Row, { rowGutter: g })).el.className, `vui-Row vui-gy-${g}`);
+      assert.equal(mountElement(createVNode(grid.Row, { gutter: g })).el.className, `vui-row vui-g-${g}`);
+      assert.equal(mountElement(createVNode(grid.Row, { rowGutter: g })).el.className, `vui-row vui-gy-${g}`);
     }
     for (const align of ["start", "center", "end", "stretch"]) {
       assert.equal(
         mountElement(createVNode(grid.Row, { align })).el.className,
-        `vui-Row vui-Row--align-${align}`
+        `vui-row vui-row--align-${align}`
       );
     }
   });
@@ -82,7 +82,7 @@ describe("grid -- Row", () => {
     const { el } = mountElement(
       createVNode(grid.Row, { gutter: 7, rowGutter: -1, align: "constructor" })
     );
-    assert.equal(el.className, "vui-Row");
+    assert.equal(el.className, "vui-row");
   });
 });
 
@@ -106,7 +106,7 @@ describe("grid -- Col", () => {
     );
     assert.equal(
       el.className,
-      "vui-Col vui-c-xs-12 vui-c-sm-10 vui-c-md-8 vui-c-lg-6 vui-c-xl-4 vui-c-xxl-full " +
+      "vui-col vui-c-xs-12 vui-c-sm-10 vui-c-md-8 vui-c-lg-6 vui-c-xl-4 vui-c-xxl-full " +
         "vui-o-xs-0 vui-o-sm-1 vui-o-md-2 vui-o-lg-3 vui-o-xl-4 vui-o-xxl-11"
     );
   });
@@ -115,7 +115,7 @@ describe("grid -- Col", () => {
     const { el } = mountElement(
       createVNode(grid.Col, { xs: 0, sm: 13, md: "constructor", offsetXs: 12, offsetLg: -1 })
     );
-    assert.equal(el.className, "vui-Col");
+    assert.equal(el.className, "vui-col");
   });
 
   it("strips style and raw HTML sinks on Row and Col as well as Container", () => {
@@ -146,9 +146,9 @@ describe("grid -- Col", () => {
     );
     assert.equal(
       html,
-      '<div class="vui-Container"><div class="vui-Row vui-g-2">' +
-        '<div class="vui-Col vui-c-md-8">main</div>' +
-        '<div class="vui-Col vui-c-md-4">side</div></div></div>'
+      '<div class="vui-container"><div class="vui-row vui-g-2">' +
+        '<div class="vui-col vui-c-md-8">main</div>' +
+        '<div class="vui-col vui-c-md-4">side</div></div></div>'
     );
     assert.ok(!html.includes("style="));
   });

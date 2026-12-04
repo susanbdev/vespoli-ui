@@ -1,9 +1,11 @@
 # vespoli-ui API Reference (v1.0)
 
-Imports: `import { Button, Container, Row, Col, Dialog, transitionTo } from 'vespoli-ui'` + `import 'vespoli-ui/styles.css'`.
+Imports: `import { Button, Form, Field, Input } from 'vespoli-ui'` or `import Button from 'vespoli-ui/Button'` + `import 'vespoli-ui/css/Button.css'` (or `import 'vespoli-ui/styles.css'`).
+Optional packages: `@vespoli/styled`, `@vespoli/lifecycle`, `@vespoli/data`, `@vespoli/contracts`.
+Per-component agent manifests: `vespoli-ui/manifests/<Component>.json`.
 Rules: 0 providers, native HTML props (`onClick`, `disabled`, `open`, `onClose`), 0 inline `style`, 0 `dangerouslySetInnerHTML`, 0 vector tags, `<IconButton aria-label="...">` required.
-Helpers: `transitionTo(fn, { direction? })`, `trackOrigin(doc?)`, `moveFocus(el, idx)`, `decimateMinMax(f32, widthPx)`.
-Layers: `@layer vui.reset, vui.tokens, vui.grid, vui.components, vui.transitions, vui.utilities;`
+Selectors: kebab-case `.vui-<component>`, `.vui-<component>__<fragment>`, `.vui-<component>--<modifier>`.
+Layers: `@layer vui.reset, vui.tokens, vui.typography, vui.grid, vui.components, vui.transitions, vui.utilities;`
 SCSS: `@use 'vespoli-ui/scss' with ($ButtonPaddingX: 10px, $color-accent: #38bdf8);`
 
 ## Primitives (66)

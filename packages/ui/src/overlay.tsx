@@ -136,8 +136,8 @@ const InspectorBox = styled.dialog<InspectorStyle>`
 
 const INSPECTOR_DRAWER_MAP: Readonly<Record<string, string>> = Object.freeze({
   __proto__: null,
-  right: "vui-Inspector--drawer-right",
-  bottom: "vui-Inspector--drawer-bottom"
+  right: "vui-inspector--drawer-right",
+  bottom: "vui-inspector--drawer-bottom"
 } as unknown as Record<string, string>);
 
 export interface InspectorProps

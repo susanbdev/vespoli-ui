@@ -409,8 +409,8 @@ describe("canvas -- connectCanvas", () => {
 
 describe("canvas -- components", () => {
   const WORKER_COMPONENTS: ReadonlyArray<readonly [string, string, string]> = [
-    ["CanvasStage", "vui-CanvasStage", "stage"],
-    ["HeatmapCanvas", "vui-HeatmapCanvas", "heatmap"]
+    ["CanvasStage", "vui-canvas-stage", "stage"],
+    ["HeatmapCanvas", "vui-heatmap-canvas", "heatmap"]
   ];
 
   for (const [name, cls, mode] of WORKER_COMPONENTS) {
@@ -513,7 +513,7 @@ describe("canvas -- components", () => {
   it("RangeBar renders a decorative canvas via SSR, streams range data to an attached channel, and disposes on unmount", () => {
     assert.equal(
       renderMarkup(createVNode(canvas.RangeBar, { className: "k" })),
-      '<canvas aria-hidden="true" class="vui-RangeBar k"></canvas>'
+      '<canvas aria-hidden="true" class="vui-range-bar k"></canvas>'
     );
 
     const created: Array<ReturnType<typeof createPort>> = [];

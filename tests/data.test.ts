@@ -17,14 +17,14 @@ describe("data -- Properties and PropertyItem", () => {
   it("Properties is a description list", () => {
     assert.equal(
       renderMarkup(createVNode(data.Properties, { children: [] })),
-      '<dl class="vui-Properties"></dl>'
+      '<dl class="vui-properties"></dl>'
     );
   });
 
   it("PropertyItem renders dt/dd from term and value", () => {
     assert.equal(
       renderMarkup(createVNode(data.PropertyItem, { term: "Ring", value: "1" })),
-      '<div class="vui-PropertyItem"><dt>Ring</dt><dd>1</dd></div>'
+      '<div class="vui-property-item"><dt>Ring</dt><dd>1</dd></div>'
     );
   });
 
@@ -47,12 +47,12 @@ describe("data -- Properties and PropertyItem", () => {
         ]
       })
     );
-    assert.equal(el.className, "vui-PropertyItem vui-PropertyItem--mono k");
+    assert.equal(el.className, "vui-property-item vui-property-item--mono k");
     assert.equal(el.elementChildren.length, 2);
     assert.equal(el.elementChildren[0]!.children[0], "custom");
     assert.equal(
       mountElement(createVNode(data.PropertyItem, { className: "k", term: "a", value: "b" })).el.className,
-      "vui-PropertyItem k"
+      "vui-property-item k"
     );
   });
 
@@ -74,23 +74,23 @@ describe("data -- Disclosure, Summary, Code, CodeBlock, Empty", () => {
           children: createVNode(data.Summary, { children: "More" })
         })
       ),
-      '<details class="vui-Disclosure"><summary class="vui-Summary">More</summary></details>'
+      '<details class="vui-disclosure"><summary class="vui-summary">More</summary></details>'
     );
     assert.equal(
       renderMarkup(createVNode(data.Code, { children: "a<b" })),
-      '<code class="vui-Code">a&lt;b</code>'
+      '<code class="vui-code">a&lt;b</code>'
     );
     assert.equal(
       renderMarkup(createVNode(data.Empty, { children: "None" })),
-      '<section class="vui-Empty">None</section>'
+      '<section class="vui-empty">None</section>'
     );
   });
 
   it("CodeBlock is a pre element with an opt-in wrap modifier", () => {
-    assert.equal(mountElement(createVNode(data.CodeBlock, {})).el.className, "vui-CodeBlock");
+    assert.equal(mountElement(createVNode(data.CodeBlock, {})).el.className, "vui-code-block");
     const wrapped = mountElement(createVNode(data.CodeBlock, { wrap: true, className: "k" })).el;
     assert.equal(wrapped.tagName, "PRE");
-    assert.equal(wrapped.className, "vui-CodeBlock vui-CodeBlock--wrap k");
+    assert.equal(wrapped.className, "vui-code-block vui-code-block--wrap k");
     assert.equal(wrapped.getAttribute("wrap"), null);
   });
 
@@ -104,7 +104,7 @@ describe("data -- JsonTree", () => {
   it("renders objects as a tree of labelled treeitems with quoted string leaves", () => {
     assert.equal(
       renderTree({ data: { name: "ledger", ok: true, n: 3, none: null } }),
-      '<ul role="tree" class="vui-JsonTree">' +
+      '<ul role="tree" class="vui-json-tree">' +
         '<li role="treeitem"><span>name: </span><span>&quot;ledger&quot;</span></li>' +
         '<li role="treeitem"><span>ok: </span><span>true</span></li>' +
         '<li role="treeitem"><span>n: </span><span>3</span></li>' +
@@ -115,7 +115,7 @@ describe("data -- JsonTree", () => {
   it("renders nested arrays and objects as expanded groups keyed by index", () => {
     assert.equal(
       renderTree({ data: { rows: [10, "x"] } }),
-      '<ul role="tree" class="vui-JsonTree">' +
+      '<ul role="tree" class="vui-json-tree">' +
         '<li role="treeitem" aria-expanded="true"><span>rows:</span>' +
         '<ul role="group">' +
         '<li role="treeitem"><span>0: </span><span>10</span></li>' +
@@ -214,7 +214,7 @@ describe("data -- JsonTree", () => {
       })
     );
     assert.equal(el.getAttribute("role"), "tree");
-    assert.equal(el.className, "vui-JsonTree k");
+    assert.equal(el.className, "vui-json-tree k");
     assert.equal(el.elementChildren.length, 1);
     assert.equal(el.elementChildren[0]!.children[0], "manual");
   });

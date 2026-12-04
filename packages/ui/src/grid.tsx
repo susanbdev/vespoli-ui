@@ -8,11 +8,11 @@ export type RowAlign = "start" | "center" | "end" | "stretch";
 
 const FLUID_CLASS_MAP: Readonly<Record<string, string>> = Object.freeze({
   __proto__: null,
-  sm: " vui-Container--fluid-sm",
-  md: " vui-Container--fluid-md",
-  lg: " vui-Container--fluid-lg",
-  xl: " vui-Container--fluid-xl",
-  xxl: " vui-Container--fluid-xxl"
+  sm: " vui-container--fluid-sm",
+  md: " vui-container--fluid-md",
+  lg: " vui-container--fluid-lg",
+  xl: " vui-container--fluid-xl",
+  xxl: " vui-container--fluid-xxl"
 } as unknown as Record<string, string>);
 
 const GUTTER_MAP: Readonly<Record<string, string>> = Object.freeze({
@@ -28,10 +28,10 @@ const GUTTER_MAP: Readonly<Record<string, string>> = Object.freeze({
 
 const ROW_ALIGN_MAP: Readonly<Record<string, string>> = Object.freeze({
   __proto__: null,
-  start: " vui-Row--align-start",
-  center: " vui-Row--align-center",
-  end: " vui-Row--align-end",
-  stretch: " vui-Row--align-stretch"
+  start: " vui-row--align-start",
+  center: " vui-row--align-center",
+  end: " vui-row--align-end",
+  stretch: " vui-row--align-stretch"
 } as unknown as Record<string, string>);
 
 const VALID_SPAN_MAP: Readonly<Record<string, string>> = Object.freeze({
@@ -96,14 +96,14 @@ export function Container({
 }: ContainerProps) {
   const fluidCls =
     fluid === true
-      ? " vui-Container--fluid"
+      ? " vui-container--fluid"
       : typeof fluid === "string" && Object.hasOwn(FLUID_CLASS_MAP, fluid)
         ? FLUID_CLASS_MAP[fluid]!
         : "";
   return (
     <div
       {...props}
-      className={"vui-Container" + fluidCls + (className ? " " + className : "")}
+      className={"vui-container" + fluidCls + (className ? " " + className : "")}
     />
   );
 }
@@ -140,7 +140,7 @@ export function Row({
       ? ROW_ALIGN_MAP[String(align)]!
       : "";
   const cls =
-    "vui-Row" + gTok + gyTok + alignTok + (className ? " " + className : "");
+    "vui-row" + gTok + gyTok + alignTok + (className ? " " + className : "");
   return <div {...props} className={cls} />;
 }
 
@@ -182,7 +182,7 @@ export function Col({
   ...props
 }: ColProps) {
   const cls =
-    "vui-Col" +
+    "vui-col" +
     spanCls("xs", xs) +
     spanCls("sm", sm) +
     spanCls("md", md) +

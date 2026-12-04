@@ -241,7 +241,7 @@ export function Chip({
   ...props
 }: ChipProps) {
   const cls =
-    (operator === "not" ? "vui-Chip--operator-not" : "") +
+    (operator === "not" ? "vui-chip--operator-not" : "") +
     (className ? (operator === "not" ? " " : "") + className : "");
   return (
     <ChipBox

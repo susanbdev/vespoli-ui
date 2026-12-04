@@ -14,19 +14,19 @@ describe("controls -- Button and IconButton", () => {
   it("Button defaults to type=button, secondary variant, and enabled", () => {
     assert.equal(
       renderMarkup(createVNode(controls.Button, { children: "Save" })),
-      '<button type="button" class="vui-Button">Save</button>'
+      '<button type="button" class="vui-button">Save</button>'
     );
   });
 
   it("Button maps each variant to a static class and ignores unknown variants", () => {
     const readVariantClass = (variant: unknown) =>
       mountElement(createVNode(controls.Button, { variant })).el.className;
-    assert.equal(readVariantClass("primary"), "vui-Button vui-Button--variant-primary");
-    assert.equal(readVariantClass("secondary"), "vui-Button");
-    assert.equal(readVariantClass("quiet"), "vui-Button vui-Button--variant-quiet");
-    assert.equal(readVariantClass("danger"), "vui-Button vui-Button--variant-danger");
-    assert.equal(readVariantClass("constructor"), "vui-Button");
-    assert.equal(readVariantClass("__proto__"), "vui-Button");
+    assert.equal(readVariantClass("primary"), "vui-button vui-button--variant-primary");
+    assert.equal(readVariantClass("secondary"), "vui-button");
+    assert.equal(readVariantClass("quiet"), "vui-button vui-button--variant-quiet");
+    assert.equal(readVariantClass("danger"), "vui-button vui-button--variant-danger");
+    assert.equal(readVariantClass("constructor"), "vui-button");
+    assert.equal(readVariantClass("__proto__"), "vui-button");
   });
 
   it("Button allows type=submit and compact, and forwards click handlers", () => {
@@ -42,7 +42,7 @@ describe("controls -- Button and IconButton", () => {
       })
     );
     assert.equal(el.getAttribute("type"), "submit");
-    assert.equal(el.className, "vui-Button vui-Button--compact k");
+    assert.equal(el.className, "vui-button vui-button--compact k");
     fireListener(el, "click");
     assert.equal(clicks, 1);
   });
@@ -61,7 +61,7 @@ describe("controls -- Button and IconButton", () => {
     assert.equal(enabled.disabled, false);
   });
 
-  it("IconButton shares Button styling, adds vui-IconButton, and honors loading/disabled", () => {
+  it("IconButton shares Button styling, adds vui-icon-button, and honors loading/disabled", () => {
     const { el } = mountElement(
       createVNode(controls.IconButton, { "aria-label": "Close", variant: "danger", compact: true })
     );
@@ -69,7 +69,7 @@ describe("controls -- Button and IconButton", () => {
     assert.equal(el.getAttribute("aria-label"), "Close");
     assert.equal(
       el.className,
-      "vui-Button vui-IconButton vui-Button--variant-danger vui-Button--compact"
+      "vui-button vui-icon-button vui-button--variant-danger vui-button--compact"
     );
     assert.equal(el.getAttribute("type"), "button");
 
@@ -92,13 +92,13 @@ describe("controls -- Input, Select, Checkbox, Label", () => {
   it("Input renders a void input with modifiers and aria-invalid only when invalid", () => {
     assert.equal(
       renderMarkup(createVNode(controls.Input, { name: "q", placeholder: "Search" })),
-      '<input name="q" placeholder="Search" class="vui-Input">'
+      '<input name="q" placeholder="Search" class="vui-input">'
     );
     const { el } = mountElement(
       createVNode(controls.Input, { invalid: true, mono: true, compact: true })
     );
     assert.equal(el.getAttribute("aria-invalid"), "true");
-    assert.equal(el.className, "vui-Input vui-Input--compact vui-Input--mono");
+    assert.equal(el.className, "vui-input vui-input--compact vui-input--mono");
     assert.equal(el.getAttribute("invalid"), null);
   });
 
@@ -115,7 +115,7 @@ describe("controls -- Input, Select, Checkbox, Label", () => {
     );
     assert.equal(
       html,
-      '<select aria-invalid="true" class="vui-Select vui-Select--compact">' +
+      '<select aria-invalid="true" class="vui-select vui-select--compact">' +
         '<option value="a">A</option><option value="b">B</option></select>'
     );
   });
@@ -126,7 +126,7 @@ describe("controls -- Input, Select, Checkbox, Label", () => {
     assert.equal(el.getAttribute("type"), "checkbox");
     assert.equal(el.getAttribute("aria-invalid"), "true");
     assert.equal(el.getAttribute("checked"), "");
-    assert.equal(el.className, "vui-Checkbox");
+    assert.equal(el.className, "vui-checkbox");
     const radio = mountElement(createVNode(controls.Checkbox, { type: "radio" })).el;
     assert.equal(radio.getAttribute("type"), "radio");
   });
@@ -134,7 +134,7 @@ describe("controls -- Input, Select, Checkbox, Label", () => {
   it("Label renders for-association and muted modifier", () => {
     assert.equal(
       renderMarkup(createVNode(controls.Label, { htmlFor: "q", muted: true, children: "Query" })),
-      '<label for="q" class="vui-Label vui-Label--muted">Query</label>'
+      '<label for="q" class="vui-label vui-label--muted">Query</label>'
     );
   });
 });
@@ -144,20 +144,20 @@ describe("controls -- Field, FieldHint, FieldError, RangeField", () => {
     for (const gap of [1, 2, 3]) {
       assert.equal(
         mountElement(createVNode(controls.Field, { gap })).el.className,
-        `vui-Field vui-Field--gap-${gap}`
+        `vui-field vui-field--gap-${gap}`
       );
     }
-    assert.equal(mountElement(createVNode(controls.Field, { gap: 9 })).el.className, "vui-Field");
+    assert.equal(mountElement(createVNode(controls.Field, { gap: 9 })).el.className, "vui-field");
   });
 
   it("FieldHint is a paragraph and FieldError defaults to role=alert", () => {
     assert.equal(
       renderMarkup(createVNode(controls.FieldHint, { children: "hint" })),
-      '<p class="vui-FieldHint">hint</p>'
+      '<p class="vui-field-hint">hint</p>'
     );
     assert.equal(
       renderMarkup(createVNode(controls.FieldError, { children: "bad" })),
-      '<p role="alert" class="vui-FieldError">bad</p>'
+      '<p role="alert" class="vui-field-error">bad</p>'
     );
     assert.equal(
       mountElement(createVNode(controls.FieldError, { role: "status" })).el.getAttribute("role"),
@@ -166,10 +166,10 @@ describe("controls -- Field, FieldHint, FieldError, RangeField", () => {
   });
 
   it("RangeField supports compact", () => {
-    assert.equal(mountElement(createVNode(controls.RangeField, {})).el.className, "vui-RangeField");
+    assert.equal(mountElement(createVNode(controls.RangeField, {})).el.className, "vui-range-field");
     assert.equal(
       mountElement(createVNode(controls.RangeField, { compact: true })).el.className,
-      "vui-RangeField vui-RangeField--compact"
+      "vui-range-field vui-range-field--compact"
     );
   });
 });
@@ -178,24 +178,24 @@ describe("controls -- Segments, Tabs, TabPanel", () => {
   it("Segments is a radiogroup with role override support and Segment encodes active roving tabindex", () => {
     const group = mountElement(createVNode(controls.Segments, {})).el;
     assert.equal(group.getAttribute("role"), "radiogroup");
-    assert.equal(group.className, "vui-Segments");
+    assert.equal(group.className, "vui-segments");
     const customGroup = mountElement(
       createVNode(controls.Segments, { role: "group", className: "k" })
     ).el;
     assert.equal(customGroup.getAttribute("role"), "group");
-    assert.equal(customGroup.className, "vui-Segments k");
+    assert.equal(customGroup.className, "vui-segments k");
 
     const on = mountElement(createVNode(controls.Segment, { active: true, children: "A" })).el;
     assert.equal(on.getAttribute("role"), "radio");
     assert.equal(on.getAttribute("type"), "button");
     assert.equal(on.getAttribute("aria-checked"), "true");
     assert.equal(on.getAttribute("tabindex"), "0");
-    assert.equal(on.className, "vui-Segment");
+    assert.equal(on.className, "vui-segment");
 
     const off = mountElement(createVNode(controls.Segment, { compact: true, className: "k" })).el;
     assert.equal(off.getAttribute("aria-checked"), "false");
     assert.equal(off.getAttribute("tabindex"), "-1");
-    assert.equal(off.className, "vui-Segment vui-Segment--compact k");
+    assert.equal(off.className, "vui-segment vui-segment--compact k");
   });
 
   it("Tabs is a tablist and Tab encodes selection with aria-selected and tabindex", () => {
@@ -207,7 +207,7 @@ describe("controls -- Segments, Tabs, TabPanel", () => {
     const unsel = mountElement(createVNode(controls.Tab, { className: "k" })).el;
     assert.equal(unsel.getAttribute("aria-selected"), "false");
     assert.equal(unsel.getAttribute("tabindex"), "-1");
-    assert.equal(unsel.className, "vui-Tab k");
+    assert.equal(unsel.className, "vui-tab k");
   });
 
   it("TabPanel is a focusable tabpanel section", () => {
@@ -238,7 +238,7 @@ describe("controls -- Pagination", () => {
   it("renders an empty labelled nav when given no controls", () => {
     assert.equal(
       renderMarkup(createVNode(controls.Pagination, {})),
-      '<nav aria-label="Pagination" class="vui-Pagination"></nav>'
+      '<nav aria-label="Pagination" class="vui-pagination"></nav>'
     );
   });
 
@@ -272,7 +272,7 @@ describe("controls -- Pagination", () => {
     assert.equal(summary!.children[0], "1-25 of 90");
     assert.equal(next!.children[0], "Next");
     assert.equal(next!.disabled, false);
-    assert.equal(prev!.className, "vui-Button vui-Button--compact");
+    assert.equal(prev!.className, "vui-button vui-button--compact");
     fireListener(next!, "click");
     assert.deepEqual(calls, ["next"]);
 
@@ -301,10 +301,10 @@ describe("controls -- Pagination", () => {
     );
     assert.equal(
       renderMarkup(createVNode(controls.Pagination, { summary: "Page 1" })),
-      '<nav aria-label="Pagination" class="vui-Pagination">' +
-        '<button type="button" class="vui-Button vui-Button--compact" disabled>Previous</button>' +
+      '<nav aria-label="Pagination" class="vui-pagination">' +
+        '<button type="button" class="vui-button vui-button--compact" disabled>Previous</button>' +
         "<span>Page 1</span>" +
-        '<button type="button" class="vui-Button vui-Button--compact" disabled>Next</button></nav>'
+        '<button type="button" class="vui-button vui-button--compact" disabled>Next</button></nav>'
     );
   });
 });

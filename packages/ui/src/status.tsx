@@ -200,9 +200,9 @@ const IconBox = styled.span.attrs({ "aria-hidden": "true" })`
   color: currentColor;
   flex-shrink: 0;
 
-  &.vui-Icon--size-sm { font-size: 12px; }
-  &.vui-Icon--size-md { font-size: 16px; }
-  &.vui-Icon--size-lg { font-size: 20px; }
+  &.vui-icon--size-sm { font-size: 12px; }
+  &.vui-icon--size-md { font-size: 16px; }
+  &.vui-icon--size-lg { font-size: 20px; }
 
   &[data-glyph="font"] {
     font-family: "vui-glyphs";
@@ -274,9 +274,9 @@ const GLYPH_CHAR_MAP: Readonly<Record<string, string>> = Object.freeze({
 
 const ICON_SIZE_MAP: Readonly<Record<string, string>> = Object.freeze({
   __proto__: null,
-  sm: "vui-Icon--size-sm",
-  md: "vui-Icon--size-md",
-  lg: "vui-Icon--size-lg"
+  sm: "vui-icon--size-sm",
+  md: "vui-icon--size-md",
+  lg: "vui-icon--size-lg"
 } as unknown as Record<string, string>);
 
 export interface IconProps

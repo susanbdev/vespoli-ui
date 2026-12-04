@@ -8,6 +8,8 @@
     "./ast-pass": "./src/ast-pass.ts",
     "./scss-emitter": "./src/scss-emitter.ts",
     "./css-builder": "./src/css-builder.ts",
+    "./fonts": "./src/fonts.ts",
+    "./manifests": "./src/manifests.ts",
     "./vite": "./src/vite.ts",
     "./esbuild": "./src/esbuild.ts"
   }

@@ -4,14 +4,16 @@ import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import {
   buildAgentManifest,
+  buildAssetManifest,
   buildCssArtifacts,
+  buildTokenManifest,
   compileModule,
-  compileScssFile,
+  createDeterministicSourceMap,
   emitScssBundle
 } from "../packages/styled-compiler/src/index.ts";
 import type {
   ComponentAst,
-  ComponentManifestEntry
+  ExplicitSpecInput
 } from "../packages/styled-compiler/src/index.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -35,7 +37,7 @@ const SOURCE_MODULES = [
   "index.ts"
 ] as const;
 
-const EXPLICIT_COMPONENT_SPECS: ReadonlyArray<ComponentManifestEntry> = [
+const EXPLICIT_COMPONENT_SPECS: ReadonlyArray<ExplicitSpecInput> = [
   {
     name: "Container",
     tag: "<div>",
@@ -274,7 +276,10 @@ export function buildAll(): {
     const stem = fileName.replace(/\.(tsx|ts)$/, "");
     const raw = fs.readFileSync(absPath, "utf8");
 
-    const compiled = compileModule(raw, stem, { isUiPackage: true });
+    const compiled = compileModule(raw, stem, {
+      isUiPackage: true,
+      emitPerComponentReexports: true
+    });
     if (compiled.diagnostics.length > 0) {
       const formatted = compiled.diagnostics
         .map((d) => `${fileName}:${d.line ?? 0} ${d.code}: ${d.message}`)
@@ -283,12 +288,18 @@ export function buildAll(): {
     }
 
     fs.writeFileSync(path.join(esmDir, `${stem}.js`), compiled.esmCode, "utf8");
+    fs.writeFileSync(
+      path.join(esmDir, `${stem}.js.map`),
+      createDeterministicSourceMap(`${stem}.js`, `../../packages/ui/src/${fileName}`),
+      "utf8"
+    );
 
     const modSubDir = path.join(esmDir, stem);
     for (const [compName, singleJs] of Object.entries(compiled.perComponentEsm)) {
       fs.mkdirSync(modSubDir, { recursive: true });
       fs.writeFileSync(path.join(modSubDir, `${compName}.js`), singleJs, "utf8");
-      componentModuleMap.set(compName, `../${stem}.js`);
+      // Point subpath directly to isolated single-component ESM module!
+      componentModuleMap.set(compName, `../${stem}/${compName}.js`);
     }
 
     for (const comp of compiled.components) {
@@ -298,7 +309,6 @@ export function buildAll(): {
       }
     }
 
-    // Detect custom exported PascalCase components in module (e.g. Container, Row, Col, Heading, Crumb)
     const fnExports = raw.matchAll(/export\s+(?:function|const)\s+([A-Z][A-Za-z0-9_]*)\b/g);
     for (const match of fnExports) {
       const exportedName = match[1];
@@ -314,7 +324,7 @@ export function buildAll(): {
       : relTarget;
     fs.writeFileSync(
       path.join(subpathsDir, `${compName}.js`),
-      `export { ${compName} } from ${JSON.stringify(normalizedTarget)};\n`,
+      `export { ${compName}, ${compName} as default } from ${JSON.stringify(normalizedTarget)};\n`,
       "utf8"
     );
   }
@@ -332,16 +342,6 @@ export function buildAll(): {
     allComponents
   );
 
-  // Emit Grid CSS files in dist/css/ from _grid.scss
-  const compiledGridCss = compileScssFile(path.join(scssDir, "_grid.scss"), true);
-  for (const gridName of ["Container", "Row", "Col"]) {
-    fs.writeFileSync(
-      path.join(ROOT_DIST, "css", `${gridName}.css`),
-      compiledGridCss,
-      "utf8"
-    );
-  }
-
   const { manifest, agentMarkdown } = buildAgentManifest(
     allComponents,
     EXPLICIT_COMPONENT_SPECS
@@ -351,6 +351,50 @@ export function buildAll(): {
     JSON.stringify(manifest, null, 2) + "\n",
     "utf8"
   );
+
+  const perCompManifestDir = path.join(ROOT_DIST, "manifests");
+  fs.mkdirSync(perCompManifestDir, { recursive: true });
+  for (const entry of manifest.components) {
+    const singleRecord = {
+      schemaVersion: 1,
+      component: entry.name,
+      element: entry.tag.replace(/^<|>$/g, ""),
+      namespace: entry.namespace,
+      import: entry.importPath,
+      namedImport: "vespoli-ui",
+      composition: "children",
+      stateOwnership: "external",
+      networkAccess: false,
+      styleProps: entry.styleProps,
+      styles: {
+        scope: "module",
+        runtimeGeneration: false,
+        rootClass: entry.namespace,
+        fragments: entry.fragments,
+        tokens: entry.componentTokens,
+        globalTokens: entry.globalTokens,
+        scssVars: entry.scssVars,
+        cssAsset: entry.cssAsset
+      }
+    };
+    fs.writeFileSync(
+      path.join(perCompManifestDir, `${entry.name}.json`),
+      JSON.stringify(singleRecord, null, 2) + "\n",
+      "utf8"
+    );
+  }
+
+  fs.writeFileSync(
+    path.join(ROOT_DIST, "tokens-manifest.json"),
+    JSON.stringify(buildTokenManifest(), null, 2) + "\n",
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(ROOT_DIST, "asset-manifest.json"),
+    JSON.stringify(buildAssetManifest(ROOT_DIST), null, 2) + "\n",
+    "utf8"
+  );
+
   fs.writeFileSync(
     path.join(REPO_ROOT, "packages", "ui", "REFERENCE.md"),
     agentMarkdown,

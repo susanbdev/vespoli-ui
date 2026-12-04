@@ -56,8 +56,8 @@ describe("Law 1 -- 100% Dumb Stateless 1-In -> 1-Out Primitives", () => {
     assert.equal(el.tagName, "BUTTON");
     assert.equal(el.getAttribute("type"), "button");
     assert.equal(el.getAttribute("variant"), null, "variant style prop must be stripped");
-    assert.ok(el.className.includes("vui-Button"));
-    assert.ok(el.className.includes("vui-Button--variant-primary"));
+    assert.ok(el.className.includes("vui-button"));
+    assert.ok(el.className.includes("vui-button--variant-primary"));
   });
 });
 
@@ -214,7 +214,7 @@ describe("Law 3 -- Static styled -> SCSS Extraction & Bundler Plugins", () => {
     assert.equal(compiled.diagnostics.length, 0);
     assert.ok(!compiled.esmCode.includes("function InnerSlot"));
     assert.ok(compiled.esmCode.includes('_jsx("span"'));
-    assert.ok(compiled.esmCode.includes('"vui-InnerSlot"'));
+    assert.ok(compiled.esmCode.includes('"vui-inner-slot"'));
   });
 
   it("supports styled(Button) composition and configure('Button', ...) in Vite & esbuild plugins", () => {
@@ -235,7 +235,7 @@ describe("Law 3 -- Static styled -> SCSS Extraction & Bundler Plugins", () => {
     const transformed = vitePlugin.transform(consumerCode, "/app/src/ActionBtn.tsx");
     assert.ok(transformed);
     assert.ok(!transformed.code.includes("@vespoli/styled"));
-    assert.ok(transformed.code.includes("vui-ActionBtn vui-SuperBtn"));
+    assert.ok(transformed.code.includes("vui-action-btn vui-super-btn"));
     const virtualScss = vitePlugin.load("\0virtual:vespoli-styled.css");
     assert.ok(virtualScss?.includes("letter-spacing: 0.04em;"));
 
@@ -449,13 +449,13 @@ describe("Law 6 -- 12-Column Structural CSS Grid & Binary VirtualSpacer", () => 
       })
     );
     assert.ok(el);
-    assert.ok(el.className.includes("vui-Container--fluid-lg"));
+    assert.ok(el.className.includes("vui-container--fluid-lg"));
     const row = el.elementChildren[0]!;
-    assert.ok(row.className.includes("vui-Row"));
+    assert.ok(row.className.includes("vui-row"));
     assert.ok(row.className.includes("vui-g-4"));
     assert.ok(row.className.includes("vui-gy-2"));
     const col = row.elementChildren[0]!;
-    assert.ok(col.className.includes("vui-Col"));
+    assert.ok(col.className.includes("vui-col"));
     assert.ok(col.className.includes("vui-c-md-6"));
     assert.ok(col.className.includes("vui-o-md-2"));
     assert.equal(root.document.cspViolations.length, 0);
@@ -693,11 +693,11 @@ describe("Adversarial Security & Hardening Regressions", () => {
     for (const protoKey of ["__proto__", "constructor", "toString", "valueOf"]) {
       const btn = root.render(createVNode(ui.Button, { variant: protoKey }))!;
       assert.ok(!btn.className.includes("function"), `Button leaked prototype for ${protoKey}`);
-      assert.equal(btn.className, "vui-Button");
+      assert.equal(btn.className, "vui-button");
 
       const h = root.render(createVNode(ui.Heading, { size: protoKey }))!;
       assert.ok(!h.className.includes("function"), `Heading leaked prototype for ${protoKey}`);
-      assert.equal(h.className, "vui-Heading vui-Heading--size-md");
+      assert.equal(h.className, "vui-heading vui-heading--size-md");
 
       const icon = root.render(createVNode(ui.Icon, { name: protoKey, size: protoKey }))!;
       assert.ok(!icon.className.includes("function"));
@@ -826,7 +826,7 @@ describe("Adversarial Security & Hardening Regressions", () => {
     assert.ok(!cssOut.includes("@use"), "Vite virtual CSS must be compiled CSS, not raw SCSS");
     assert.ok(!cssOut.includes("$space-"), "Vite virtual CSS must resolve SCSS variables");
     assert.equal(
-      cssOut.split(".vui-Pill {").length - 1,
+      cssOut.split(".vui-pill {").length - 1,
       1,
       "HMR transforms of the same module must not duplicate CSS rules"
     );
@@ -848,9 +848,9 @@ describe("Adversarial Security & Hardening Regressions", () => {
       loadHandler({ path: sampleTsx });
       loadHandler({ path: sampleTsx });
       const esbCss = esb.getCss();
-      assert.ok(esbCss.includes(".vui-Pill"));
+      assert.ok(esbCss.includes(".vui-pill"));
       assert.ok(!esbCss.includes("@use"));
-      assert.equal(esbCss.split(".vui-Pill {").length - 1, 1);
+      assert.equal(esbCss.split(".vui-pill {").length - 1, 1);
     } finally {
       fs.rmSync(sandboxDir, { recursive: true, force: true });
     }
