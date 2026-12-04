@@ -20,9 +20,9 @@
 
 ---
 
-## Measured Benchmarks (`bench/run-bench.ts`)
+## Historical Benchmarks (`bench/run-bench.ts`)
 
-| Metric | Measured | Budget Ceiling |
+| Metric | Historical Measurement | Historical Budget Ceiling |
 | :--- | :--- | :--- |
 | Full 66-component `styles.css` | `6,122 B` | `<= 6,144 B` |
 | Subset monochrome glyph font (`.woff2`) | `551 B` | `<= 2,048 B` |
@@ -32,6 +32,19 @@
 | `500`-row `Table` single-row update | `2` fiber commits | Row-isolated |
 | `100,000+` point `OffscreenCanvas` stream | `0` React commits (`1000 fps`) | `>= 60 fps` |
 | CSP & Accessibility violations | `0` | `0` |
+
+The historical canvas throughput figure measures interpolation in a synthetic harness. The rendered frame-rate requirement requires a real OffscreenCanvas transition.
+
+### V1 size budget decision
+
+Effective 2026-12-04, the owner approved the following release ceilings. The executable values in `bench/budgets.json` already match the decision. All other release requirements continue to apply.
+
+| Metric | Acceptance candidate measurement | Approved ceiling | Original optimization target |
+| :--- | ---: | ---: | ---: |
+| Aggregate `styles.css`, gzip | 10,981 B | 16,384 B | 6,144 B |
+| Generated `packages/ui/REFERENCE.md` | 4,914 B | 8,192 B | 3,072 B |
+
+Approval records are in [SUS-8](https://linear.app/susanb/issue/SUS-8/independent-acceptance-of-vui-v1), [SUS-21](https://linear.app/susanb/issue/SUS-21/prepare-vui-v1-release-evidence), and the [VUI V1 project](https://linear.app/susanb/project/vui-v1-08610483b340).
 
 ---
 
