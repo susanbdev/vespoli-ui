@@ -155,7 +155,11 @@ export function buildCssArtifacts(
   ];
 
   for (const f of foundationPartials) {
-    const css = compileScssFile(path.join(scssDir, f.partial), true, scssDir);
+    const css = compileScssFile(
+      path.join(scssDir, f.partial),
+      true,
+      scssDir
+    ).replace(/url\((["']?)\.\/fonts\//g, "url($1../fonts/");
     fs.writeFileSync(path.join(cssDir, `${f.id}.css`), css, "utf8");
   }
 
@@ -280,6 +284,7 @@ export interface ExplicitSpecInput {
     readonly values: readonly string[];
   }>;
   readonly scssVars: readonly string[];
+  readonly composedComponents?: readonly string[];
 }
 
 export function buildAgentManifest(
@@ -287,10 +292,25 @@ export function buildAgentManifest(
   explicitSpecs: ReadonlyArray<ExplicitSpecInput>
 ): { manifest: ManifestDoc; agentMarkdown: string } {
   const byName = new Map<string, ComponentManifestEntry>();
+  const directStyleDeps = new Map<string, string[]>();
+
+  const addDirectDeps = (owner: string, deps: readonly string[]): void => {
+    if (deps.length === 0) return;
+    const prev = directStyleDeps.get(owner) ?? [];
+    for (const dep of deps) {
+      if (dep !== owner && !prev.includes(dep)) {
+        prev.push(dep);
+      }
+    }
+    directStyleDeps.set(owner, prev);
+  };
 
   for (const comp of components) {
     const isBacksExported = explicitSpecs.some((s) => s.name === comp.name);
     if (!comp.exported && !isBacksExported) continue;
+    if (comp.baseComponent) {
+      addDirectDeps(comp.name, [comp.baseComponent]);
+    }
     const kebab = toKebab(comp.name);
     const compTokens = comp.mintedVars.map(
       (mv) => `--vui-${kebab}-${mv.cssProp}`
@@ -308,6 +328,7 @@ export function buildAgentManifest(
       module: comp.sourceModule,
       importPath: `vespoli-ui/${comp.name}`,
       cssAsset: `vespoli-ui/css/${comp.name}.css`,
+      cssDependencies: [`vespoli-ui/css/${comp.name}.css`],
       styleProps: comp.props.map((p) => ({ name: p.name, values: p.values })),
       fragments: (comp.fragments ?? []).map((f) => f.className),
       componentTokens: compTokens,
@@ -317,6 +338,9 @@ export function buildAgentManifest(
   }
 
   for (const spec of explicitSpecs) {
+    if (spec.composedComponents && spec.composedComponents.length > 0) {
+      addDirectDeps(spec.name, spec.composedComponents);
+    }
     const kebab = toKebab(spec.name);
     const existing = byName.get(spec.name);
     if (existing) {
@@ -335,6 +359,7 @@ export function buildAgentManifest(
         module: spec.module,
         importPath: `vespoli-ui/${spec.name}`,
         cssAsset: `vespoli-ui/css/${spec.name}.css`,
+        cssDependencies: [`vespoli-ui/css/${spec.name}.css`],
         styleProps: spec.styleProps,
         fragments: [],
         componentTokens: [],
@@ -342,6 +367,37 @@ export function buildAgentManifest(
         scssVars: spec.scssVars
       });
     }
+  }
+
+  const resolveTopologicalCssDeps = (rootCompName: string): readonly string[] => {
+    const orderedAssets: string[] = [];
+    const visited = new Set<string>();
+    const visiting = new Set<string>();
+
+    const visit = (compName: string): void => {
+      if (visited.has(compName) || visiting.has(compName)) return;
+      if (!byName.has(compName)) return;
+      visiting.add(compName);
+      for (const dep of directStyleDeps.get(compName) ?? []) {
+        visit(dep);
+      }
+      visiting.delete(compName);
+      visited.add(compName);
+      const asset = byName.get(compName)!.cssAsset;
+      if (!orderedAssets.includes(asset)) {
+        orderedAssets.push(asset);
+      }
+    };
+
+    visit(rootCompName);
+    return orderedAssets;
+  };
+
+  for (const [name, entry] of byName.entries()) {
+    byName.set(name, {
+      ...entry,
+      cssDependencies: resolveTopologicalCssDeps(name)
+    });
   }
 
   const sorted = Array.from(byName.values()).sort((a, b) =>
@@ -380,7 +436,7 @@ export function buildAgentManifest(
 
   const referenceMarkdown = `# vespoli-ui API Reference (v1.0)
 
-Imports: \`import { Button, Form, Field, Input } from 'vespoli-ui'\` or \`import Button from 'vespoli-ui/Button'\` + \`import 'vespoli-ui/css/Button.css'\` (or \`import 'vespoli-ui/styles.css'\`).
+Imports: \`import { Button, Form, Field, Input } from 'vespoli-ui'\` or \`import Button from 'vespoli-ui/Button'\` (auto-retains exact CSS via \`@vespoli/styled-compiler/vite\` or \`/esbuild\`; manual \`import 'vespoli-ui/css/Button.css'\` or \`'vespoli-ui/styles.css'\` without plugin).
 Optional packages: \`@vespoli/styled\`, \`@vespoli/lifecycle\`, \`@vespoli/data\`, \`@vespoli/contracts\`.
 Per-component agent manifests: \`vespoli-ui/manifests/<Component>.json\`.
 Rules: 0 providers, native HTML props (\`onClick\`, \`disabled\`, \`open\`, \`onClose\`), 0 inline \`style\`, 0 \`dangerouslySetInnerHTML\`, 0 vector tags, \`<IconButton aria-label="...">\` required.

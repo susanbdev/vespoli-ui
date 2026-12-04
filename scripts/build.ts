@@ -21,8 +21,12 @@ import {
   emitOpenApiDocument,
   serializeOpenApiDocument
 } from "../packages/contracts/src/openapi.ts";
-import { generateTypeScriptBindings } from "../packages/contracts/src/codegen.ts";
+import {
+  generateStandaloneValidators,
+  generateTypeScriptBindings
+} from "../packages/contracts/src/codegen.ts";
 import { REFERENCE_API_CONTRACT } from "../packages/contracts/src/conformance.ts";
+import { EdgeDeploymentsListSchema } from "../packages/docs/src/edge-contract.ts";
 import { generateAllDocumentation } from "../packages/docs/src/generator.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -120,14 +124,16 @@ const EXPLICIT_COMPONENT_SPECS: ReadonlyArray<ExplicitSpecInput> = [
       { name: "hasPrev", values: ["true", "false"] },
       { name: "hasNext", values: ["true", "false"] }
     ],
-    scssVars: ["$PaginationGap"]
+    scssVars: ["$PaginationGap"],
+    composedComponents: ["Button"]
   },
   {
     name: "FacetList",
     tag: "<ul>",
     module: "filter",
     styleProps: [{ name: "selectedKeys", values: ["Set<string>"] }],
-    scssVars: ["$FacetListGap"]
+    scssVars: ["$FacetListGap"],
+    composedComponents: ["FacetItem"]
   },
   {
     name: "FacetItem",
@@ -560,6 +566,10 @@ function buildContractsDist(): void {
   const doc30 = emitOpenApiDocument(REFERENCE_API_CONTRACT, { version: "3.0.3" });
   const doc31 = emitOpenApiDocument(REFERENCE_API_CONTRACT, { version: "3.1.0" });
   const bindings31 = generateTypeScriptBindings(doc31);
+  const standaloneArtifact = generateStandaloneValidators(
+    [REFERENCE_API_CONTRACT, EdgeDeploymentsListSchema],
+    { minify: true, exportName: "REFERENCE_VALIDATORS" }
+  );
 
   fs.writeFileSync(
     path.join(ctDist, "openapi-3.0.json"),
@@ -576,6 +586,16 @@ function buildContractsDist(): void {
     bindings31,
     "utf8"
   );
+  fs.writeFileSync(
+    path.join(ctDist, "reference-validators.js"),
+    standaloneArtifact.code,
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(ctDist, "reference-validators.d.ts"),
+    standaloneArtifact.dtsCode,
+    "utf8"
+  );
 
   const ctManifest = {
     schemaVersion: 1,
@@ -586,7 +606,8 @@ function buildContractsDist(): void {
       "@vespoli/contracts",
       "@vespoli/contracts/schema",
       "@vespoli/contracts/openapi",
-      "@vespoli/contracts/validator"
+      "@vespoli/contracts/validator",
+      "@vespoli/contracts/reference-validators"
     ],
     buildTimeEntrypoints: [
       "@vespoli/contracts/codegen",
@@ -597,6 +618,8 @@ function buildContractsDist(): void {
       version: REFERENCE_API_CONTRACT.info.version,
       openApi30Digest: computeContractDigest(doc30),
       openApi31Digest: computeContractDigest(doc31),
+      standaloneValidatorsDigest: standaloneArtifact.digest,
+      standaloneValidatorCount: standaloneArtifact.validatorKeys.length,
       operations: Object.values(doc31.paths).flatMap((p) =>
         Object.entries(p)
           .filter(([, op]) => Boolean(op))

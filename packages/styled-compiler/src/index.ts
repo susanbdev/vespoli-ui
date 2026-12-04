@@ -62,8 +62,25 @@ export {
   verifyFontLicense
 } from "./fonts.ts";
 export type { FontImportSpec, ValidatedWoff2Info } from "./fonts.ts";
+export {
+  FOUNDATION_ORDER,
+  VIRTUAL_LAYERS_CSS_ID,
+  extractRetainedStylesheets,
+  isInternalOrVendorModule,
+  loadStyleManifest,
+  renderSsrStylesheetLinks,
+  resolveComponentStylesheets
+} from "./style-retention.ts";
+export type {
+  FoundationId,
+  RenderSsrLinksOptions,
+  ResolveStylesheetsOptions,
+  RetainedModuleStyles
+} from "./style-retention.ts";
 export { createVitePlugin } from "./vite.ts";
+export type { VitePlugin, VitePluginOptions, ViteTransformOptions } from "./vite.ts";
 export { createEsbuildPlugin } from "./esbuild.ts";
+export type { EsbuildBuild, EsbuildLoader, EsbuildPlugin, EsbuildPluginOptions } from "./esbuild.ts";
 export type {
   AccessibilityRecord,
   AgentComponentRecord,

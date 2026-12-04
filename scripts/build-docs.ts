@@ -51,7 +51,10 @@ function typecheckDocsAndExamples(): void {
       "@vespoli/styled": ["./packages/styled/src/index.ts"],
       "@vespoli/lifecycle": ["./packages/lifecycle/src/index.ts"],
       "@vespoli/data": ["./packages/data/src/index.ts"],
-      "@vespoli/contracts": ["./packages/contracts/src/index.ts"]
+      "@vespoli/contracts": ["./packages/contracts/src/index.ts"],
+      "@vespoli/contracts/reference-validators": [
+        "./packages/contracts/dist/reference-validators.d.ts"
+      ]
     }
   });
 

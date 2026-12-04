@@ -1,6 +1,7 @@
 import React, { StrictMode } from "react";
 import { renderToReadableStream } from "react-dom/server";
-import { createSchemaValidator, defineRoute, s, toEndpointContract } from "@vespoli/contracts";
+import { createSchemaValidator } from "@vespoli/contracts";
+import REFERENCE_VALIDATORS from "@vespoli/contracts/reference-validators";
 import {
   SSR_PRIVATE_CACHE_HEADERS,
   createDataClient,
@@ -10,11 +11,17 @@ import {
   serializeHydrationState
 } from "@vespoli/data";
 import {
+  EdgeDeploymentsListSchema,
+  listEdgeDeploymentsEndpoint
+} from "./edge-contract.ts";
+import {
   ShowcaseApp,
   type ShowcaseDeploymentItem,
   type ShowcaseProps,
   type ShowcaseThemeId
 } from "./showcase.tsx";
+
+export { EdgeDeploymentsListSchema, listEdgeDeploymentsEndpoint };
 
 const VALID_THEMES = new Set<ShowcaseThemeId>([
   "verdant",
@@ -22,31 +29,6 @@ const VALID_THEMES = new Set<ShowcaseThemeId>([
   "expressive",
   "dense"
 ]);
-
-const EdgeDeploymentsListSchema = s.array(
-  s.object({
-    id: s.string(),
-    service: s.string(),
-    environment: s.enum(["staging", "production"]),
-    status: s.enum(["active", "paused", "archived"]),
-    notes: s.nullable(s.string())
-  })
-);
-
-const listEdgeDeploymentsEndpoint = toEndpointContract(
-  defineRoute({
-    operationId: "listEdgeDeployments",
-    method: "GET",
-    path: "/api/deployments",
-    summary: "Fetch edge deployments for SSR showcase.",
-    responses: {
-      200: {
-        description: "Deployment list",
-        schema: EdgeDeploymentsListSchema
-      }
-    }
-  })
-);
 
 export const STRICT_SHOWCASE_CSP = [
   "default-src 'self'",
@@ -136,7 +118,7 @@ export async function handleEdgeShowcaseRequest(
 
   // Request-isolated QueryClient (zero cross-request leakage)
   const queryClient = createSSRQueryClient();
-  const validator = createSchemaValidator();
+  const validator = createSchemaValidator({ registry: REFERENCE_VALIDATORS });
 
   const internalFetch: typeof fetch =
     options?.fetchImpl ??

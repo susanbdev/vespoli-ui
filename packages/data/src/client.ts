@@ -284,15 +284,18 @@ export function createDataClient(config: DataClientConfig): DataClient {
   const defaultMaxReadRetries = config.maxReadRetries ?? 2;
   const retryBaseDelayMs = config.retryBaseDelayMs ?? 25;
 
+  const requireValidation = config.requireContractValidation ?? true;
+
   const runValidator = (
     schema: unknown,
     payload: unknown,
     direction: "request" | "response",
-    targetPath: string
+    targetPath: string,
+    hasInlineValidator = false
   ): unknown => {
     if (!schema) return payload;
     if (!config.validator) {
-      if (config.requireContractValidation) {
+      if (requireValidation && !hasInlineValidator) {
         throw new ContractValidationError(
           direction,
           `Contract schema present on ${targetPath}, but DataClient has no configured validator`,
@@ -355,7 +358,8 @@ export function createDataClient(config: DataClientConfig): DataClient {
           endpoint.requestSchema,
           bodyVal,
           "request",
-          `${endpoint.method} ${endpoint.path}`
+          `${endpoint.method} ${endpoint.path}`,
+          Boolean(endpoint.validateRequest)
         );
         serializedBody = JSON.stringify(bodyVal);
       }
@@ -489,13 +493,35 @@ export function createDataClient(config: DataClientConfig): DataClient {
           }
 
           let validatedOutput: unknown = parsedBody;
-          const okSchema = endpoint.responseSchemas?.[response.status];
+          const declaredResponseMap = endpoint.responseSchemas;
+          const hasDeclaredResponses =
+            declaredResponseMap !== undefined &&
+            Object.keys(declaredResponseMap).length > 0;
+          const okSchema = declaredResponseMap?.[response.status];
           if (okSchema !== undefined) {
             validatedOutput = runValidator(
               okSchema,
               validatedOutput,
               "response",
-              `${endpoint.method} ${endpoint.path} (${response.status})`
+              `${endpoint.method} ${endpoint.path} (${response.status})`,
+              Boolean(endpoint.validateResponse)
+            );
+          } else if (
+            hasDeclaredResponses &&
+            requireValidation &&
+            !endpoint.validateResponse &&
+            response.status !== 204 &&
+            endpoint.method !== "HEAD"
+          ) {
+            throw new ContractValidationError(
+              "response",
+              `Undeclared success status ${response.status} from ${endpoint.method} ${endpoint.path}`,
+              [
+                {
+                  instancePath: "/",
+                  message: `Response status ${response.status} has no declared contract schema`
+                }
+              ]
             );
           }
           if (endpoint.validateResponse) {

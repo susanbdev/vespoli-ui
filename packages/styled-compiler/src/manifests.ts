@@ -32,6 +32,7 @@ export interface ComponentStyleRecord {
   readonly globalTokens: readonly string[];
   readonly scssVars: readonly string[];
   readonly cssAsset: string;
+  readonly cssDependencies: readonly string[];
   readonly scssPartial: string;
 }
 
@@ -76,6 +77,7 @@ export interface ComponentManifestEntry {
   readonly module: string;
   readonly importPath: string;
   readonly cssAsset: string;
+  readonly cssDependencies: readonly string[];
   readonly styleProps: ReadonlyArray<{
     readonly name: string;
     readonly values: readonly string[];

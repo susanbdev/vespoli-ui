@@ -1,5 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import { compileStandaloneValidatorRegistry } from "./codegen.ts";
 import {
   computeContractDigest,
   type ApiContractSpec,
@@ -12,7 +13,10 @@ import {
   s,
   toEndpointContract
 } from "./schema.ts";
-import { createSchemaValidator } from "./validator.ts";
+import {
+  createSchemaValidator,
+  registerPrecompiledValidators
+} from "./validator.ts";
 
 export interface ContractChangeItem {
   readonly severity: "breaking" | "non-breaking";
@@ -648,7 +652,11 @@ export async function startReferenceApiServer(options?: {
   readonly validBearerToken?: string;
 }): Promise<ReferenceServerHandle> {
   const validBearerToken = options?.validBearerToken ?? "vui-local-test-token";
-  const validator = createSchemaValidator();
+  const registry = await compileStandaloneValidatorRegistry([
+    REFERENCE_API_CONTRACT
+  ]);
+  registerPrecompiledValidators(registry);
+  const validator = createSchemaValidator({ registry });
   const requestCounts = new Map<string, number>();
   const flakyCounters = new Map<string, number>();
 

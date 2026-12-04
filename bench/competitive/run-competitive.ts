@@ -34,16 +34,40 @@ interface TimingStats {
   readonly stddevMs: number;
 }
 
+type ComparisonCategory =
+  | "ui-component-library"
+  | "raw-html-baseline"
+  | "monolithic-css-framework"
+  | "headless-interaction-primitives"
+  | "css-authoring-tool-only";
+
+type WorkloadParity =
+  | "equivalent-component-workload"
+  | "non-equivalent-radix-tabs-interaction-workload"
+  | "monolithic-global-css-vs-granular-css"
+  | "styling-engine-only-no-ui-components";
+
+interface SyntheticDomMountStats extends TimingStats {
+  readonly syntheticDomHarness: true;
+  readonly domNodeCount: number;
+  readonly elementNodeCount: number;
+}
+
 interface CompetitorRecord {
   readonly id: string;
   readonly label: string;
   readonly version: string;
+  readonly category: ComparisonCategory;
+  readonly workloadParity: WorkloadParity;
+  readonly cssScope: "granular-component-css" | "monolithic-global-css" | "runtime-css-in-js" | "atomic-or-static-authoring-css";
+  readonly workloadDisclosure: string;
   readonly stylingModel: string;
   readonly singleButton: SizeMetrics;
   readonly multiSurface: SizeMetrics;
+  readonly fullAggregateCssGzipBytes?: number;
   readonly ssrRender200Rows?: TimingStats;
-  readonly domMount100Rows?: TimingStats & { readonly domNodeCount: number };
-  readonly domSingleRowUpdate?: TimingStats;
+  readonly domMount100Rows?: SyntheticDomMountStats;
+  readonly domSingleRowUpdate?: TimingStats & { readonly syntheticDomHarness: true };
 }
 
 function gzipLen(buf: Buffer | string): number {
@@ -207,21 +231,35 @@ async function measureCompiledSsr(
   }
 }
 
-function countDomSubtreeNodes(el: unknown): number {
-  if (!el || typeof el !== "object") return 0;
-  const node = el as { childNodes?: readonly unknown[] };
-  let total = 1;
-  for (const child of node.childNodes ?? []) {
-    total += countDomSubtreeNodes(child);
+function countDomSubtreeNodes(el: unknown): {
+  totalNodes: number;
+  elementNodes: number;
+} {
+  if (typeof el === "string") {
+    return { totalNodes: 1, elementNodes: 0 };
   }
-  return total;
+  if (!el || typeof el !== "object") {
+    return { totalNodes: 0, elementNodes: 0 };
+  }
+  const node = el as {
+    childNodes?: readonly unknown[];
+    children?: readonly unknown[];
+  };
+  let totalNodes = 1;
+  let elementNodes = 1;
+  for (const child of node.childNodes ?? node.children ?? []) {
+    const sub = countDomSubtreeNodes(child);
+    totalNodes += sub.totalNodes;
+    elementNodes += sub.elementNodes;
+  }
+  return { totalNodes, elementNodes };
 }
 
 function measureDomMountAndUpdate(
   renderTable: (selectedRow: number) => React.ReactElement
 ): {
-  mount: TimingStats & { readonly domNodeCount: number };
-  update: TimingStats;
+  mount: SyntheticDomMountStats;
+  update: TimingStats & { readonly syntheticDomHarness: true };
 } {
   for (let w = 0; w < 4; w += 1) {
     const h = createTestRoot();
@@ -229,7 +267,8 @@ function measureDomMountAndUpdate(
     h.unmount();
   }
 
-  let measuredNodes = 0;
+  let measuredTotalNodes = 0;
+  let measuredElementNodes = 0;
   const mountSamples: number[] = [];
   const updateSamples: number[] = [];
 
@@ -239,7 +278,9 @@ function measureDomMountAndUpdate(
     h.render(renderTable(0));
     mountSamples.push(performance.now() - t0);
     if (i === 0) {
-      measuredNodes = countDomSubtreeNodes(h.container);
+      const counts = countDomSubtreeNodes(h.container);
+      measuredTotalNodes = counts.totalNodes;
+      measuredElementNodes = counts.elementNodes;
     }
 
     const u0 = performance.now();
@@ -249,8 +290,16 @@ function measureDomMountAndUpdate(
   }
 
   return {
-    mount: { ...computeStats(mountSamples), domNodeCount: measuredNodes },
-    update: computeStats(updateSamples)
+    mount: {
+      ...computeStats(mountSamples),
+      syntheticDomHarness: true,
+      domNodeCount: measuredTotalNodes,
+      elementNodeCount: measuredElementNodes
+    },
+    update: {
+      ...computeStats(updateSamples),
+      syntheticDomHarness: true
+    }
   };
 }
 
@@ -612,22 +661,37 @@ async function main(): Promise<void> {
     `import * as stylex from "@stylexjs/stylex"; export { stylex };`
   );
 
+  const vuiFullAggregateCssGzip = gzipLen(
+    fs.readFileSync(path.join(REPO_ROOT, "dist", "styles.css"))
+  );
+
   const competitors: CompetitorRecord[] = [
     {
       id: "vespoli-ui",
-      label: "Vespoli UI V1",
+      label: "Vespoli UI V1 (Granular Component JS + CSS)",
       version: "1.0.0",
+      category: "ui-component-library",
+      workloadParity: "equivalent-component-workload",
+      cssScope: "granular-component-css",
+      workloadDisclosure:
+        "Equivalent Button, Multi-Surface (Field/Input/Tabs/Table/Dialog), and 200-row <table> + <Button> SSR workloads using granular component JS + CSS (full 104-component aggregate styles.css reported separately in fullAggregateCssGzipBytes).",
       stylingModel: "Static JS->SCSS/CSS extraction (0 B runtime engine)",
       singleButton: vuiSingle,
       multiSurface: vuiMulti,
+      fullAggregateCssGzipBytes: vuiFullAggregateCssGzip,
       ssrRender200Rows: vuiSsr,
       domMount100Rows: vuiDom.mount,
       domSingleRowUpdate: vuiDom.update
     },
     {
       id: "raw-html-css",
-      label: "Raw HTML + Static CSS",
+      label: "Raw HTML + Static CSS Baseline",
       version: "baseline",
+      category: "raw-html-baseline",
+      workloadParity: "equivalent-component-workload",
+      cssScope: "granular-component-css",
+      workloadDisclosure:
+        "Lower-bound reference using hand-authored native HTML elements and minimal static CSS rules without reusable component abstractions.",
       stylingModel: "Hand-written HTML tags + static CSS",
       singleButton: rawSingle,
       multiSurface: rawMulti,
@@ -637,8 +701,13 @@ async function main(): Promise<void> {
     },
     {
       id: "mui",
-      label: "Material UI (@mui/material)",
+      label: "Material UI (@mui/material + Emotion)",
       version: compPkg.devDependencies["@mui/material"] ?? "7.3.11",
+      category: "ui-component-library",
+      workloadParity: "equivalent-component-workload",
+      cssScope: "runtime-css-in-js",
+      workloadDisclosure:
+        "Equivalent Button, Multi-Surface (TextField/Tabs/Table/Dialog), and 200-row <table> + <Button> SSR workloads; styles generated at runtime via @emotion/react.",
       stylingModel: "Runtime CSS-in-JS (@emotion/react + @emotion/styled)",
       singleButton: muiSingle,
       multiSurface: muiMulti,
@@ -646,8 +715,13 @@ async function main(): Promise<void> {
     },
     {
       id: "antd",
-      label: "Ant Design (antd)",
+      label: "Ant Design (antd + @ant-design/cssinjs)",
       version: compPkg.devDependencies.antd ?? "6.7.2",
+      category: "ui-component-library",
+      workloadParity: "equivalent-component-workload",
+      cssScope: "runtime-css-in-js",
+      workloadDisclosure:
+        "Equivalent Button, Multi-Surface (Input/Tabs/Table/Modal), and 200-row <table> + <Button> SSR workloads; styles registered at runtime via @ant-design/cssinjs.",
       stylingModel: "Runtime CSS-in-JS (@ant-design/cssinjs)",
       singleButton: antdSingle,
       multiSurface: antdMulti,
@@ -655,33 +729,54 @@ async function main(): Promise<void> {
     },
     {
       id: "bootstrap",
-      label: "Bootstrap CSS",
+      label: "Bootstrap CSS (Full Monolithic Stylesheet)",
       version: compPkg.devDependencies.bootstrap ?? "5.3.9",
-      stylingModel: "Monolithic global stylesheet",
+      category: "monolithic-css-framework",
+      workloadParity: "monolithic-global-css-vs-granular-css",
+      cssScope: "monolithic-global-css",
+      workloadDisclosure:
+        "Includes full aggregate bootstrap.min.css (~30.5 KB gzip) rather than per-component CSS; compare CSS size against Vespoli UI fullAggregateCssGzipBytes (10,981 B gzip) when evaluating full-library stylesheets rather than granular single-component CSS.",
+      stylingModel: "Monolithic global stylesheet (bootstrap.min.css)",
       singleButton: bootstrapSingle,
-      multiSurface: bootstrapMulti
+      multiSurface: bootstrapMulti,
+      fullAggregateCssGzipBytes: bootstrapSingle.cssGzipBytes
     },
     {
       id: "radix-ui",
-      label: "Radix Primitives",
+      label: "Radix Primitives (Tabs.Trigger / Dialog Interaction Workload)",
       version: compPkg.devDependencies["@radix-ui/react-dialog"] ?? "1.3.1",
-      stylingModel: "Headless behavioral wrappers + external CSS",
+      category: "headless-interaction-primitives",
+      workloadParity: "non-equivalent-radix-tabs-interaction-workload",
+      cssScope: "granular-component-css",
+      workloadDisclosure:
+        "Non-equivalent interaction workload: Radix Primitives does not ship stateless <Button> or <Table>; singleControl measures stateful Tabs.Root/Tabs.List/Tabs.Trigger context + roving-focus machinery and SSR renders 200 Tabs.Trigger items.",
+      stylingModel: "Headless behavioral context wrappers + external CSS",
       singleButton: radixSingle,
       multiSurface: radixMulti,
       ssrRender200Rows: radixSsr
     },
     {
       id: "vanilla-extract",
-      label: "vanilla-extract",
+      label: "vanilla-extract (Static CSS Authoring Tool Only)",
       version: compPkg.devDependencies["@vanilla-extract/css"] ?? "1.21.3",
+      category: "css-authoring-tool-only",
+      workloadParity: "styling-engine-only-no-ui-components",
+      cssScope: "atomic-or-static-authoring-css",
+      workloadDisclosure:
+        "Build-time CSS authoring engine only (not a UI component library); ships zero accessible Dialog, Combobox, Table, or form primitives.",
       stylingModel: "Build-time .css.ts static extraction (0 B runtime)",
       singleButton: veSingle,
       multiSurface: veMulti
     },
     {
       id: "stylex",
-      label: "StyleX (@stylexjs/stylex)",
+      label: "StyleX (@stylexjs/stylex Styling Tool Only)",
       version: compPkg.devDependencies["@stylexjs/stylex"] ?? "0.19.2",
+      category: "css-authoring-tool-only",
+      workloadParity: "styling-engine-only-no-ui-components",
+      cssScope: "atomic-or-static-authoring-css",
+      workloadDisclosure:
+        "Atomic CSS compiler + stylex.props() runtime merger only (not a UI component library); ships zero accessible UI primitives.",
       stylingModel: "Atomic CSS compiler + stylex.props() runtime merger",
       singleButton: stylexSingle,
       multiSurface: stylexMulti
@@ -703,9 +798,27 @@ async function main(): Promise<void> {
     },
     methodology: {
       reactExternalized: true,
+      excludedSharedPeerDependencies: [
+        "react",
+        "react-dom",
+        "react/jsx-runtime",
+        "react-dom/client"
+      ],
       compression: "gzip level 9 and Brotli quality 11",
-      ssrIterations: "5 warmup + 30 measured (200-row table workload)",
-      domIterations: "4 warmup + 20 measured (100-row table mount + single-row update)"
+      ssrIterations: "5 warmup + 30 measured (Node V8 renderToString; 200-row table for component libraries, 200 Tabs.Trigger items for Radix)",
+      domIterations: "4 warmup + 20 measured in synthetic in-process Node dom-harness.ts (SimDocument/SimElement, NOT a real browser layout/paint engine)"
+    },
+    scopeDisclaimers: {
+      equivalentComponentLibraries: ["vespoli-ui", "mui", "antd", "raw-html-css"],
+      nonEquivalentInteractionPrimitives: ["radix-ui"],
+      monolithicCssFrameworks: ["bootstrap"],
+      stylingToolsOnly: ["vanilla-extract", "stylex"],
+      domHarnessNote:
+        "domMount100Rows and domSingleRowUpdate run inside bench/dom-harness.ts (synthetic Node SimElement tree) to isolate JS reconciliation overhead; real browser DOM/CSS/axe-core verification runs separately in tests/browser/run-browser-tests.ts across Chromium, Firefox, and WebKit.",
+      edgeSsrNote:
+        "Cloudflare workerd SSR TTFB measurements in ssr-edge-report.json reflect local loopback V8 isolate execution only, not geographically distributed WAN/CDN edge latency.",
+      agentDxNote:
+        "Agent DX scores in agent-dx-report.json evaluate deterministic offline reference fixtures and negative law-violation controls (zero live LLM API calls), not live comparative coding-agent trials."
     },
     competitors
   };
@@ -723,7 +836,7 @@ async function main(): Promise<void> {
       ? ` | ssr200_med=${c.ssrRender200Rows.medianMs}ms`
       : "";
     console.log(
-      `  - ${c.label.padEnd(28)} (${c.version.padEnd(8)}): Button=${String(c.singleButton.totalGzipBytes).padStart(6)}B (js=${c.singleButton.jsGzipBytes}B, css=${c.singleButton.cssGzipBytes}B) | Surface=${String(c.multiSurface.totalGzipBytes).padStart(6)}B | StyleRuntime=${c.singleButton.runtimeStyleEngineGzipBytes}B${ssrStr}`
+      `  - [${c.category}] ${c.label}: Control=${String(c.singleButton.totalGzipBytes).padStart(6)}B (js=${c.singleButton.jsGzipBytes}B, css=${c.singleButton.cssGzipBytes}B) | Surface=${String(c.multiSurface.totalGzipBytes).padStart(6)}B | StyleRuntime=${c.singleButton.runtimeStyleEngineGzipBytes}B${ssrStr}`
     );
   }
 }

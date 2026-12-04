@@ -10,6 +10,7 @@
     "./css-builder": "./src/css-builder.ts",
     "./fonts": "./src/fonts.ts",
     "./manifests": "./src/manifests.ts",
+    "./style-retention": "./src/style-retention.ts",
     "./vite": "./src/vite.ts",
     "./esbuild": "./src/esbuild.ts"
   }

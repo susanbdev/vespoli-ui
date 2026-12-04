@@ -31,6 +31,10 @@
       "types": "./src/conformance.ts",
       "default": "./dist/conformance.js"
     },
+    "./reference-validators": {
+      "types": "./dist/reference-validators.d.ts",
+      "default": "./dist/reference-validators.js"
+    },
     "./manifest.json": "./dist/manifest.json"
   },
   "files": [

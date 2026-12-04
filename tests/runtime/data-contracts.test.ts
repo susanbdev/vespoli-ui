@@ -16,6 +16,7 @@ import {
 } from "@vespoli/contracts";
 import {
   UnsupportedContractFeatureError,
+  compileStandaloneValidatorRegistry,
   generateTypeScriptBindings,
   verifyWithOpenApiTypescript
 } from "@vespoli/contracts/codegen";
@@ -198,15 +199,16 @@ describe("checkpoint 4 -- @vespoli/contracts & @vespoli/data end-to-end verifica
     );
   });
 
-  it("validates untrusted payloads with readOnly/writeOnly directionality", () => {
-    const validator = createSchemaValidator();
+  it("validates untrusted payloads with readOnly/writeOnly directionality", async () => {
     const UserSchema = s.object({
       id: s.readOnly(s.string()),
       email: s.string({ format: "email" }),
       password: s.writeOnly(s.string({ minLength: 8 }))
     });
+    const registry = await compileStandaloneValidatorRegistry([UserSchema]);
+    const validator = createSchemaValidator({ registry });
 
-    // Request mode: `id` is ignored/omitted, `password` is required
+    // Request mode: `id` is forbidden, `password` is required
     const validReq = validator.assertValid(
       UserSchema,
       { email: "ada@example.com", password: "correct-horse" },
@@ -224,7 +226,17 @@ describe("checkpoint 4 -- @vespoli/contracts & @vespoli/data end-to-end verifica
       SchemaValidationError
     );
 
-    // Response mode: `password` is writeOnly so omitted; `id` is required
+    assert.throws(
+      () =>
+        validator.assertValid(
+          UserSchema,
+          { id: "injected_id", email: "ada@example.com", password: "correct-horse" },
+          { direction: "request" }
+        ),
+      SchemaValidationError
+    );
+
+    // Response mode: `password` is writeOnly so forbidden; `id` is required
     const validRes = validator.assertValid(
       UserSchema,
       { id: "usr_1", email: "ada@example.com" },
@@ -542,11 +554,12 @@ describe("checkpoint 4 -- @vespoli/contracts & @vespoli/data end-to-end verifica
     assert.equal(uiCode.includes("createDataClient"), false);
     assert.equal(uiCode.includes("Ajv"), false);
 
-    // 2. Browser bundle of @vespoli/contracts + @vespoli/data succeeds with 0 build-time codegen or node:http imports
+    // 2. Browser bundle of @vespoli/contracts + @vespoli/data succeeds with 0 build-time codegen, 0 eval/Function, and 0 node:http imports
     const dataBundle = await esbuild.build({
       stdin: {
         contents: `
           import { s, defineRoute, toEndpointContract, createSchemaValidator } from "@vespoli/contracts";
+          import REFERENCE_VALIDATORS from "@vespoli/contracts/reference-validators";
           import { createDataClient, endpointQueryOptions } from "@vespoli/data";
           const route = defineRoute({
             operationId: "ping",
@@ -557,7 +570,7 @@ describe("checkpoint 4 -- @vespoli/contracts & @vespoli/data end-to-end verifica
           });
           const client = createDataClient({
             baseUrl: "https://api.example.com",
-            validator: createSchemaValidator()
+            validator: createSchemaValidator({ registry: REFERENCE_VALIDATORS })
           });
           console.log(endpointQueryOptions(client, toEndpointContract(route), {}));
         `,
@@ -573,5 +586,7 @@ describe("checkpoint 4 -- @vespoli/contracts & @vespoli/data end-to-end verifica
     const browserCode = dataBundle.outputFiles[0]!.text;
     assert.equal(browserCode.includes("openapi-typescript"), false);
     assert.equal(browserCode.includes("node:http"), false);
+    assert.equal(/\beval\s*\(/.test(browserCode), false);
+    assert.equal(/\bFunction\b/.test(browserCode), false);
   });
 });

@@ -533,6 +533,7 @@ export function generateAllDocumentation(
         globalTokens: entry.globalTokens,
         scssVars: entry.scssVars,
         cssAsset: entry.cssAsset,
+        cssDependencies: entry.cssDependencies,
         scssPartial: `scss/components/_${entry.name}.scss`
       },
       dependencies: ["react"]

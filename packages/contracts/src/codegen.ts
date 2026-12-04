@@ -1,5 +1,55 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import AjvModule from "ajv";
+import standaloneCodeModule from "ajv/dist/standalone/index.js";
+import addFormatsModule from "ajv-formats";
+import * as esbuild from "esbuild";
 import openapiTS, { astToString } from "openapi-typescript";
-import { computeContractDigest, type OpenApiDocument, type OpenApiOperationObject } from "./openapi.ts";
+import {
+  computeContractDigest,
+  sha256Hex,
+  type ApiContractSpec,
+  type OpenApiDocument,
+  type OpenApiOperationObject
+} from "./openapi.ts";
+import type {
+  ControllerDefinition,
+  EndpointContract,
+  RouteDefinition,
+  SchemaNode
+} from "./schema.ts";
+import {
+  SUPPORTED_STRING_FORMATS,
+  applyDirectionToJsonSchema,
+  assertSupportedJsonSchema,
+  canonicalizeSchemaJson,
+  schemaNodeToJsonSchema,
+  type PrecompiledValidatorRegistry,
+  type ValidationDirection
+} from "./validator.ts";
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(THIS_DIR, "../../..");
+
+const AjvCtor = (
+  typeof AjvModule === "function"
+    ? AjvModule
+    : (AjvModule as { default: typeof AjvModule }).default
+) as unknown as new (opts?: Record<string, unknown>) => {
+  addSchema: (schema: Record<string, unknown>, key: string) => void;
+};
+
+const applyFormats = (
+  typeof addFormatsModule === "function"
+    ? addFormatsModule
+    : (addFormatsModule as { default: (ajv: unknown, opts?: unknown) => void }).default
+) as (ajv: unknown, opts?: unknown) => void;
+
+const emitStandaloneCode = (
+  typeof standaloneCodeModule === "function"
+    ? standaloneCodeModule
+    : (standaloneCodeModule as { default: (ajv: unknown, refs?: Record<string, string>) => string }).default
+) as (ajv: unknown, refs?: Record<string, string>) => string;
 
 export class UnsupportedContractFeatureError extends Error {
   readonly pointer: string;
@@ -439,3 +489,251 @@ export async function verifyWithOpenApiTypescript(
     outputPreviewLength: printed.length
   };
 }
+
+export type StandaloneValidatorInput =
+  | ApiContractSpec
+  | ControllerDefinition
+  | RouteDefinition
+  | EndpointContract
+  | SchemaNode
+  | Record<string, unknown>;
+
+const ALL_DIRECTIONS: readonly ValidationDirection[] = [
+  "default",
+  "request",
+  "response"
+];
+
+function isSchemaNodeInput(val: unknown): val is SchemaNode {
+  if (typeof val !== "object" || val === null || Array.isArray(val)) return false;
+  const kind = (val as { kind?: unknown }).kind;
+  return (
+    kind === "string" ||
+    kind === "number" ||
+    kind === "integer" ||
+    kind === "boolean" ||
+    kind === "literal" ||
+    kind === "enum" ||
+    kind === "array" ||
+    kind === "record" ||
+    kind === "object" ||
+    kind === "union"
+  );
+}
+
+function isApiContractSpecInput(val: unknown): val is ApiContractSpec {
+  return (
+    typeof val === "object" &&
+    val !== null &&
+    "info" in val &&
+    "controllers" in val &&
+    Array.isArray((val as ApiContractSpec).controllers)
+  );
+}
+
+function isControllerInput(val: unknown): val is ControllerDefinition {
+  return (
+    typeof val === "object" &&
+    val !== null &&
+    "routes" in val &&
+    Array.isArray((val as ControllerDefinition).routes)
+  );
+}
+
+function isRouteInput(val: unknown): val is RouteDefinition {
+  return (
+    typeof val === "object" &&
+    val !== null &&
+    "operationId" in val &&
+    "method" in val &&
+    "responses" in val
+  );
+}
+
+function isEndpointInput(val: unknown): val is EndpointContract {
+  return (
+    typeof val === "object" &&
+    val !== null &&
+    "method" in val &&
+    "path" in val &&
+    !("responses" in val)
+  );
+}
+
+export function collectValidatorSchemas(
+  inputs: readonly StandaloneValidatorInput[]
+): Map<string, Record<string, unknown>> {
+  const byKey = new Map<string, Record<string, unknown>>();
+
+  const addSchemaNodeAllDirections = (node: SchemaNode | undefined): void => {
+    if (!node) return;
+    for (const dir of ALL_DIRECTIONS) {
+      const jsonSchema = schemaNodeToJsonSchema(node, dir);
+      assertSupportedJsonSchema(jsonSchema);
+      const key = `v_${sha256Hex(canonicalizeSchemaJson(jsonSchema)).slice(0, 32)}`;
+      byKey.set(key, jsonSchema);
+    }
+  };
+
+  const addRawJsonSchemaAllDirections = (raw: Record<string, unknown>): void => {
+    for (const dir of ALL_DIRECTIONS) {
+      const normalized = applyDirectionToJsonSchema(raw, dir);
+      assertSupportedJsonSchema(normalized);
+      const key = `v_${sha256Hex(canonicalizeSchemaJson(normalized)).slice(0, 32)}`;
+      byKey.set(key, normalized);
+    }
+  };
+
+  const visitRoute = (route: RouteDefinition): void => {
+    addSchemaNodeAllDirections(route.params?.path);
+    addSchemaNodeAllDirections(route.params?.query);
+    addSchemaNodeAllDirections(route.params?.headers);
+    addSchemaNodeAllDirections(route.requestBody?.schema);
+    for (const resp of Object.values(route.responses)) {
+      addSchemaNodeAllDirections(resp.schema);
+    }
+  };
+
+  for (const item of inputs) {
+    if (isSchemaNodeInput(item)) {
+      addSchemaNodeAllDirections(item);
+    } else if (isApiContractSpecInput(item)) {
+      for (const ctrl of item.controllers) {
+        for (const route of ctrl.routes) {
+          visitRoute(route);
+        }
+      }
+    } else if (isControllerInput(item)) {
+      for (const route of item.routes) {
+        visitRoute(route);
+      }
+    } else if (isRouteInput(item)) {
+      visitRoute(item);
+    } else if (isEndpointInput(item)) {
+      addSchemaNodeAllDirections(item.pathSchema);
+      addSchemaNodeAllDirections(item.querySchema);
+      addSchemaNodeAllDirections(item.headerSchema);
+      addSchemaNodeAllDirections(item.requestSchema);
+      for (const respSchema of Object.values(item.responseSchemas)) {
+        addSchemaNodeAllDirections(respSchema);
+      }
+    } else if (typeof item === "object" && item !== null && !Array.isArray(item)) {
+      addRawJsonSchemaAllDirections(item as Record<string, unknown>);
+    }
+  }
+
+  return new Map(
+    Array.from(byKey.entries()).sort(([a], [b]) => a.localeCompare(b))
+  );
+}
+
+export interface StandaloneValidatorArtifact {
+  readonly code: string;
+  readonly dtsCode: string;
+  readonly validatorKeys: readonly string[];
+  readonly digest: string;
+}
+
+export function generateStandaloneValidators(
+  inputs: readonly StandaloneValidatorInput[],
+  options?: { readonly minify?: boolean; readonly exportName?: string }
+): StandaloneValidatorArtifact {
+  const exportName = options?.exportName ?? "PRECOMPILED_VALIDATORS";
+  const schemaMap = collectValidatorSchemas(inputs);
+  const validatorKeys = Array.from(schemaMap.keys());
+
+  const ajv = new AjvCtor({
+    code: { source: true, esm: true },
+    allErrors: true,
+    strict: true,
+    strictSchema: true,
+    strictTypes: true,
+    validateFormats: true,
+    allowUnionTypes: true
+  });
+  applyFormats(ajv, {
+    mode: "full",
+    formats: [...SUPPORTED_STRING_FORMATS]
+  });
+
+  const refs: Record<string, string> = {};
+  for (const [key, schema] of schemaMap.entries()) {
+    ajv.addSchema(schema, key);
+    refs[key] = key;
+  }
+
+  const standaloneSource =
+    validatorKeys.length > 0 ? emitStandaloneCode(ajv, refs) : "";
+  const registryEntries = validatorKeys.map((k) => `${k}: ${k}`).join(", ");
+  const entrySource = [
+    standaloneSource,
+    `const __registry = Object.freeze({ ${registryEntries} });`,
+    `export { __registry as ${exportName} };`,
+    "export default __registry;"
+  ].join("\n");
+
+  const bundled = esbuild.buildSync({
+    stdin: {
+      contents: entrySource,
+      resolveDir: REPO_ROOT,
+      loader: "js"
+    },
+    bundle: true,
+    platform: "neutral",
+    format: "esm",
+    target: ["es2022"],
+    minify: options?.minify ?? true,
+    charset: "ascii",
+    write: false
+  });
+
+  const rawBody = (bundled.outputFiles[0]?.text ?? "").trim();
+  if (/\beval\s*\(/.test(rawBody) || /\bFunction\b/.test(rawBody)) {
+    throw new Error(
+      "Generated standalone validator artifact unexpectedly contains dynamic code evaluation"
+    );
+  }
+  if (/[^\x09\x0A\x20-\x7E]/.test(rawBody)) {
+    throw new Error(
+      "Generated standalone validator artifact contains non-7-bit-ASCII characters"
+    );
+  }
+
+  const digest = `sha256:${sha256Hex(rawBody)}`;
+  const code = [
+    "// Generated deterministically by @vespoli/contracts/codegen -- DO NOT EDIT.",
+    `// Validators: ${validatorKeys.length} | Digest: ${digest}`,
+    rawBody,
+    ""
+  ].join("\n");
+
+  const dtsCode = [
+    "// Generated deterministically by @vespoli/contracts/codegen -- DO NOT EDIT.",
+    'import type { PrecompiledValidatorRegistry } from "./validator.js";',
+    `export declare const ${exportName}: PrecompiledValidatorRegistry;`,
+    `export default ${exportName};`,
+    ""
+  ].join("\n");
+
+  return {
+    code,
+    dtsCode,
+    validatorKeys,
+    digest
+  };
+}
+
+export async function compileStandaloneValidatorRegistry(
+  inputs: readonly StandaloneValidatorInput[]
+): Promise<PrecompiledValidatorRegistry> {
+  const artifact = generateStandaloneValidators(inputs, {
+    minify: true,
+    exportName: "PRECOMPILED_VALIDATORS"
+  });
+  const encoded = Buffer.from(artifact.code, "utf8").toString("base64");
+  const mod = (await import(
+    `data:text/javascript;base64,${encoded}`
+  )) as { PRECOMPILED_VALIDATORS: PrecompiledValidatorRegistry };
+  return mod.PRECOMPILED_VALIDATORS;
+}
+

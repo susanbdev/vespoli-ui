@@ -1,6 +1,6 @@
 # vespoli-ui API Reference (v1.0)
 
-Imports: `import { Button, Form, Field, Input } from 'vespoli-ui'` or `import Button from 'vespoli-ui/Button'` + `import 'vespoli-ui/css/Button.css'` (or `import 'vespoli-ui/styles.css'`).
+Imports: `import { Button, Form, Field, Input } from 'vespoli-ui'` or `import Button from 'vespoli-ui/Button'` (auto-retains exact CSS via `@vespoli/styled-compiler/vite` or `/esbuild`; manual `import 'vespoli-ui/css/Button.css'` or `'vespoli-ui/styles.css'` without plugin).
 Optional packages: `@vespoli/styled`, `@vespoli/lifecycle`, `@vespoli/data`, `@vespoli/contracts`.
 Per-component agent manifests: `vespoli-ui/manifests/<Component>.json`.
 Rules: 0 providers, native HTML props (`onClick`, `disabled`, `open`, `onClose`), 0 inline `style`, 0 `dangerouslySetInnerHTML`, 0 vector tags, `<IconButton aria-label="...">` required.

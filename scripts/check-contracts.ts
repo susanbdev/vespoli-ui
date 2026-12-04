@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import {
+  generateStandaloneValidators,
   generateTypeScriptBindings,
   verifyWithOpenApiTypescript
 } from "../packages/contracts/src/codegen.ts";
@@ -15,6 +16,7 @@ import {
   emitOpenApiDocument,
   serializeOpenApiDocument
 } from "../packages/contracts/src/openapi.ts";
+import { EdgeDeploymentsListSchema } from "../packages/docs/src/edge-contract.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "..");
@@ -26,13 +28,26 @@ async function main(): Promise<void> {
   const expected30 = serializeOpenApiDocument(doc30);
   const expected31 = serializeOpenApiDocument(doc31);
   const expectedBindings = generateTypeScriptBindings(doc31);
+  const expectedValidators = generateStandaloneValidators(
+    [REFERENCE_API_CONTRACT, EdgeDeploymentsListSchema],
+    { minify: true, exportName: "REFERENCE_VALIDATORS" }
+  );
 
   const dist30Path = path.join(CONTRACTS_DIST, "openapi-3.0.json");
   const dist31Path = path.join(CONTRACTS_DIST, "openapi-3.1.json");
   const bindingsPath = path.join(CONTRACTS_DIST, "reference-bindings.d.ts");
+  const validatorsPath = path.join(CONTRACTS_DIST, "reference-validators.js");
+  const validatorsDtsPath = path.join(CONTRACTS_DIST, "reference-validators.d.ts");
   const manifestPath = path.join(CONTRACTS_DIST, "manifest.json");
 
-  for (const requiredFile of [dist30Path, dist31Path, bindingsPath, manifestPath]) {
+  for (const requiredFile of [
+    dist30Path,
+    dist31Path,
+    bindingsPath,
+    validatorsPath,
+    validatorsDtsPath,
+    manifestPath
+  ]) {
     if (!fs.existsSync(requiredFile)) {
       throw new Error(
         `Missing generated contract artifact: ${path.relative(REPO_ROOT, requiredFile)} (run npm run build)`
@@ -49,15 +64,29 @@ async function main(): Promise<void> {
   if (fs.readFileSync(bindingsPath, "utf8") !== expectedBindings) {
     throw new Error("Bindings drift detected in packages/contracts/dist/reference-bindings.d.ts");
   }
+  const actualValidatorsCode = fs.readFileSync(validatorsPath, "utf8");
+  if (actualValidatorsCode !== expectedValidators.code) {
+    throw new Error("Standalone validator drift detected in packages/contracts/dist/reference-validators.js");
+  }
+  if (/\beval\s*\(/.test(actualValidatorsCode) || /\bFunction\b/.test(actualValidatorsCode)) {
+    throw new Error("Dynamic code evaluation detected in packages/contracts/dist/reference-validators.js");
+  }
 
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
-    referenceContract: { openApi30Digest: string; openApi31Digest: string };
+    referenceContract: {
+      openApi30Digest: string;
+      openApi31Digest: string;
+      standaloneValidatorsDigest: string;
+    };
   };
   if (manifest.referenceContract.openApi30Digest !== computeContractDigest(doc30)) {
     throw new Error("Stale OpenAPI 3.0 digest in packages/contracts/dist/manifest.json");
   }
   if (manifest.referenceContract.openApi31Digest !== computeContractDigest(doc31)) {
     throw new Error("Stale OpenAPI 3.1 digest in packages/contracts/dist/manifest.json");
+  }
+  if (manifest.referenceContract.standaloneValidatorsDigest !== expectedValidators.digest) {
+    throw new Error("Stale standaloneValidatorsDigest in packages/contracts/dist/manifest.json");
   }
 
   // Ensure zero silent `any` in generated TypeScript bindings

@@ -49,13 +49,27 @@ export type {
 } from "./openapi.ts";
 
 export {
+  MissingPrecompiledValidatorError,
+  SUPPORTED_STRING_FORMATS,
   SchemaValidationError,
+  UnsupportedSchemaConstructError,
+  applyDirectionToJsonSchema,
+  assertSupportedJsonSchema,
+  canonicalizeSchemaJson,
+  computeValidatorKey,
   createSchemaValidator,
   getSharedValidator,
+  registerPrecompiledValidators,
   schemaNodeToJsonSchema
 } from "./validator.ts";
 export type {
+  CreateSchemaValidatorOptions,
+  PrecompiledValidateFn,
+  PrecompiledValidatorRegistry,
+  RawValidationOptions,
+  RawValidatorError,
   SchemaValidator,
+  SupportedStringFormat,
   ValidationDirection,
   ValidationIssue,
   ValidationResult
