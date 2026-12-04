@@ -1,18 +1,33 @@
 import fs from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import {
   buildAgentManifest,
+  buildAssetManifest,
   buildCssArtifacts,
+  buildTokenManifest,
   compileModule,
-  compileScssFile,
+  createDeterministicSourceMap,
   emitScssBundle
 } from "../packages/styled-compiler/src/index.ts";
 import type {
   ComponentAst,
-  ComponentManifestEntry
+  ExplicitSpecInput
 } from "../packages/styled-compiler/src/index.ts";
+import {
+  computeContractDigest,
+  emitOpenApiDocument,
+  serializeOpenApiDocument
+} from "../packages/contracts/src/openapi.ts";
+import {
+  generateStandaloneValidators,
+  generateTypeScriptBindings
+} from "../packages/contracts/src/codegen.ts";
+import { REFERENCE_API_CONTRACT } from "../packages/contracts/src/conformance.ts";
+import { EdgeDeploymentsListSchema } from "../packages/docs/src/edge-contract.ts";
+import { generateAllDocumentation } from "../packages/docs/src/generator.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "..");
@@ -23,7 +38,10 @@ const PKG_DIST = path.join(REPO_ROOT, "packages", "ui", "dist");
 const SOURCE_MODULES = [
   "grid.tsx",
   "layout.tsx",
+  "typography.tsx",
   "controls.tsx",
+  "forms.tsx",
+  "selection.tsx",
   "filter.tsx",
   "table.tsx",
   "data.tsx",
@@ -35,7 +53,7 @@ const SOURCE_MODULES = [
   "index.ts"
 ] as const;
 
-const EXPLICIT_COMPONENT_SPECS: ReadonlyArray<ComponentManifestEntry> = [
+const EXPLICIT_COMPONENT_SPECS: ReadonlyArray<ExplicitSpecInput> = [
   {
     name: "Container",
     tag: "<div>",
@@ -106,14 +124,16 @@ const EXPLICIT_COMPONENT_SPECS: ReadonlyArray<ComponentManifestEntry> = [
       { name: "hasPrev", values: ["true", "false"] },
       { name: "hasNext", values: ["true", "false"] }
     ],
-    scssVars: ["$PaginationGap"]
+    scssVars: ["$PaginationGap"],
+    composedComponents: ["Button"]
   },
   {
     name: "FacetList",
     tag: "<ul>",
     module: "filter",
     styleProps: [{ name: "selectedKeys", values: ["Set<string>"] }],
-    scssVars: ["$FacetListGap"]
+    scssVars: ["$FacetListGap"],
+    composedComponents: ["FacetItem"]
   },
   {
     name: "FacetItem",
@@ -248,6 +268,75 @@ const EXPLICIT_COMPONENT_SPECS: ReadonlyArray<ComponentManifestEntry> = [
     module: "canvas",
     styleProps: [],
     scssVars: ["$HeatmapCanvasRadius"]
+  },
+  {
+    name: "Link",
+    tag: "<a>",
+    module: "typography",
+    styleProps: [{ name: "variant", values: ["default", "muted", "quiet"] }],
+    scssVars: []
+  },
+  {
+    name: "Combobox",
+    tag: "<input>",
+    module: "selection",
+    styleProps: [
+      { name: "compact", values: ["true", "false"] },
+      { name: "invalid", values: ["true", "false"] }
+    ],
+    scssVars: ["$ComboboxMinHeight"]
+  },
+  {
+    name: "Listbox",
+    tag: "<ul>",
+    module: "selection",
+    styleProps: [{ name: "floating", values: ["true", "false"] }],
+    scssVars: ["$ListboxGap"]
+  },
+  {
+    name: "Option",
+    tag: "<li>",
+    module: "selection",
+    styleProps: [
+      { name: "selected", values: ["true", "false"] },
+      { name: "highlighted", values: ["true", "false"] }
+    ],
+    scssVars: ["$OptionMinHeight"]
+  },
+  {
+    name: "Typeahead",
+    tag: "<input>",
+    module: "selection",
+    styleProps: [
+      { name: "compact", values: ["true", "false"] },
+      { name: "invalid", values: ["true", "false"] }
+    ],
+    scssVars: ["$TypeaheadMinHeight"]
+  },
+  {
+    name: "Popover",
+    tag: "<div>",
+    module: "overlay",
+    styleProps: [{ name: "mode", values: ["auto", "manual"] }],
+    scssVars: ["$PopoverPaddingY", "$PopoverPaddingX"]
+  },
+  {
+    name: "Tooltip",
+    tag: "<span>",
+    module: "overlay",
+    styleProps: [{ name: "placement", values: ["top", "bottom", "left", "right"] }],
+    scssVars: ["$TooltipRadius"]
+  },
+  {
+    name: "List",
+    tag: "<ul>|<ol>",
+    module: "data",
+    styleProps: [
+      { name: "ordered", values: ["true", "false"] },
+      { name: "divided", values: ["true", "false"] },
+      { name: "marker", values: ["none", "disc", "decimal"] }
+    ],
+    scssVars: ["$ListGap"]
   }
 ];
 
@@ -274,7 +363,10 @@ export function buildAll(): {
     const stem = fileName.replace(/\.(tsx|ts)$/, "");
     const raw = fs.readFileSync(absPath, "utf8");
 
-    const compiled = compileModule(raw, stem, { isUiPackage: true });
+    const compiled = compileModule(raw, stem, {
+      isUiPackage: true,
+      emitPerComponentReexports: true
+    });
     if (compiled.diagnostics.length > 0) {
       const formatted = compiled.diagnostics
         .map((d) => `${fileName}:${d.line ?? 0} ${d.code}: ${d.message}`)
@@ -283,12 +375,18 @@ export function buildAll(): {
     }
 
     fs.writeFileSync(path.join(esmDir, `${stem}.js`), compiled.esmCode, "utf8");
+    fs.writeFileSync(
+      path.join(esmDir, `${stem}.js.map`),
+      createDeterministicSourceMap(`${stem}.js`, `../../packages/ui/src/${fileName}`),
+      "utf8"
+    );
 
     const modSubDir = path.join(esmDir, stem);
     for (const [compName, singleJs] of Object.entries(compiled.perComponentEsm)) {
       fs.mkdirSync(modSubDir, { recursive: true });
       fs.writeFileSync(path.join(modSubDir, `${compName}.js`), singleJs, "utf8");
-      componentModuleMap.set(compName, `../${stem}.js`);
+      // Point subpath directly to isolated single-component ESM module!
+      componentModuleMap.set(compName, `../${stem}/${compName}.js`);
     }
 
     for (const comp of compiled.components) {
@@ -298,7 +396,6 @@ export function buildAll(): {
       }
     }
 
-    // Detect custom exported PascalCase components in module (e.g. Container, Row, Col, Heading, Crumb)
     const fnExports = raw.matchAll(/export\s+(?:function|const)\s+([A-Z][A-Za-z0-9_]*)\b/g);
     for (const match of fnExports) {
       const exportedName = match[1];
@@ -314,7 +411,7 @@ export function buildAll(): {
       : relTarget;
     fs.writeFileSync(
       path.join(subpathsDir, `${compName}.js`),
-      `export { ${compName} } from ${JSON.stringify(normalizedTarget)};\n`,
+      `export { ${compName}, ${compName} as default } from ${JSON.stringify(normalizedTarget)};\n`,
       "utf8"
     );
   }
@@ -332,16 +429,6 @@ export function buildAll(): {
     allComponents
   );
 
-  // Emit Grid CSS files in dist/css/ from _grid.scss
-  const compiledGridCss = compileScssFile(path.join(scssDir, "_grid.scss"), true);
-  for (const gridName of ["Container", "Row", "Col"]) {
-    fs.writeFileSync(
-      path.join(ROOT_DIST, "css", `${gridName}.css`),
-      compiledGridCss,
-      "utf8"
-    );
-  }
-
   const { manifest, agentMarkdown } = buildAgentManifest(
     allComponents,
     EXPLICIT_COMPONENT_SPECS
@@ -351,6 +438,32 @@ export function buildAll(): {
     JSON.stringify(manifest, null, 2) + "\n",
     "utf8"
   );
+
+  fs.writeFileSync(
+    path.join(ROOT_DIST, "tokens-manifest.json"),
+    JSON.stringify(buildTokenManifest(), null, 2) + "\n",
+    "utf8"
+  );
+
+  buildLifecycleDist();
+  buildContractsDist();
+  buildDataDist();
+
+  generateAllDocumentation(REPO_ROOT, [
+    "account-settings-form",
+    "selection-and-filtering",
+    "dense-virtual-table",
+    "overlay-and-inspector",
+    "editorial-typography",
+    "async-lifecycle-status"
+  ]);
+
+  fs.writeFileSync(
+    path.join(ROOT_DIST, "asset-manifest.json"),
+    JSON.stringify(buildAssetManifest(ROOT_DIST), null, 2) + "\n",
+    "utf8"
+  );
+
   fs.writeFileSync(
     path.join(REPO_ROOT, "packages", "ui", "REFERENCE.md"),
     agentMarkdown,
@@ -376,6 +489,189 @@ export function buildAll(): {
     buttonGzipBytes,
     componentCount: manifest.components.length
   };
+}
+
+function stripTsPackageDir(srcDir: string, distDir: string): void {
+  if (!fs.existsSync(srcDir)) return;
+  fs.rmSync(distDir, { recursive: true, force: true });
+  fs.mkdirSync(distDir, { recursive: true });
+  for (const file of fs.readdirSync(srcDir).sort()) {
+    if (!file.endsWith(".ts")) continue;
+    const raw = fs.readFileSync(path.join(srcDir, file), "utf8");
+    const js = stripTypeScriptTypes(raw, { mode: "strip" }).replace(
+      /(from\s+["']\.[^"']*?)\.ts(["'])/g,
+      "$1.js$2"
+    );
+    const stem = file.replace(/\.ts$/, "");
+    fs.writeFileSync(path.join(distDir, `${stem}.js`), js, "utf8");
+  }
+}
+
+function buildLifecycleDist(): void {
+  const lcSrc = path.join(REPO_ROOT, "packages", "lifecycle", "src");
+  const lcDist = path.join(REPO_ROOT, "packages", "lifecycle", "dist");
+  if (!fs.existsSync(lcSrc)) return;
+  stripTsPackageDir(lcSrc, lcDist);
+  const lcManifest = {
+    schemaVersion: 1,
+    package: "@vespoli/lifecycle",
+    version: "1.0.0",
+    ssrSafe: true,
+    coreCoupling: false,
+    telemetry: false,
+    hooks: [
+      {
+        name: "usePaint",
+        subpath: "@vespoli/lifecycle/paint",
+        events: ["onFirstPaint", "onFirstContentfulPaint", "onUnavailable"],
+        source: "performance-observer",
+        ssrBehavior: "no-op (reports unavailable only in non-SSR effect when unsupported)"
+      },
+      {
+        name: "useRender",
+        subpath: "@vespoli/lifecycle/render",
+        events: ["onFirstCommit", "onCommit", "onRerender"],
+        source: "react-commit | react-profiler",
+        ssrBehavior: "no-op (commits observed post-hydration in browser)"
+      },
+      {
+        name: "useMotion",
+        subpath: "@vespoli/lifecycle/motion",
+        events: ["onTransitionStart", "onTransitionReady", "onTransitionEnd", "onTransitionCancel"],
+        source: "view-transition | css-transition",
+        ssrBehavior: "SSR-safe import; transitions execute synchronously with unsupported outcome without document"
+      },
+      {
+        name: "useOperation",
+        subpath: "@vespoli/lifecycle/operation",
+        events: ["onLoadingStart", "onLoadingEnd", "onSuccess", "onError", "onCancel"],
+        source: "operation",
+        ssrBehavior: "SSR-safe import; cleans up active AbortControllers on unmount"
+      }
+    ]
+  };
+  fs.writeFileSync(
+    path.join(lcDist, "manifest.json"),
+    JSON.stringify(lcManifest, null, 2) + "\n",
+    "utf8"
+  );
+}
+
+function buildContractsDist(): void {
+  const ctSrc = path.join(REPO_ROOT, "packages", "contracts", "src");
+  const ctDist = path.join(REPO_ROOT, "packages", "contracts", "dist");
+  if (!fs.existsSync(ctSrc)) return;
+  stripTsPackageDir(ctSrc, ctDist);
+
+  const doc30 = emitOpenApiDocument(REFERENCE_API_CONTRACT, { version: "3.0.3" });
+  const doc31 = emitOpenApiDocument(REFERENCE_API_CONTRACT, { version: "3.1.0" });
+  const bindings31 = generateTypeScriptBindings(doc31);
+  const standaloneArtifact = generateStandaloneValidators(
+    [REFERENCE_API_CONTRACT, EdgeDeploymentsListSchema],
+    { minify: true, exportName: "REFERENCE_VALIDATORS" }
+  );
+
+  fs.writeFileSync(
+    path.join(ctDist, "openapi-3.0.json"),
+    serializeOpenApiDocument(doc30),
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(ctDist, "openapi-3.1.json"),
+    serializeOpenApiDocument(doc31),
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(ctDist, "reference-bindings.d.ts"),
+    bindings31,
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(ctDist, "reference-validators.js"),
+    standaloneArtifact.code,
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(ctDist, "reference-validators.d.ts"),
+    standaloneArtifact.dtsCode,
+    "utf8"
+  );
+
+  const ctManifest = {
+    schemaVersion: 1,
+    package: "@vespoli/contracts",
+    version: "1.0.0",
+    coreCoupling: false,
+    browserSafeEntrypoints: [
+      "@vespoli/contracts",
+      "@vespoli/contracts/schema",
+      "@vespoli/contracts/openapi",
+      "@vespoli/contracts/validator",
+      "@vespoli/contracts/reference-validators"
+    ],
+    buildTimeEntrypoints: [
+      "@vespoli/contracts/codegen",
+      "@vespoli/contracts/conformance"
+    ],
+    referenceContract: {
+      title: REFERENCE_API_CONTRACT.info.title,
+      version: REFERENCE_API_CONTRACT.info.version,
+      openApi30Digest: computeContractDigest(doc30),
+      openApi31Digest: computeContractDigest(doc31),
+      standaloneValidatorsDigest: standaloneArtifact.digest,
+      standaloneValidatorCount: standaloneArtifact.validatorKeys.length,
+      operations: Object.values(doc31.paths).flatMap((p) =>
+        Object.entries(p)
+          .filter(([, op]) => Boolean(op))
+          .map(([method, op]) => ({
+            method: method.toUpperCase(),
+            operationId: op!.operationId,
+            summary: op!.summary
+          }))
+      )
+    }
+  };
+  fs.writeFileSync(
+    path.join(ctDist, "manifest.json"),
+    JSON.stringify(ctManifest, null, 2) + "\n",
+    "utf8"
+  );
+}
+
+function buildDataDist(): void {
+  const dtSrc = path.join(REPO_ROOT, "packages", "data", "src");
+  const dtDist = path.join(REPO_ROOT, "packages", "data", "dist");
+  if (!fs.existsSync(dtSrc)) return;
+  stripTsPackageDir(dtSrc, dtDist);
+
+  const dtManifest = {
+    schemaVersion: 1,
+    package: "@vespoli/data",
+    version: "1.0.0",
+    ssrSafe: true,
+    coreCoupling: false,
+    telemetry: false,
+    subpaths: [
+      "@vespoli/data",
+      "@vespoli/data/client",
+      "@vespoli/data/query",
+      "@vespoli/data/ssr"
+    ],
+    capabilities: [
+      "AbortSignal + deterministic timeout propagation",
+      "Normalized TransportError / RequestTimeoutError / RequestAbortedError / HttpStatusError / ContractValidationError",
+      "Origin-scoped Bearer credential attachment",
+      "Idempotent GET/HEAD retry vs non-retried mutation guard",
+      "Cursor and offset TanStack Query infiniteQueryOptions factories",
+      "Optimistic cache snapshot, update, rollback, and invalidation",
+      "Request-isolated SSR QueryClient and XSS-safe hydration state serialization"
+    ]
+  };
+  fs.writeFileSync(
+    path.join(dtDist, "manifest.json"),
+    JSON.stringify(dtManifest, null, 2) + "\n",
+    "utf8"
+  );
 }
 
 function copyDirectory(src: string, dest: string): void {

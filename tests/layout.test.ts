@@ -13,7 +13,7 @@ describe("layout -- Shell, SplitView, Card", () => {
   it("Shell renders a div and surfaces loading as aria-busy + data-loading", () => {
     assert.equal(
       renderMarkup(createVNode(layout.Shell, {})),
-      '<div class="vui-Shell"></div>'
+      '<div class="vui-shell"></div>'
     );
     const { el } = mountElement(createVNode(layout.Shell, { loading: true }));
     assert.equal(el.getAttribute("aria-busy"), "true");
@@ -24,25 +24,25 @@ describe("layout -- Shell, SplitView, Card", () => {
   it("SplitView maps ratio and collapsed to modifier classes", () => {
     const readSplitClass = (props: Record<string, unknown>) =>
       mountElement(createVNode(layout.SplitView, props)).el.className;
-    assert.equal(readSplitClass({}), "vui-SplitView");
-    assert.equal(readSplitClass({ ratio: "60-40" }), "vui-SplitView vui-SplitView--ratio-60-40");
-    assert.equal(readSplitClass({ ratio: "70-30" }), "vui-SplitView vui-SplitView--ratio-70-30");
-    assert.equal(readSplitClass({ ratio: "50-50" }), "vui-SplitView vui-SplitView--ratio-50-50");
+    assert.equal(readSplitClass({}), "vui-split-view");
+    assert.equal(readSplitClass({ ratio: "60-40" }), "vui-split-view vui-split-view--ratio-60-40");
+    assert.equal(readSplitClass({ ratio: "70-30" }), "vui-split-view vui-split-view--ratio-70-30");
+    assert.equal(readSplitClass({ ratio: "50-50" }), "vui-split-view vui-split-view--ratio-50-50");
     assert.equal(
       readSplitClass({ ratio: "50-50", collapsed: true }),
-      "vui-SplitView vui-SplitView--ratio-50-50 vui-SplitView--collapsed"
+      "vui-split-view vui-split-view--ratio-50-50 vui-split-view--collapsed"
     );
-    assert.equal(readSplitClass({ ratio: "constructor" }), "vui-SplitView");
+    assert.equal(readSplitClass({ ratio: "constructor" }), "vui-split-view");
   });
 
   it("Card is a section whose md padding is the unmodified default", () => {
     const mountCard = (props: Record<string, unknown>) => mountElement(createVNode(layout.Card, props));
     assert.equal(mountCard({}).el.tagName, "SECTION");
-    assert.equal(mountCard({}).el.className, "vui-Card");
-    assert.equal(mountCard({ padding: "md" }).el.className, "vui-Card");
-    assert.equal(mountCard({ padding: "none" }).el.className, "vui-Card vui-Card--padding-none");
-    assert.equal(mountCard({ padding: "sm" }).el.className, "vui-Card vui-Card--padding-sm");
-    assert.equal(mountCard({ padding: "lg" }).el.className, "vui-Card vui-Card--padding-lg");
+    assert.equal(mountCard({}).el.className, "vui-card");
+    assert.equal(mountCard({ padding: "md" }).el.className, "vui-card");
+    assert.equal(mountCard({ padding: "none" }).el.className, "vui-card vui-card--padding-none");
+    assert.equal(mountCard({ padding: "sm" }).el.className, "vui-card vui-card--padding-sm");
+    assert.equal(mountCard({ padding: "lg" }).el.className, "vui-card vui-card--padding-lg");
     assert.equal(mountCard({ loading: true }).el.getAttribute("aria-busy"), "true");
   });
 });
@@ -61,61 +61,61 @@ describe("layout -- Stack and Toolbar", () => {
     );
     assert.equal(
       el.className,
-      "vui-Stack vui-Stack--direction-row vui-Stack--gap-4 vui-Stack--align-baseline " +
-        "vui-Stack--justify-between vui-Stack--wrap k"
+      "vui-stack vui-stack--direction-row vui-stack--gap-4 vui-stack--align-baseline " +
+        "vui-stack--justify-between vui-stack--wrap k"
     );
   });
 
   it("Stack treats column as default and maps every valid gap (0..8), align, and justify token", () => {
     assert.equal(
       mountElement(createVNode(layout.Stack, { direction: "column" })).el.className,
-      "vui-Stack"
+      "vui-stack"
     );
     for (const gap of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
       assert.equal(
         mountElement(createVNode(layout.Stack, { gap })).el.className,
-        `vui-Stack vui-Stack--gap-${gap}`
+        `vui-stack vui-stack--gap-${gap}`
       );
     }
     for (const align of ["start", "center", "end", "stretch", "baseline"]) {
       assert.equal(
         mountElement(createVNode(layout.Stack, { align })).el.className,
-        `vui-Stack vui-Stack--align-${align}`
+        `vui-stack vui-stack--align-${align}`
       );
     }
     for (const justify of ["start", "center", "end", "between"]) {
       assert.equal(
         mountElement(createVNode(layout.Stack, { justify })).el.className,
-        `vui-Stack vui-Stack--justify-${justify}`
+        `vui-stack vui-stack--justify-${justify}`
       );
     }
     assert.equal(
       mountElement(createVNode(layout.Stack, { gap: 9, align: "nope", justify: "around" })).el.className,
-      "vui-Stack"
+      "vui-stack"
     );
   });
 
   it("Toolbar defaults role=toolbar, allows role override, and maps all gap/justify tokens", () => {
     const { el } = mountElement(createVNode(layout.Toolbar, { gap: 2, justify: "end" }));
     assert.equal(el.getAttribute("role"), "toolbar");
-    assert.equal(el.className, "vui-Toolbar vui-Toolbar--gap-2 vui-Toolbar--justify-end");
+    assert.equal(el.className, "vui-toolbar vui-toolbar--gap-2 vui-toolbar--justify-end");
     for (const gap of [1, 2, 3, 4]) {
       assert.equal(
         mountElement(createVNode(layout.Toolbar, { gap })).el.className,
-        `vui-Toolbar vui-Toolbar--gap-${gap}`
+        `vui-toolbar vui-toolbar--gap-${gap}`
       );
     }
     for (const justify of ["start", "between", "end"]) {
       assert.equal(
         mountElement(createVNode(layout.Toolbar, { justify })).el.className,
-        `vui-Toolbar vui-Toolbar--justify-${justify}`
+        `vui-toolbar vui-toolbar--justify-${justify}`
       );
     }
     const group = mountElement(createVNode(layout.Toolbar, { role: "group" })).el;
     assert.equal(group.getAttribute("role"), "group");
     assert.equal(
       mountElement(createVNode(layout.Toolbar, { gap: 5, justify: "center" })).el.className,
-      "vui-Toolbar"
+      "vui-toolbar"
     );
   });
 });
@@ -132,24 +132,24 @@ describe("layout -- Heading", () => {
   it("applies size classes, falls back to md, and never leaks size/level to the DOM", () => {
     for (const size of ["xs", "sm", "md", "lg", "xl"]) {
       const { el } = mountElement(createVNode(layout.Heading, { level: 3, size }));
-      assert.equal(el.className, `vui-Heading vui-Heading--size-${size}`);
+      assert.equal(el.className, `vui-heading vui-heading--size-${size}`);
       assert.equal(el.getAttribute("size"), null);
       assert.equal(el.getAttribute("level"), null);
     }
     assert.equal(
       mountElement(createVNode(layout.Heading, { size: "huge" })).el.className,
-      "vui-Heading vui-Heading--size-md"
+      "vui-heading vui-heading--size-md"
     );
     assert.equal(
       mountElement(createVNode(layout.Heading, { size: "constructor", className: "x" })).el.className,
-      "vui-Heading vui-Heading--size-md x"
+      "vui-heading vui-heading--size-md x"
     );
   });
 
   it("renders text children", () => {
     assert.equal(
       renderMarkup(createVNode(layout.Heading, { level: 1, children: "Title <b>" })),
-      '<h1 class="vui-Heading vui-Heading--size-md">Title &lt;b&gt;</h1>'
+      '<h1 class="vui-heading vui-heading--size-md">Title &lt;b&gt;</h1>'
     );
   });
 });
@@ -161,7 +161,7 @@ describe("layout -- Breadcrumbs, Crumb, sanitizeHref", () => {
     );
     assert.equal(el.tagName, "NAV");
     assert.equal(el.getAttribute("aria-label"), "Breadcrumb");
-    assert.equal(el.className, "vui-Breadcrumbs");
+    assert.equal(el.className, "vui-breadcrumbs");
   });
 
   it("sanitizeHref accepts only same-origin paths, fragments, queries, http(s), and mailto while stripping control chars", () => {
@@ -213,7 +213,7 @@ describe("layout -- Breadcrumbs, Crumb, sanitizeHref", () => {
     );
     assert.equal(
       html,
-      '<a href="/repos" aria-current="page" class="vui-Crumb">Repos</a>'
+      '<a href="/repos" aria-current="page" class="vui-crumb">Repos</a>'
     );
   });
 
@@ -223,12 +223,12 @@ describe("layout -- Breadcrumbs, Crumb, sanitizeHref", () => {
       assert.equal(el.tagName, "SPAN");
       assert.equal(el.getAttribute("href"), null);
       assert.equal(el.getAttribute("aria-current"), null);
-      assert.equal(el.className, "vui-Crumb");
+      assert.equal(el.className, "vui-crumb");
     }
     const last = mountElement(createVNode(layout.Crumb, { current: true, className: "k" })).el;
     assert.equal(last.tagName, "SPAN");
     assert.equal(last.getAttribute("aria-current"), "page");
-    assert.equal(last.className, "vui-Crumb k");
+    assert.equal(last.className, "vui-crumb k");
   });
 
   it("every layout primitive strips style and raw HTML sinks at runtime", () => {

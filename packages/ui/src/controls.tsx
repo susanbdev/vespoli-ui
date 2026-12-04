@@ -312,7 +312,7 @@ const SegmentBox = styled.button.attrs({ type: "button", role: "radio" })`
     color: ${t.color.text};
   }
 
-  &.vui-Segment--compact {
+  &.vui-segment--compact {
     padding: 2px ${t.space[2]};
   }
 `;
@@ -335,7 +335,7 @@ export function Segment({
   ...props
 }: SegmentProps) {
   const cls =
-    (compact ? "vui-Segment--compact" : "") +
+    (compact ? "vui-segment--compact" : "") +
     (className ? (compact ? " " : "") + className : "");
   return (
     <SegmentBox
@@ -370,7 +370,7 @@ const TabBox = styled.button.attrs({ type: "button", role: "tab" })`
 
   &[aria-selected="true"] {
     color: ${t.color.text};
-    border-bottom-color: ${t.color.accent};
+    border-bottom-color: ${t.color.primary};
   }
 `;
 
@@ -451,7 +451,7 @@ export function Pagination({
     <PaginationBox {...props} className={className}>
       <button
         type="button"
-        className="vui-Button vui-Button--compact"
+        className="vui-button vui-button--compact"
         disabled={!hasPrev}
         onClick={onPrev}
       >
@@ -460,7 +460,7 @@ export function Pagination({
       {summary ? <span>{summary}</span> : null}
       <button
         type="button"
-        className="vui-Button vui-Button--compact"
+        className="vui-button vui-button--compact"
         disabled={!hasNext}
         onClick={onNext}
       >
@@ -469,3 +469,88 @@ export function Pagination({
     </PaginationBox>
   );
 }
+
+export interface GroupStyle {
+  attached?: boolean;
+}
+
+export const ButtonGroup = styled.div.attrs({ role: "group" })<GroupStyle>`
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: ${t.space[2]};
+
+  ${p => p.attached && css`
+    gap: 0;
+
+    & > .vui-button:not(:first-child) {
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+      margin-inline-start: -1px;
+    }
+
+    & > .vui-button:not(:last-child) {
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+  `}
+`;
+
+export const Menu = styled.div.attrs({ role: "menu" })`
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+  padding: ${t.space[1]};
+  border: 1px solid ${t.color.border};
+  border-radius: ${t.radius.md};
+  background: ${t.color.elevated};
+  box-shadow: ${t.shadow.md};
+`;
+
+export interface MenuItemStyle {
+  destructive?: boolean;
+  active?: boolean;
+}
+
+export const MenuItem = styled.button.attrs({
+  type: "button",
+  role: "menuitem"
+})<MenuItemStyle>`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: ${t.space[3]};
+  width: 100%;
+  min-height: ${t.size.control.sm};
+  padding: ${t.space[1]} ${t.space[3]};
+  border: 0;
+  border-radius: ${t.radius.sm};
+  background: transparent;
+  color: ${t.color.text};
+  font-size: ${t.fontSize.sm};
+  text-align: start;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: ${t.color.raisedHover};
+  }
+
+  &:disabled {
+    opacity: ${t.state.disabledOpacity};
+    cursor: not-allowed;
+  }
+
+  ${p => p.active && css`
+    background: ${t.color.activeSurface};
+    font-weight: ${t.fontWeight.medium};
+  `}
+
+  ${p => p.destructive && css`
+    color: ${t.color.danger};
+
+    &:hover:not(:disabled) {
+      background: ${t.color.dangerSurface};
+    }
+  `}
+`;

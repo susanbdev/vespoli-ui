@@ -59,7 +59,7 @@ export function PropertyItem({
   ...props
 }: PropertyItemProps) {
   const cls =
-    (mono ? "vui-PropertyItem--mono" : "") +
+    (mono ? "vui-property-item--mono" : "") +
     (className ? (mono ? " " : "") + className : "");
   if (term !== undefined || value !== undefined) {
     return (
@@ -270,4 +270,102 @@ export const Empty = styled.section`
   border-radius: ${t.radius.lg};
   color: ${t.color.muted};
   text-align: center;
+`;
+
+export interface ListStyle {
+  divided?: boolean;
+  marker?: "none" | "disc" | "decimal";
+}
+
+const ListBox = styled.ul<ListStyle>`
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: ${t.space[1]};
+  min-width: 0;
+
+  &.vui-list--divided > li + li {
+    border-top: 1px solid ${t.color.border};
+    padding-top: ${t.space[2]};
+  }
+
+  &.vui-list--marker-disc {
+    list-style: disc;
+    padding-inline-start: ${t.space[5]};
+  }
+
+  &.vui-list--marker-decimal {
+    list-style: decimal;
+    padding-inline-start: ${t.space[5]};
+  }
+`;
+
+export interface ListProps
+  extends Omit<ComponentPropsWithRef<"ul">, "style" | "dangerouslySetInnerHTML"> {
+  ordered?: boolean;
+  divided?: boolean;
+  marker?: "none" | "disc" | "decimal";
+}
+
+export function List({
+  ordered = false,
+  divided = false,
+  marker = "none",
+  className,
+  style: _style,
+  dangerouslySetInnerHTML: _dangerouslySetInnerHTML,
+  ...props
+}: ListProps) {
+  const mods =
+    (divided ? " vui-list--divided" : "") +
+    (marker === "disc"
+      ? " vui-list--marker-disc"
+      : marker === "decimal"
+        ? " vui-list--marker-decimal"
+        : "");
+  if (ordered) {
+    const olProps = props as Omit<
+      ComponentPropsWithRef<"ol">,
+      "style" | "dangerouslySetInnerHTML"
+    >;
+    return (
+      <ol
+        {...olProps}
+        className={"vui-list" + mods + (className ? " " + className : "")}
+      />
+    );
+  }
+  const extraCls =
+    mods.trim() + (className ? (mods.trim() ? " " : "") + className : "");
+  return <ListBox {...props} className={extraCls || undefined} />;
+}
+
+export interface ListItemStyle {
+  interactive?: boolean;
+  selected?: boolean;
+}
+
+export const ListItem = styled.li<ListItemStyle>`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: ${t.space[3]};
+  padding: ${t.space[2]} ${t.space[2]};
+  border-radius: ${t.radius.sm};
+  min-width: 0;
+
+  ${p => p.interactive && css`
+    cursor: pointer;
+
+    &:hover {
+      background: ${t.color.raisedHover};
+    }
+  `}
+
+  ${p => p.selected && css`
+    background: ${t.color.activeSurface};
+    font-weight: ${t.fontWeight.medium};
+  `}
 `;

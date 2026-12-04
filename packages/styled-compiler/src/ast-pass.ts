@@ -1,5 +1,7 @@
+import crypto from "node:crypto";
+import path from "node:path";
 import { stripTypeScriptTypes } from "node:module";
-import { TOKEN_LIST } from "../../styled/src/tokens.ts";
+import { TOKEN_LIST, t as TOKEN_REF } from "../../styled/src/tokens.ts";
 
 export interface Diagnostic {
   readonly code: string;
@@ -17,8 +19,30 @@ export interface PropDomain {
 
 export interface PropRule {
   readonly prop: string;
-  readonly matchValue: string | true;
+  readonly matchValue: string | boolean;
   readonly cssBody: string;
+  readonly fragmentClass?: string;
+  readonly importedIdent?: string;
+}
+
+export interface CompoundCondition {
+  readonly prop: string;
+  readonly matchValue: string | boolean;
+}
+
+export interface CompoundRule {
+  readonly conditions: readonly CompoundCondition[];
+  readonly cssBody: string;
+  readonly fragmentClass?: string;
+}
+
+export interface FragmentAst {
+  readonly name: string;
+  readonly className: string;
+  readonly cssBody: string;
+  readonly shared: boolean;
+  readonly exported: boolean;
+  readonly ownerModule: string;
 }
 
 export interface MintedVar {
@@ -31,50 +55,69 @@ export interface ComponentAst {
   readonly name: string;
   readonly tag: string;
   readonly baseComponent?: string;
+  readonly externalBase?: boolean;
   readonly exported: boolean;
   readonly sourceModule: string;
   readonly attrs: Readonly<Record<string, string | boolean | number>>;
   readonly props: readonly PropDomain[];
   readonly baseCss: string;
+  readonly baseFragmentClasses?: readonly string[];
   readonly propRules: readonly PropRule[];
+  readonly compoundRules?: readonly CompoundRule[];
+  readonly fragments?: readonly FragmentAst[];
   readonly mintedVars: readonly MintedVar[];
 }
 
 export interface CompiledModule {
   readonly esmCode: string;
   readonly components: readonly ComponentAst[];
+  readonly fragments: readonly FragmentAst[];
   readonly diagnostics: readonly Diagnostic[];
   readonly perComponentEsm: Readonly<Record<string, string>>;
+  readonly cacheKey?: string;
 }
 
 const TOKEN_EXPR_MAP: Readonly<Record<string, string>> = buildTokenExprMap();
 
 function buildTokenExprMap(): Record<string, string> {
   const map: Record<string, string> = {};
+  const cssVarByValue = new Map<string, string>();
   for (const entry of TOKEN_LIST) {
     const useCssVar =
-      entry.path.startsWith("color.") ||
-      entry.path.startsWith("font.") ||
-      entry.path.startsWith("ease.");
+      entry.domain === "color" ||
+      entry.domain === "focus" ||
+      entry.domain === "state" ||
+      entry.domain === "font" ||
+      entry.domain === "fontSize" ||
+      entry.domain === "fontWeight" ||
+      entry.domain === "lineHeight" ||
+      entry.domain === "letterSpacing" ||
+      entry.domain === "shadow" ||
+      entry.domain === "zIndex" ||
+      entry.domain === "motion" ||
+      entry.domain === "ease";
     const scssExpr = useCssVar ? `var(${entry.cssVar})` : `$${entry.scssVar}`;
-    if (entry.path.startsWith("space.")) {
-      const idx = entry.path.slice("space.".length);
-      map[`t.space[${idx}]`] = scssExpr;
-      map[`t.space.${idx}`] = scssExpr;
+    cssVarByValue.set(`var(${entry.cssVar})`, scssExpr);
+    const parts = entry.path.split(".");
+    const last = parts[parts.length - 1] ?? "";
+    if (/^[0-9]/.test(last)) {
+      const prefix = parts.slice(0, -1).join(".");
+      map[`t.${prefix}[${last}]`] = scssExpr;
+      map[`t.${prefix}["${last}"]`] = scssExpr;
+      map[`t.${prefix}['${last}']`] = scssExpr;
+      map[`t.${entry.path}`] = scssExpr;
     } else {
       map[`t.${entry.path}`] = scssExpr;
     }
   }
-  return map;
-}
-
-const TOKEN_SCSS_MAP: Readonly<Record<string, string>> = (() => {
-  const map: Record<string, string> = {};
-  for (const entry of TOKEN_LIST) {
-    map[`var(${entry.cssVar})`] = `$${entry.scssVar}`;
+  for (const [key, val] of Object.entries(TOKEN_REF)) {
+    if (typeof val === "string") {
+      const hit = cssVarByValue.get(val);
+      map[`t.${key}`] = hit ?? val;
+    }
   }
   return map;
-})();
+}
 
 const BREAKPOINT_MIN: Readonly<Record<string, string>> = {
   sm: "576px",
@@ -83,6 +126,11 @@ const BREAKPOINT_MIN: Readonly<Record<string, string>> = {
   xl: "1200px",
   xxl: "1400px"
 };
+
+function cleanModuleStem(moduleName: string): string {
+  const base = path.basename(moduleName).replace(/\.(tsx|ts|jsx|js)$/, "");
+  return base || "module";
+}
 
 function lineAtOffset(source: string, idx: number): number {
   let line = 1;
@@ -166,7 +214,8 @@ export function auditSourceLaws(
     "sendBeacon"
   ];
   const bannedAliases = ["onPress", "isDisabled", "onValueChange", "asChild"];
-  const bannedSuffixes = /(?:[A-Z][A-Za-z0-9]*(?:Wrapper|Root|Contract|Manager|Helper|Util|Check)|[A-Z][A-Za-z0-9]+Container)\b/;
+  const bannedSuffixes =
+    /(?:[A-Z][A-Za-z0-9]*(?:Wrapper|Root|Contract|Manager|Helper|Util|Check)|[A-Z][A-Za-z0-9]+Container)\b/;
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? "";
@@ -196,7 +245,7 @@ export function auditSourceLaws(
         code: "VUI003",
         line: lineNo,
         message: "Disallowed vector element or vector asset reference detected (Law 5).",
-        fix: "Use <Icon name=\"...\" /> (CSS geometry / WOFF2 glyph) or <CanvasStage />."
+        fix: 'Use <Icon name="..." /> (CSS geometry / WOFF2 glyph) or <CanvasStage />.'
       });
     }
 
@@ -250,7 +299,8 @@ export function auditSourceLaws(
         diagnostics.push({
           code: "VUI005",
           line: lineNo,
-          message: "Disallowed slots API or banned identifier suffix (*Wrapper/*Root/*Contract/*Container) (Law 2).",
+          message:
+            "Disallowed slots API or banned identifier suffix (*Wrapper/*Root/*Contract/*Container) (Law 2).",
           fix: "Compose explicit semantic elements directly using concise 1-2 word Domain Nouns."
         });
       }
@@ -312,7 +362,7 @@ export function auditSourceLaws(
           code: "VUI004",
           line: lineAtOffset(source, im.index),
           message: "Missing required 'aria-label' on <IconButton>.",
-          fix: "Provide an explicit accessible label: <IconButton aria-label=\"Close\" />."
+          fix: 'Provide an explicit accessible label: <IconButton aria-label="Close" />.'
         });
       }
       iconOpenRe.lastIndex = endIdx + 1;
@@ -320,6 +370,32 @@ export function auditSourceLaws(
   }
 
   return diagnostics;
+}
+
+function parseInterfaceBodyToDomains(
+  body: string,
+  aliasMap: ReadonlyMap<string, string[]>
+): PropDomain[] {
+  const props: PropDomain[] = [];
+  for (const rawLine of body.split(/[;\n]/)) {
+    const line = rawLine.trim().replace(/,$/, "");
+    if (!line || line.startsWith("//")) continue;
+    const m = /^(?:readonly\s+)?(['"]?[A-Za-z0-9_-]+['"]?)\??\s*:\s*(.+)$/.exec(line);
+    if (!m) continue;
+    const propName = (m[1] ?? "").replace(/^['"]|['"]$/g, "");
+    const typeExpr = (m[2] ?? "").trim();
+    if (typeExpr === "boolean") {
+      props.push({ name: propName, kind: "boolean", values: ["true", "false"] });
+      continue;
+    }
+    const unionVals = parseFiniteTypeExpr(typeExpr, aliasMap);
+    if (unionVals) {
+      props.push({ name: propName, kind: "union", values: unionVals });
+    } else {
+      props.push({ name: propName, kind: "union", values: [] });
+    }
+  }
+  return props;
 }
 
 export function parseTypeDomains(source: string): Map<string, PropDomain[]> {
@@ -331,6 +407,10 @@ export function parseTypeDomains(source: string): Map<string, PropDomain[]> {
   while ((aliasMatch = typeAliasRe.exec(source)) !== null) {
     const aliasName = aliasMatch[1] ?? "";
     const rhs = (aliasMatch[2] ?? "").trim();
+    if (rhs.startsWith("{") && rhs.endsWith("}")) {
+      result.set(aliasName, parseInterfaceBodyToDomains(rhs.slice(1, -1), aliasMap));
+      continue;
+    }
     const vals = parseFiniteTypeExpr(rhs, aliasMap);
     if (vals) {
       aliasMap.set(aliasName, vals);
@@ -342,27 +422,7 @@ export function parseTypeDomains(source: string): Map<string, PropDomain[]> {
   while ((match = ifaceRe.exec(source)) !== null) {
     const ifaceName = match[1] ?? "";
     const body = match[2] ?? "";
-    const props: PropDomain[] = [];
-    for (const rawLine of body.split(";")) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith("//")) continue;
-      const m = /^(?:readonly\s+)?(['"]?[A-Za-z0-9_-]+['"]?)\??\s*:\s*(.+)$/.exec(line);
-      if (!m) continue;
-      const propName = (m[1] ?? "").replace(/^['"]|['"]$/g, "");
-      const typeExpr = (m[2] ?? "").trim();
-      if (typeExpr === "boolean") {
-        props.push({ name: propName, kind: "boolean", values: ["true", "false"] });
-        continue;
-      }
-      const unionVals = parseFiniteTypeExpr(typeExpr, aliasMap);
-      if (unionVals) {
-        props.push({ name: propName, kind: "union", values: unionVals });
-      } else {
-        // Mark unbounded domain with empty values so VUI001 triggers if interpolated in styled CSS
-        props.push({ name: propName, kind: "union", values: [] });
-      }
-    }
-    result.set(ifaceName, props);
+    result.set(ifaceName, parseInterfaceBodyToDomains(body, aliasMap));
   }
 
   return result;
@@ -372,17 +432,17 @@ function parseFiniteTypeExpr(
   expr: string,
   aliasMap: ReadonlyMap<string, string[]>
 ): string[] | null {
-  const parts = expr.split("|").map((s) => s.trim()).filter(Boolean);
+  const parts = expr
+    .split("|")
+    .map((s) => s.trim())
+    .filter(Boolean);
   if (parts.length === 0) return null;
   const values: string[] = [];
   for (const part of parts) {
     if (part === "undefined") continue;
-    if (part === "boolean") {
-      values.push("true", "false");
-      continue;
-    }
-    if (/^['"][^'"]+['"]$/.test(part)) {
-      values.push(part.slice(1, -1));
+    const strMatch = /^['"]([^'"]+)['"]$/.exec(part);
+    if (strMatch?.[1] !== undefined) {
+      values.push(strMatch[1]);
       continue;
     }
     if (/^\d+$/.test(part)) {
@@ -399,7 +459,73 @@ function parseFiniteTypeExpr(
   return values.length > 0 ? Array.from(new Set(values)) : null;
 }
 
-export function compileModule(
+function parseImportedIdentifiers(source: string): {
+  importedValues: Set<string>;
+  importStatementsByIdent: Map<string, string>;
+} {
+  const importedValues = new Set<string>();
+  const importStatementsByIdent = new Map<string, string>();
+  const importRe =
+    /^import\s+(?!type\b)([^;]+?)\s+from\s+(['"][^'"]+['"]);?$/gm;
+  let m: RegExpExecArray | null;
+  while ((m = importRe.exec(source)) !== null) {
+    const clause = (m[1] ?? "").trim();
+    const spec = m[2] ?? "";
+    if (
+      spec.includes("@vespoli/styled") ||
+      spec.includes("/styled/src/index.ts")
+    ) {
+      continue;
+    }
+    const fullLine = m[0];
+    const namedMatch = /\{([^}]*)\}/.exec(clause);
+    if (namedMatch?.[1]) {
+      for (const item of namedMatch[1].split(",")) {
+        const clean = item.trim();
+        if (!clean || clean.startsWith("type ")) continue;
+        const parts = clean.split(/\s+as\s+/);
+        const local = (parts[1] ?? parts[0] ?? "").trim();
+        if (local) {
+          importedValues.add(local);
+          importStatementsByIdent.set(
+            local,
+            `import { ${clean} } from ${spec};`
+          );
+        }
+      }
+    }
+    const defaultPart = clause.replace(/\{[^}]*\}/, "").replace(/,/g, "").trim();
+    if (defaultPart && !defaultPart.startsWith("*")) {
+      importedValues.add(defaultPart);
+      importStatementsByIdent.set(defaultPart, `import ${defaultPart} from ${spec};`);
+    }
+  }
+  return { importedValues, importStatementsByIdent };
+}
+
+interface StyleMapEntry {
+  readonly fragmentClass?: string;
+  readonly importedIdent?: string;
+  readonly cssBody?: string;
+}
+
+const moduleCompileCache = new Map<string, CompiledModule>();
+const pathCacheKeys = new Map<string, string>();
+
+export function clearCompileCache(filePath?: string): void {
+  if (!filePath) {
+    moduleCompileCache.clear();
+    pathCacheKeys.clear();
+    return;
+  }
+  const prev = pathCacheKeys.get(filePath);
+  if (prev) {
+    moduleCompileCache.delete(prev);
+    pathCacheKeys.delete(filePath);
+  }
+}
+
+export function compileModuleCached(
   source: string,
   moduleName: string,
   options: {
@@ -408,12 +534,57 @@ export function compileModule(
     configOverrides?: ReadonlyMap<string, string>;
   } = {}
 ): CompiledModule {
+  const overridePairs = options.configOverrides
+    ? Array.from(options.configOverrides.entries()).sort(([a], [b]) =>
+        a.localeCompare(b)
+      )
+    : [];
+  const cacheKey = crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify({
+        source,
+        moduleName,
+        isUiPackage: Boolean(options.isUiPackage),
+        overrides: overridePairs
+      })
+    )
+    .digest("hex");
+  const hit = moduleCompileCache.get(cacheKey);
+  if (hit) return hit;
+  const compiled = compileModule(source, moduleName, options);
+  const withKey: CompiledModule = { ...compiled, cacheKey };
+  moduleCompileCache.set(cacheKey, withKey);
+  if (options.filePath) {
+    pathCacheKeys.set(options.filePath, cacheKey);
+  }
+  return withKey;
+}
+
+export function compileModule(
+  source: string,
+  moduleName: string,
+  options: {
+    isUiPackage?: boolean;
+    filePath?: string;
+    configOverrides?: ReadonlyMap<string, string>;
+    emitPerComponentReexports?: boolean;
+  } = {}
+): CompiledModule {
   const diagnostics = auditSourceLaws(source, {
     isUiPackage: options.isUiPackage,
     filePath: options.filePath ?? moduleName
   });
   const typeDomains = parseTypeDomains(source);
+  const { importedValues, importStatementsByIdent } = parseImportedIdentifiers(source);
+  const modStem = cleanModuleStem(moduleName);
+  const modNamespace = toKebab(modStem);
+
   const components: ComponentAst[] = [];
+  const fragments: FragmentAst[] = [];
+  const fragmentMap = new Map<string, FragmentAst>();
+  const styleMaps = new Map<string, Record<string, StyleMapEntry>>();
+
   const localTags = new Map<
     string,
     {
@@ -424,7 +595,7 @@ export function compileModule(
   >();
 
   const styledHeaderPattern =
-    /(export\s+)?const\s+([A-Za-z0-9_]+)\s*=\s*styled(?:\.([a-z0-9]+)|\(\s*([A-Za-z0-9_]+)\s*\))(?:\.attrs\(\s*(\{[\s\S]*?\})\s*\))?(?:<([A-Za-z0-9_]+)>)?\s*`/g;
+    /(export\s+)?const\s+([A-Za-z0-9_]+)\s*=\s*styled(?:\.([a-z0-9]+)|\(\s*([A-Za-z0-9_]+)\s*\))(?:\.attrs\(\s*(\{[\s\S]*?\})\s*\))?(?:<(\{[\s\S]*?\}|[A-Za-z0-9_]+)>)?\s*`/g;
 
   const knownStyledNames = new Set<string>();
   let preScan: RegExpExecArray | null;
@@ -435,19 +606,110 @@ export function compileModule(
   }
   styledHeaderPattern.lastIndex = 0;
 
-  let cursor = 0;
-  let rewritten = "";
-  let m: RegExpExecArray | null;
-
-  while ((m = styledHeaderPattern.exec(source)) !== null) {
-    rewritten += source.slice(cursor, m.index);
-    const openBacktickIdx = m.index + m[0].length - 1;
-    const afterCloseBacktick = skipStringLiteral(source, openBacktickIdx);
-    let stmtEnd = afterCloseBacktick;
+  // Step 1: Extract top-level css`` and sharedCss("...")`` fragments
+  const fragPattern =
+    /(export\s+)?const\s+([A-Za-z0-9_]+)\s*=\s*(?:css|sharedCss\(\s*['"]([A-Za-z0-9_-]+)['"]\s*\))\s*`/g;
+  let sourceAfterFrags = "";
+  let fCursor = 0;
+  let fm: RegExpExecArray | null;
+  while ((fm = fragPattern.exec(source)) !== null) {
+    sourceAfterFrags += source.slice(fCursor, fm.index);
+    const btIdx = fm.index + fm[0].length - 1;
+    const afterCloseBt = skipStringLiteral(source, btIdx);
+    let stmtEnd = afterCloseBt;
     while (stmtEnd < source.length && /[ \t]/.test(source[stmtEnd] ?? "")) {
       stmtEnd += 1;
     }
     if (source[stmtEnd] === ";") stmtEnd += 1;
+    fCursor = stmtEnd;
+    fragPattern.lastIndex = stmtEnd;
+
+    const isExported = Boolean(fm[1]);
+    const fragName = fm[2] ?? "";
+    const sharedExplicit = fm[3];
+    const rawBody = source.slice(btIdx + 1, afterCloseBt - 1);
+
+    // Verify fragment has no runtime function interpolations
+    const resolvedBody = resolveStaticInterpolations(
+      rawBody,
+      knownStyledNames,
+      fragmentMap,
+      diagnostics,
+      fragName,
+      source,
+      btIdx
+    );
+
+    const className = sharedExplicit
+      ? `vui-shared--${toKebab(sharedExplicit)}`
+      : `vui-${modNamespace}__${toKebab(fragName)}`;
+
+    const fragAst: FragmentAst = {
+      name: fragName,
+      className,
+      cssBody: resolvedBody,
+      shared: Boolean(sharedExplicit),
+      exported: isExported,
+      ownerModule: modStem
+    };
+    fragments.push(fragAst);
+    fragmentMap.set(fragName, fragAst);
+
+    if (isExported) {
+      sourceAfterFrags += `export const ${fragName} = ${JSON.stringify(className)};\n`;
+    }
+  }
+  sourceAfterFrags += source.slice(fCursor);
+
+  // Step 2: Extract static style map objects referencing fragments or inline css``
+  const styleMapHeadRe = /const\s+([A-Za-z0-9_]+)(?:\s*:\s*[^={]+)?\s*=\s*\{/g;
+  let sourceAfterMaps = "";
+  let mCursor = 0;
+  let smm: RegExpExecArray | null;
+  while ((smm = styleMapHeadRe.exec(sourceAfterFrags)) !== null) {
+    const mapName = smm[1] ?? "";
+    const openBrace = smm.index + smm[0].length - 1;
+    const closeBrace = findBalancedBrace(sourceAfterFrags, openBrace);
+    if (closeBrace < 0) continue;
+    const body = sourceAfterFrags.slice(openBrace + 1, closeBrace);
+    const parsedEntries = tryParseStaticStyleMap(
+      body,
+      fragmentMap,
+      importedValues,
+      knownStyledNames
+    );
+    if (!parsedEntries) {
+      continue;
+    }
+    let afterMap = closeBrace + 1;
+    const asConstMatch = /^\s*as\s+const/.exec(sourceAfterFrags.slice(afterMap));
+    if (asConstMatch) afterMap += asConstMatch[0].length;
+    while (afterMap < sourceAfterFrags.length && /[ \t]/.test(sourceAfterFrags[afterMap] ?? "")) {
+      afterMap += 1;
+    }
+    if (sourceAfterFrags[afterMap] === ";") afterMap += 1;
+    sourceAfterMaps += sourceAfterFrags.slice(mCursor, smm.index);
+    mCursor = afterMap;
+    styleMapHeadRe.lastIndex = afterMap;
+    styleMaps.set(mapName, parsedEntries);
+  }
+  sourceAfterMaps += sourceAfterFrags.slice(mCursor);
+
+  // Step 3: Extract styled.<tag> and styled(Base) declarations
+  let cursor = 0;
+  let rewritten = "";
+  let m: RegExpExecArray | null;
+  styledHeaderPattern.lastIndex = 0;
+
+  while ((m = styledHeaderPattern.exec(sourceAfterMaps)) !== null) {
+    rewritten += sourceAfterMaps.slice(cursor, m.index);
+    const openBacktickIdx = m.index + m[0].length - 1;
+    const afterCloseBacktick = skipStringLiteral(sourceAfterMaps, openBacktickIdx);
+    let stmtEnd = afterCloseBacktick;
+    while (stmtEnd < sourceAfterMaps.length && /[ \t]/.test(sourceAfterMaps[stmtEnd] ?? "")) {
+      stmtEnd += 1;
+    }
+    if (sourceAfterMaps[stmtEnd] === ";") stmtEnd += 1;
     cursor = stmtEnd;
     styledHeaderPattern.lastIndex = stmtEnd;
 
@@ -457,21 +719,32 @@ export function compileModule(
     const baseComp = m[4];
     const attrsRaw = m[5];
     const typeParam = m[6];
-    const templateBody = source.slice(openBacktickIdx + 1, afterCloseBacktick - 1);
+    const templateBody = sourceAfterMaps.slice(
+      openBacktickIdx + 1,
+      afterCloseBacktick - 1
+    );
 
-    const resolvedTag =
-      htmlTag ||
-      components.find((c) => c.name === baseComp)?.tag ||
-      "div";
+    const sameFileBase = baseComp
+      ? components.find((c) => c.name === baseComp)
+      : undefined;
+    const externalBase = Boolean(baseComp && !sameFileBase);
+    const resolvedTag = htmlTag || sameFileBase?.tag || "div";
 
     const attrs = attrsRaw ? parseSimpleObjectLiteral(attrsRaw) : {};
-    const rawProps = (typeParam ? typeDomains.get(typeParam) ?? [] : []).map((pd) => {
+    const declaredDomains = typeParam
+      ? typeParam.trim().startsWith("{")
+        ? parseInterfaceBodyToDomains(typeParam.trim().slice(1, -1), new Map())
+        : typeDomains.get(typeParam.trim()) ?? []
+      : [];
+
+    const rawProps: PropDomain[] = declaredDomains.map((pd) => {
       if (pd.kind !== "union") return pd;
       const safeVals: string[] = [];
       for (const v of pd.values) {
         if (!/^[A-Za-z0-9_-]+$/.test(v)) {
           diagnostics.push({
             code: "VUI001",
+            line: lineAtOffset(sourceAfterMaps, m!.index),
             message: `Unsafe union prop literal '${v}' on ${compName}.${pd.name}; must match /^[A-Za-z0-9_-]+$/.`,
             fix: "Restrict style union values to alphanumeric, '-', and '_' characters."
           });
@@ -487,7 +760,12 @@ export function compileModule(
       templateBody,
       rawProps,
       knownStyledNames,
-      diagnostics
+      fragmentMap,
+      styleMaps,
+      importedValues,
+      diagnostics,
+      sourceAfterMaps,
+      openBacktickIdx + 1
     );
 
     const boxTarget =
@@ -496,12 +774,14 @@ export function compileModule(
         : undefined;
     const backsExportedComp =
       boxTarget !== undefined &&
-      new RegExp(`export\\s+(?:function|const)\\s+${boxTarget}\\b`).test(source);
+      new RegExp(`export\\s+(?:function|const)\\s+${boxTarget}\\b`).test(
+        sourceAfterMaps
+      );
     const effectiveName = backsExportedComp && boxTarget ? boxTarget : compName;
 
     const extraConfig = options.configOverrides?.get(effectiveName);
     const mergedCss = extraConfig
-      ? `${parsed.baseCss}\n${resolveStaticInterpolations(extraConfig, knownStyledNames)}`
+      ? `${parsed.baseCss}\n${resolveStaticInterpolations(extraConfig, knownStyledNames, fragmentMap, diagnostics, effectiveName, sourceAfterMaps, m.index)}`
       : parsed.baseCss;
 
     const minted =
@@ -513,27 +793,38 @@ export function compileModule(
       name: effectiveName,
       tag: resolvedTag,
       baseComponent: baseComp,
+      externalBase,
       exported: isExported,
-      sourceModule: moduleName,
+      sourceModule: modStem,
       attrs,
-      props: rawProps.filter((p) => p.values.length > 0),
-      baseCss: applyMintedVariables(mergedCss, minted),
+      props: parsed.inferredProps.filter((p) => p.values.length > 0),
+      baseCss: applyMintedVariables(effectiveName, mergedCss, minted),
+      baseFragmentClasses: parsed.baseFragmentClasses,
       propRules: parsed.propRules,
+      compoundRules: parsed.compoundRules,
+      fragments: fragments.length > 0 ? fragments : undefined,
       mintedVars: minted
     };
     components.push(compAst);
 
+    const rootClass = [
+      `vui-${toKebab(effectiveName)}`,
+      ...parsed.baseFragmentClasses
+    ].join(" ");
+
     if (!isExported) {
       localTags.set(compName, {
         tag: resolvedTag,
-        className: `vui-${effectiveName}`,
+        className: rootClass,
         attrs
       });
+    } else if (options.emitPerComponentReexports) {
+      rewritten += `import { ${compAst.name} } from "./${modStem}/${compAst.name}.js";\nexport { ${compAst.name} };\n`;
     } else {
       rewritten += generateComponentTs(compAst, components);
     }
   }
-  rewritten += source.slice(cursor);
+  rewritten += sourceAfterMaps.slice(cursor);
 
   // Erase @vespoli/styled imports completely so 0 B style runtime remains
   rewritten = rewritten.replace(
@@ -544,8 +835,15 @@ export function compileModule(
     /import\s+(?:type\s+)?\{[^}]*\}\s+from\s+["']\.\.\/\.\.\/styled\/src\/index\.ts["'];?\n?/g,
     ""
   );
+  rewritten = rewritten.replace(
+    /\bconfigure\s*\(\s*['"][A-Za-z0-9_]+['"]\s*,\s*`[\s\S]*?`\s*\);?/g,
+    ""
+  );
+  rewritten = rewritten.replace(
+    /\bconfigure\s*\(\s*\{/g,
+    '((tokens: unknown) => ({ __vuiKind: "tokenConfig" as const, tokens }))({'
+  );
 
-  // Lower JSX elements (including file-local styled tags -> direct HTML elements)
   const loweredTs = transformJsxToRuntimeCalls(rewritten, localTags);
   const strippedJs = stripTypeScriptTypes(loweredTs, { mode: "strip" });
   const cleanedEsm = finalizeEsmImports(strippedJs);
@@ -553,7 +851,8 @@ export function compileModule(
   const perComponentEsm: Record<string, string> = {};
   for (const comp of components) {
     if (!comp.exported) continue;
-    const singleTs = generateComponentTs(comp, components);
+    const neededImports = collectComponentImports(comp, importStatementsByIdent);
+    const singleTs = `${neededImports}${generateComponentTs(comp, components)}`;
     const singleLowered = transformJsxToRuntimeCalls(singleTs, localTags);
     const singleJs = finalizeEsmImports(
       stripTypeScriptTypes(singleLowered, { mode: "strip" })
@@ -564,9 +863,76 @@ export function compileModule(
   return {
     esmCode: cleanedEsm,
     components,
+    fragments,
     diagnostics,
     perComponentEsm
   };
+}
+
+function collectComponentImports(
+  comp: ComponentAst,
+  importStatementsByIdent: ReadonlyMap<string, string>
+): string {
+  const lines = new Set<string>();
+  if (comp.externalBase && comp.baseComponent) {
+    const stmt = importStatementsByIdent.get(comp.baseComponent);
+    if (stmt) lines.add(stmt);
+  }
+  for (const rule of comp.propRules) {
+    if (rule.importedIdent) {
+      const stmt = importStatementsByIdent.get(rule.importedIdent);
+      if (stmt) lines.add(stmt);
+    }
+  }
+  return lines.size > 0 ? Array.from(lines).join("\n") + "\n" : "";
+}
+
+function tryParseStaticStyleMap(
+  body: string,
+  fragmentMap: ReadonlyMap<string, FragmentAst>,
+  importedValues: ReadonlySet<string>,
+  knownStyled: ReadonlySet<string>
+): Record<string, StyleMapEntry> | null {
+  const entries: Record<string, StyleMapEntry> = {};
+  let i = 0;
+  while (i < body.length) {
+    while (i < body.length && /[\s,]/.test(body[i] ?? "")) i += 1;
+    if (i >= body.length) break;
+    const keyMatch = /^(['"]?[A-Za-z0-9_-]+['"]?)\s*:/.exec(body.slice(i));
+    if (!keyMatch) return null;
+    const rawKey = (keyMatch[1] ?? "").replace(/^['"]|['"]$/g, "");
+    i += keyMatch[0].length;
+    while (i < body.length && /\s/.test(body[i] ?? "")) i += 1;
+
+    if (body.slice(i).startsWith("css`")) {
+      const btStart = i + 3;
+      const btEnd = skipStringLiteral(body, btStart);
+      const cssRaw = body.slice(btStart + 1, btEnd - 1);
+      entries[rawKey] = {
+        cssBody: resolveStaticInterpolations(cssRaw, knownStyled, fragmentMap)
+      };
+      i = btEnd;
+      continue;
+    }
+
+    const identMatch = /^([A-Za-z_$][A-Za-z0-9_$]*)/.exec(body.slice(i));
+    if (identMatch?.[1]) {
+      const ident = identMatch[1];
+      const frag = fragmentMap.get(ident);
+      if (frag) {
+        entries[rawKey] = { fragmentClass: frag.className };
+        i += ident.length;
+        continue;
+      }
+      if (importedValues.has(ident)) {
+        entries[rawKey] = { importedIdent: ident };
+        i += ident.length;
+        continue;
+      }
+    }
+    return null;
+  }
+  return Object.keys(entries).length > 0 ? entries : null;
 }
 
 function parseSimpleObjectLiteral(
@@ -579,7 +945,10 @@ function parseSimpleObjectLiteral(
     if (!trimmed) continue;
     const colon = trimmed.indexOf(":");
     if (colon < 0) continue;
-    const k = trimmed.slice(0, colon).trim().replace(/^['"]|['"]$/g, "");
+    const k = trimmed
+      .slice(0, colon)
+      .trim()
+      .replace(/^['"]|['"]$/g, "");
     const v = trimmed.slice(colon + 1).trim();
     if (v === "true") out[k] = true;
     else if (v === "false") out[k] = false;
@@ -589,19 +958,315 @@ function parseSimpleObjectLiteral(
   return out;
 }
 
+interface ResolvedTarget {
+  readonly kind: "css" | "fragment" | "imported" | "empty";
+  readonly cssBody?: string;
+  readonly fragmentClass?: string;
+  readonly importedIdent?: string;
+}
+
+function resolveStyleTarget(
+  rawTarget: string,
+  knownStyled: ReadonlySet<string>,
+  fragmentMap: ReadonlyMap<string, FragmentAst>,
+  importedValues: ReadonlySet<string>,
+  diagnostics: Diagnostic[],
+  compName: string,
+  source: string,
+  offset: number
+): ResolvedTarget | null {
+  const trimmed = rawTarget.trim();
+  if (
+    trimmed === '""' ||
+    trimmed === "''" ||
+    trimmed === "``" ||
+    trimmed === "false" ||
+    trimmed === "null" ||
+    trimmed === "undefined"
+  ) {
+    return { kind: "empty" };
+  }
+  const cssMatch = /^css`([\s\S]*?)`$/.exec(trimmed);
+  if (cssMatch) {
+    const body = resolveStaticInterpolations(
+      cssMatch[1] ?? "",
+      knownStyled,
+      fragmentMap,
+      diagnostics,
+      compName,
+      source,
+      offset
+    );
+    return { kind: "css", cssBody: body };
+  }
+  if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(trimmed)) {
+    const localFrag = fragmentMap.get(trimmed);
+    if (localFrag) {
+      return { kind: "fragment", fragmentClass: localFrag.className };
+    }
+    if (importedValues.has(trimmed)) {
+      return { kind: "imported", importedIdent: trimmed };
+    }
+  }
+  return null;
+}
+
+function normalizeArrowExpr(expr: string): { param: string; body: string } | null {
+  const arrowIdx = findTopLevelArrow(expr);
+  if (arrowIdx < 0) return null;
+  const rawParam = expr.slice(0, arrowIdx).trim();
+  let body = expr.slice(arrowIdx + 2).trim();
+  if (body.startsWith("(") && body.endsWith(")") && findBalancedParen(body, 0) === body.length - 1) {
+    body = body.slice(1, -1).trim();
+  }
+
+  // Simple identifier param: p => ... or (p) => ...
+  const simpleParam = /^\(?([A-Za-z_$][A-Za-z0-9_$]*)\)?$/.exec(rawParam);
+  if (simpleParam?.[1]) {
+    return { param: simpleParam[1], body };
+  }
+
+  // Destructured object param: ({ destructive, variant }) => ...
+  const destructMatch = /^\(\s*\{([^}]*)\}\s*(?::[^)]*)?\)$/.exec(rawParam);
+  if (destructMatch?.[1] !== undefined) {
+    const names: string[] = [];
+    for (const part of destructMatch[1].split(",")) {
+      const clean = part.split("=")[0]?.split(":")[0]?.trim() ?? "";
+      if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(clean)) {
+        names.push(clean);
+      }
+    }
+    let normalizedBody = body;
+    for (const name of names) {
+      normalizedBody = normalizedBody.replace(
+        new RegExp(`(?<![.\\w$])${name}\\b`, "g"),
+        `__p.${name}`
+      );
+    }
+    return { param: "__p", body: normalizedBody };
+  }
+
+  return null;
+}
+
+function findTopLevelArrow(expr: string): number {
+  let paren = 0;
+  let brace = 0;
+  let quote: string | null = null;
+  for (let i = 0; i < expr.length - 1; i += 1) {
+    const ch = expr[i]!;
+    if (quote) {
+      if (ch === quote && isUnescapedAt(expr, i)) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "(") paren += 1;
+    else if (ch === ")") paren = Math.max(0, paren - 1);
+    else if (ch === "{") brace += 1;
+    else if (ch === "}") brace = Math.max(0, brace - 1);
+    else if (ch === "=" && expr[i + 1] === ">" && paren === 0 && brace === 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function findBalancedParen(code: string, openIdx: number): number {
+  let depth = 0;
+  for (let i = openIdx; i < code.length; i += 1) {
+    const ch = code[i]!;
+    if (ch === '"' || ch === "'" || ch === "`") {
+      i = skipStringLiteral(code, i) - 1;
+      continue;
+    }
+    if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function splitTopLevelOperator(expr: string, op: "&&" | "?" | ":"): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let paren = 0;
+  let brace = 0;
+  let bracket = 0;
+  for (let i = 0; i < expr.length; i += 1) {
+    const ch = expr[i]!;
+    if (ch === '"' || ch === "'" || ch === "`") {
+      i = skipStringLiteral(expr, i) - 1;
+      continue;
+    }
+    if (ch === "(") paren += 1;
+    else if (ch === ")") paren = Math.max(0, paren - 1);
+    else if (ch === "{") brace += 1;
+    else if (ch === "}") brace = Math.max(0, brace - 1);
+    else if (ch === "[") bracket += 1;
+    else if (ch === "]") bracket = Math.max(0, bracket - 1);
+    else if (paren === 0 && brace === 0 && bracket === 0) {
+      if (op === "&&" && ch === "&" && expr[i + 1] === "&") {
+        parts.push(expr.slice(start, i).trim());
+        i += 1;
+        start = i + 1;
+      } else if (op === "?" && ch === "?" && expr[i + 1] !== "." && expr[i + 1] !== "?") {
+        parts.push(expr.slice(start, i).trim());
+        parts.push(expr.slice(i + 1).trim());
+        return parts;
+      } else if (op === ":" && ch === ":") {
+        parts.push(expr.slice(start, i).trim());
+        parts.push(expr.slice(i + 1).trim());
+        return parts;
+      }
+    }
+  }
+  parts.push(expr.slice(start).trim());
+  return parts;
+}
+
+function parseSingleCondition(
+  condRaw: string,
+  param: string
+): { prop: string; matchValue: string | boolean } | null {
+  const clean = condRaw.trim();
+  const eqMatch = new RegExp(
+    `^${param}\\.([A-Za-z0-9_]+)\\s*===\\s*(['"][^'"]+['"]|\\d+|true|false)$`
+  ).exec(clean);
+  if (eqMatch) {
+    const prop = eqMatch[1] ?? "";
+    const rhs = eqMatch[2] ?? "";
+    if (rhs === "true") return { prop, matchValue: true };
+    if (rhs === "false") return { prop, matchValue: false };
+    return { prop, matchValue: rhs.replace(/^['"]|['"]$/g, "") };
+  }
+  const negBool = new RegExp(`^!${param}\\.([A-Za-z0-9_]+)$`).exec(clean);
+  if (negBool?.[1]) {
+    return { prop: negBool[1], matchValue: false };
+  }
+  const posBool = new RegExp(`^${param}\\.([A-Za-z0-9_]+)$`).exec(clean);
+  if (posBool?.[1]) {
+    return { prop: posBool[1], matchValue: true };
+  }
+  return null;
+}
+
 function evaluateStyledTemplate(
   compName: string,
   template: string,
   props: readonly PropDomain[],
   knownStyled: ReadonlySet<string>,
-  diagnostics: Diagnostic[]
-): { baseCss: string; propRules: PropRule[] } {
+  fragmentMap: ReadonlyMap<string, FragmentAst>,
+  styleMaps: ReadonlyMap<string, Record<string, StyleMapEntry>>,
+  importedValues: ReadonlySet<string>,
+  diagnostics: Diagnostic[],
+  source: string,
+  templateStartOffset: number
+): {
+  baseCss: string;
+  baseFragmentClasses: string[];
+  propRules: PropRule[];
+  compoundRules: CompoundRule[];
+  inferredProps: PropDomain[];
+} {
   const propMap = new Map<string, PropDomain>();
   for (const p of props) propMap.set(p.name, p);
 
   const propRules: PropRule[] = [];
+  const compoundRules: CompoundRule[] = [];
+  const baseFragmentClasses: string[] = [];
   let baseCss = "";
   let i = 0;
+
+  const ensureDomainForCondition = (
+    cond: { prop: string; matchValue: string | boolean },
+    allowInferBoolean: boolean,
+    exprOffset: number
+  ): boolean => {
+    const existing = propMap.get(cond.prop);
+    if (typeof cond.matchValue === "boolean") {
+      if (!existing) {
+        if (allowInferBoolean) {
+          propMap.set(cond.prop, {
+            name: cond.prop,
+            kind: "boolean",
+            values: ["true", "false"]
+          });
+          return true;
+        }
+        diagnostics.push({
+          code: "VUI001",
+          line: lineAtOffset(source, exprOffset),
+          message: `Boolean style interpolation '${cond.prop}' on ${compName} requires '${cond.prop}?: boolean'.`,
+          fix: `Declare '${cond.prop}?: boolean' on ${compName}'s style props interface.`
+        });
+        return false;
+      }
+      if (existing.kind !== "boolean") {
+        diagnostics.push({
+          code: "VUI001",
+          line: lineAtOffset(source, exprOffset),
+          message: `Boolean style interpolation '${cond.prop}' on ${compName} requires '${cond.prop}?: boolean'.`,
+          fix: `Declare '${cond.prop}?: boolean' on ${compName}'s style props interface.`
+        });
+        return false;
+      }
+      return true;
+    }
+
+    const rawVal = cond.matchValue;
+    if (!/^[A-Za-z0-9_-]+$/.test(rawVal)) {
+      diagnostics.push({
+        code: "VUI001",
+        line: lineAtOffset(source, exprOffset),
+        message: `Unsafe union matchValue '${rawVal}' on ${compName}.${cond.prop}; must match /^[A-Za-z0-9_-]+$/.`,
+        fix: "Use only safe alphanumeric, '-', or '_' tokens in style union predicates."
+      });
+      return false;
+    }
+    if (!existing || existing.values.length === 0 || !existing.values.includes(rawVal)) {
+      diagnostics.push({
+        code: "VUI001",
+        line: lineAtOffset(source, exprOffset),
+        message: `Style prop '${cond.prop}' on ${compName} must have a finite union type including '${rawVal}'.`,
+        fix: `Declare '${cond.prop}?: ${JSON.stringify(rawVal)} | ...' on ${compName}'s style props interface.`
+      });
+      return false;
+    }
+    return true;
+  };
+
+  const pushRuleFromTarget = (
+    cond: { prop: string; matchValue: string | boolean },
+    target: ResolvedTarget
+  ) => {
+    if (target.kind === "empty") return;
+    if (target.kind === "css") {
+      propRules.push({
+        prop: cond.prop,
+        matchValue: cond.matchValue,
+        cssBody: target.cssBody ?? ""
+      });
+    } else if (target.kind === "fragment") {
+      propRules.push({
+        prop: cond.prop,
+        matchValue: cond.matchValue,
+        cssBody: "",
+        fragmentClass: target.fragmentClass
+      });
+    } else if (target.kind === "imported") {
+      propRules.push({
+        prop: cond.prop,
+        matchValue: cond.matchValue,
+        cssBody: "",
+        importedIdent: target.importedIdent
+      });
+    }
+  };
 
   while (i < template.length) {
     const start = template.indexOf("${", i);
@@ -609,9 +1274,11 @@ function evaluateStyledTemplate(
       baseCss += template.slice(i);
       break;
     }
-    baseCss += template.slice(i, start);
+    const beforeSlice = template.slice(i, start);
+    baseCss += beforeSlice;
     const end = findTemplateExprEnd(template, start + 2);
     const expr = template.slice(start + 2, end).trim();
+    const exprOffset = templateStartOffset + start;
     i = end + 1;
 
     if (TOKEN_EXPR_MAP[expr]) {
@@ -620,18 +1287,33 @@ function evaluateStyledTemplate(
     }
 
     if (knownStyled.has(expr)) {
-      baseCss += `.vui-${expr}`;
+      baseCss += `.vui-${toKebab(expr)}`;
       continue;
     }
 
-    const mediaMatch = /^media\.(motionAllowed|reducedMotion|forcedColors|light|up\(['"]([a-z]+)['"]\))`([\s\S]*?)`$/.exec(
-      expr
-    );
+    const staticFrag = fragmentMap.get(expr);
+    if (staticFrag) {
+      baseFragmentClasses.push(staticFrag.className);
+      continue;
+    }
+
+    const mediaMatch =
+      /^media\.(motionAllowed|reducedMotion|forcedColors|light|dark|up\(['"]([a-z]+)['"]\))`([\s\S]*?)`$/.exec(
+        expr
+      );
     if (mediaMatch) {
       const kind = mediaMatch[1] ?? "";
       const bp = mediaMatch[2] ?? "";
       const innerRaw = mediaMatch[3] ?? "";
-      const innerResolved = resolveStaticInterpolations(innerRaw, knownStyled);
+      const innerResolved = resolveStaticInterpolations(
+        innerRaw,
+        knownStyled,
+        fragmentMap,
+        diagnostics,
+        compName,
+        source,
+        exprOffset
+      );
       if (kind === "motionAllowed") {
         baseCss += `@media (prefers-reduced-motion: no-preference) {\n${innerResolved}\n}`;
       } else if (kind === "reducedMotion") {
@@ -640,81 +1322,213 @@ function evaluateStyledTemplate(
         baseCss += `@media (forced-colors: active) {\n${innerResolved}\n}`;
       } else if (kind === "light") {
         baseCss += `@media (prefers-color-scheme: light) {\n${innerResolved}\n}`;
+      } else if (kind === "dark") {
+        baseCss += `@media (prefers-color-scheme: dark) {\n${innerResolved}\n}`;
       } else if (bp && BREAKPOINT_MIN[bp]) {
         baseCss += `@media (min-width: ${BREAKPOINT_MIN[bp]}) {\n${innerResolved}\n}`;
       }
       continue;
     }
 
-    // Prop predicate: p => p.variant === 'primary' && css`...` OR p => p.compact && css`...`
-    const unionPred =
-      /^\(?([A-Za-z0-9_]+)\)?\s*=>\s*\1\.([A-Za-z0-9_]+)\s*===\s*(['"][^'"]+['"]|\d+)\s*&&\s*css`([\s\S]*?)`$/.exec(
+    const containerMatch =
+      /^container\.up\(\s*['"]([^'"]+)['"](?:\s*,\s*['"]([^'"]+)['"])?\s*\)`([\s\S]*?)`$/.exec(
         expr
       );
-    if (unionPred) {
-      const propName = unionPred[2] ?? "";
-      const rawVal = (unionPred[3] ?? "").replace(/^['"]|['"]$/g, "");
-      const bodyRaw = unionPred[4] ?? "";
-      const domain = propMap.get(propName);
-      if (!/^[A-Za-z0-9_-]+$/.test(rawVal)) {
-        diagnostics.push({
-          code: "VUI001",
-          message: `Unsafe union matchValue '${rawVal}' on ${compName}.${propName}; must match /^[A-Za-z0-9_-]+$/.`,
-          fix: "Use only safe alphanumeric, '-', or '_' tokens in style union predicates."
-        });
-      } else if (!domain || domain.values.length === 0 || !domain.values.includes(rawVal)) {
-        diagnostics.push({
-          code: "VUI001",
-          message: `Style prop '${propName}' on ${compName} must have a finite union type including '${rawVal}'.`,
-          fix: `Declare '${propName}?: ${JSON.stringify(rawVal)} | ...' on ${compName}'s style props interface.`
-        });
-      } else {
-        propRules.push({
-          prop: propName,
-          matchValue: rawVal,
-          cssBody: resolveStaticInterpolations(bodyRaw, knownStyled)
-        });
-      }
+    if (containerMatch) {
+      const minW = containerMatch[1] ?? "320px";
+      const cName = containerMatch[2] ? `${containerMatch[2]} ` : "";
+      const innerResolved = resolveStaticInterpolations(
+        containerMatch[3] ?? "",
+        knownStyled,
+        fragmentMap,
+        diagnostics,
+        compName,
+        source,
+        exprOffset
+      );
+      baseCss += `@container ${cName}(min-width: ${minW}) {\n${innerResolved}\n}`;
       continue;
     }
 
-    const boolPred =
-      /^\(?([A-Za-z0-9_]+)\)?\s*=>\s*\1\.([A-Za-z0-9_]+)\s*&&\s*css`([\s\S]*?)`$/.exec(
-        expr
-      );
-    if (boolPred) {
-      const propName = boolPred[2] ?? "";
-      const bodyRaw = boolPred[3] ?? "";
-      const domain = propMap.get(propName);
-      if (!domain || domain.kind !== "boolean") {
-        diagnostics.push({
-          code: "VUI001",
-          message: `Boolean style interpolation '${propName}' on ${compName} requires '${propName}?: boolean'.`,
-          fix: `Declare '${propName}?: boolean' on ${compName}'s style props interface.`
-        });
-      } else {
-        propRules.push({
-          prop: propName,
-          matchValue: true,
-          cssBody: resolveStaticInterpolations(bodyRaw, knownStyled)
-        });
+    // Reject value-position prop functions (e.g. `width: ${p => p.w};`) immediately
+    const trimmedBase = baseCss.trimEnd();
+    const lastColon = trimmedBase.lastIndexOf(":");
+    const lastSemi = Math.max(
+      trimmedBase.lastIndexOf(";"),
+      trimmedBase.lastIndexOf("{"),
+      trimmedBase.lastIndexOf("}")
+    );
+    const inDeclarationValue = lastColon > lastSemi;
+
+    const arrow = !inDeclarationValue ? normalizeArrowExpr(expr) : null;
+    if (arrow) {
+      const { param, body } = arrow;
+
+      // 1. Style map lookup: styleMap[p.variant]
+      const mapLookup = new RegExp(
+        `^([A-Za-z_$][A-Za-z0-9_$]*)\\[${param}\\.([A-Za-z0-9_]+)\\]$`
+      ).exec(body);
+      if (mapLookup) {
+        const mapIdent = mapLookup[1] ?? "";
+        const propName = mapLookup[2] ?? "";
+        const mapObj = styleMaps.get(mapIdent);
+        if (mapObj) {
+          const keys = Object.keys(mapObj);
+          if (!propMap.has(propName)) {
+            propMap.set(propName, { name: propName, kind: "union", values: keys });
+          }
+          let valid = true;
+          for (const k of keys) {
+            if (!ensureDomainForCondition({ prop: propName, matchValue: k }, false, exprOffset)) {
+              valid = false;
+            }
+          }
+          if (valid) {
+            for (const [k, entry] of Object.entries(mapObj)) {
+              if (entry.fragmentClass) {
+                propRules.push({
+                  prop: propName,
+                  matchValue: k,
+                  cssBody: "",
+                  fragmentClass: entry.fragmentClass
+                });
+              } else if (entry.importedIdent) {
+                propRules.push({
+                  prop: propName,
+                  matchValue: k,
+                  cssBody: "",
+                  importedIdent: entry.importedIdent
+                });
+              } else if (entry.cssBody !== undefined) {
+                propRules.push({
+                  prop: propName,
+                  matchValue: k,
+                  cssBody: entry.cssBody
+                });
+              }
+            }
+          }
+          continue;
+        }
       }
-      continue;
+
+      // 2. Ternary expression: cond ? trueBranch : falseBranch
+      const qParts = splitTopLevelOperator(body, "?");
+      if (qParts.length === 2) {
+        const condParsed = parseSingleCondition(qParts[0]!, param);
+        const colonParts = splitTopLevelOperator(qParts[1]!, ":");
+        if (condParsed && colonParts.length === 2) {
+          const trueTarget = resolveStyleTarget(
+            colonParts[0]!,
+            knownStyled,
+            fragmentMap,
+            importedValues,
+            diagnostics,
+            compName,
+            source,
+            exprOffset
+          );
+          const falseTarget = resolveStyleTarget(
+            colonParts[1]!,
+            knownStyled,
+            fragmentMap,
+            importedValues,
+            diagnostics,
+            compName,
+            source,
+            exprOffset
+          );
+          if (trueTarget && falseTarget) {
+            if (ensureDomainForCondition(condParsed, true, exprOffset)) {
+              pushRuleFromTarget(condParsed, trueTarget);
+              if (typeof condParsed.matchValue === "boolean") {
+                pushRuleFromTarget(
+                  { prop: condParsed.prop, matchValue: !condParsed.matchValue },
+                  falseTarget
+                );
+              } else if (falseTarget.kind !== "empty") {
+                const domain = propMap.get(condParsed.prop);
+                for (const altVal of domain?.values ?? []) {
+                  if (altVal !== condParsed.matchValue) {
+                    pushRuleFromTarget({ prop: condParsed.prop, matchValue: altVal }, falseTarget);
+                  }
+                }
+              }
+            }
+            continue;
+          }
+        }
+      }
+
+      // 3. Conjunctions: cond1 && [cond2 && ...] target
+      const andParts = splitTopLevelOperator(body, "&&");
+      if (andParts.length >= 2) {
+        const targetRaw = andParts[andParts.length - 1]!;
+        const condRaws = andParts.slice(0, -1);
+        const target = resolveStyleTarget(
+          targetRaw,
+          knownStyled,
+          fragmentMap,
+          importedValues,
+          diagnostics,
+          compName,
+          source,
+          exprOffset
+        );
+        const parsedConds = condRaws.map((c) => parseSingleCondition(c, param));
+        if (target && parsedConds.every((c) => c !== null)) {
+          const validConds = parsedConds as Array<{
+            prop: string;
+            matchValue: string | boolean;
+          }>;
+          const allowInfer = target.kind === "fragment" || target.kind === "imported";
+          let ok = true;
+          for (const c of validConds) {
+            if (!ensureDomainForCondition(c, allowInfer, exprOffset)) {
+              ok = false;
+            }
+          }
+          if (ok) {
+            if (validConds.length === 1) {
+              pushRuleFromTarget(validConds[0]!, target);
+            } else {
+              compoundRules.push({
+                conditions: validConds,
+                cssBody: target.cssBody ?? "",
+                fragmentClass: target.fragmentClass
+              });
+            }
+          }
+          continue;
+        }
+      }
     }
 
     diagnostics.push({
       code: "VUI001",
+      line: lineAtOffset(source, exprOffset),
       message: `Unbounded dynamic interpolation '\${${expr}}' in ${compName} cannot be statically erased.`,
-      fix: "Replace runtime expression with a finite literal union or boolean style prop using `p => p.prop === 'val' && css`...``."
+      fix: "Select precompiled fragments or finite literal variants using `({ prop }) => prop ? fragA : fragB` or `p => p.variant === 'primary' && css`...``."
     });
   }
 
-  return { baseCss, propRules };
+  return {
+    baseCss,
+    baseFragmentClasses,
+    propRules,
+    compoundRules,
+    inferredProps: Array.from(propMap.values())
+  };
 }
 
 function resolveStaticInterpolations(
   raw: string,
-  knownStyled: ReadonlySet<string>
+  knownStyled: ReadonlySet<string>,
+  fragmentMap?: ReadonlyMap<string, FragmentAst>,
+  diagnostics?: Diagnostic[],
+  ownerName?: string,
+  fullSource?: string,
+  baseOffset = 0
 ): string {
   let out = "";
   let i = 0;
@@ -731,7 +1545,16 @@ function resolveStaticInterpolations(
     if (TOKEN_EXPR_MAP[expr]) {
       out += TOKEN_EXPR_MAP[expr];
     } else if (knownStyled.has(expr)) {
-      out += `.vui-${expr}`;
+      out += `.vui-${toKebab(expr)}`;
+    } else if (fragmentMap?.has(expr)) {
+      out += fragmentMap.get(expr)!.cssBody;
+    } else if (expr.includes("=>") && diagnostics && fullSource) {
+      diagnostics.push({
+        code: "VUI001",
+        line: lineAtOffset(fullSource, baseOffset + start),
+        message: `Runtime function interpolation '\${${expr}}' is not permitted inside static css fragment '${ownerName ?? "fragment"}'.`,
+        fix: "Move prop-dependent class selection to the styled component template."
+      });
     } else {
       out += expr;
     }
@@ -752,6 +1575,9 @@ function countPascalWords(name: string): number {
 function mintDefaultVariables(compName: string, baseCss: string): MintedVar[] {
   const minted: MintedVar[] = [];
   const words = countPascalWords(compName);
+  if (words >= 3) {
+    return minted;
+  }
   const twoWordComp = words >= 2;
 
   const lines = baseCss.split("\n");
@@ -804,16 +1630,13 @@ function mintDefaultVariables(compName: string, baseCss: string): MintedVar[] {
   return minted;
 }
 
-function toScssTokenRef(val: string): string {
-  let out = val;
-  for (const [cssVarExpr, scssVar] of Object.entries(TOKEN_SCSS_MAP)) {
-    out = out.split(cssVarExpr).join(scssVar);
-  }
-  return out;
-}
-
-function applyMintedVariables(baseCss: string, minted: readonly MintedVar[]): string {
+function applyMintedVariables(
+  compName: string,
+  baseCss: string,
+  minted: readonly MintedVar[]
+): string {
   if (minted.length === 0) return baseCss;
+  const kebabComp = toKebab(compName);
   const lines = baseCss.split("\n");
   let braceDepth = 0;
   const padY = minted.find((m) => m.cssProp === "padding-y");
@@ -833,24 +1656,45 @@ function applyMintedVariables(baseCss: string, minted: readonly MintedVar[]): st
             mv.cssProp === "gap") &&
           new RegExp(`^\\s*${mv.cssProp}\\s*:`).test(rawLine)
         ) {
-          return `  ${mv.cssProp}: $${mv.name};`;
+          return `  ${mv.cssProp}: var(--vui-${kebabComp}-${mv.cssProp}, #{$${mv.name}});`;
         }
       }
       if (padY && padX && /^\s*padding\s*:/.test(rawLine)) {
-        return `  padding: $${padY.name} $${padX.name};`;
+        return `  padding: var(--vui-${kebabComp}-padding-y, #{$${padY.name}}) var(--vui-${kebabComp}-padding-x, #{$${padX.name}});`;
       }
       return rawLine;
     })
     .join("\n");
 }
 
+function resolveRuleClassExpr(
+  compKebab: string,
+  propKebab: string,
+  rule: PropRule
+): { staticToken?: string; dynamicIdent?: string } {
+  if (rule.importedIdent) {
+    return { dynamicIdent: rule.importedIdent };
+  }
+  if (rule.fragmentClass) {
+    return { staticToken: rule.fragmentClass };
+  }
+  if (rule.matchValue === true) {
+    return { staticToken: `vui-${compKebab}--${propKebab}` };
+  }
+  if (rule.matchValue === false) {
+    return { staticToken: `vui-${compKebab}--not-${propKebab}` };
+  }
+  return { staticToken: `vui-${compKebab}--${propKebab}-${rule.matchValue}` };
+}
+
 function generateComponentTs(
   comp: ComponentAst,
   allComponents: readonly ComponentAst[]
 ): string {
-  const baseComp = comp.baseComponent
-    ? allComponents.find((c) => c.name === comp.baseComponent)
-    : undefined;
+  const baseComp =
+    comp.baseComponent && !comp.externalBase
+      ? allComponents.find((c) => c.name === comp.baseComponent)
+      : undefined;
   const mergedProps = baseComp
     ? mergePropDomains(baseComp.props, comp.props)
     : comp.props;
@@ -858,54 +1702,108 @@ function generateComponentTs(
     ? { ...baseComp.attrs, ...comp.attrs }
     : comp.attrs;
 
+  const compKebab = toKebab(comp.name);
+  const baseKebab = baseComp ? toKebab(baseComp.name) : undefined;
+
   const mapDecls: string[] = [];
   const paramEntries: string[] = [];
   const classExprs: string[] = [];
-  const baseClass = baseComp
-    ? `vui-${baseComp.name} vui-${comp.name}`
-    : `vui-${comp.name}`;
+
+  const rootParts = [
+    ...(baseKebab ? [`vui-${baseKebab}`] : []),
+    `vui-${compKebab}`,
+    ...(comp.baseFragmentClasses ?? [])
+  ];
+  const baseClass = rootParts.join(" ");
 
   const hasLoading = mergedProps.some((p) => p.name === "loading");
   const hasInvalid = mergedProps.some((p) => p.name === "invalid");
-  const isButtonTag = comp.tag === "button";
+  const isButtonTag = !comp.externalBase && comp.tag === "button";
 
   for (const prop of mergedProps) {
     if (prop.name === "aria-label") continue;
+    const propKebab = toKebab(prop.name);
+
     if (prop.kind === "boolean") {
       paramEntries.push(`${prop.name} = false`);
-      const targetClass = `vui-${comp.name}--${toKebab(prop.name)}`;
-      const hasRule =
-        comp.propRules.some((r) => r.prop === prop.name && r.matchValue === true) ||
-        Boolean(baseComp?.propRules.some((r) => r.prop === prop.name && r.matchValue === true));
-      if (hasRule) {
-        const cls =
-          comp.propRules.some((r) => r.prop === prop.name && r.matchValue === true)
-            ? targetClass
-            : `vui-${baseComp!.name}--${toKebab(prop.name)}`;
-        classExprs.push(`(${prop.name} ? " ${cls}" : "")`);
+      const trueRule =
+        comp.propRules.find((r) => r.prop === prop.name && r.matchValue === true) ??
+        baseComp?.propRules.find((r) => r.prop === prop.name && r.matchValue === true);
+      const falseRule =
+        comp.propRules.find((r) => r.prop === prop.name && r.matchValue === false) ??
+        baseComp?.propRules.find((r) => r.prop === prop.name && r.matchValue === false);
+      const usedInCompound = Boolean(
+        comp.compoundRules?.some((cr) =>
+          cr.conditions.some((c) => c.prop === prop.name)
+        )
+      );
+
+      if (trueRule || falseRule || usedInCompound) {
+        const ownerKebab =
+          comp.propRules.some((r) => r.prop === prop.name) || usedInCompound
+            ? compKebab
+            : baseKebab ?? compKebab;
+
+        const trueBranch = trueRule
+          ? resolveRuleClassExpr(ownerKebab, propKebab, trueRule)
+          : usedInCompound
+            ? { staticToken: `vui-${ownerKebab}--${propKebab}` }
+            : undefined;
+        const falseBranch = falseRule
+          ? resolveRuleClassExpr(ownerKebab, propKebab, falseRule)
+          : undefined;
+
+        const fmtBranch = (
+          b: { staticToken?: string; dynamicIdent?: string } | undefined
+        ): string => {
+          if (!b) return '""';
+          if (b.dynamicIdent) return `(" " + ${b.dynamicIdent})`;
+          return JSON.stringify(` ${b.staticToken}`);
+        };
+
+        classExprs.push(
+          `(${prop.name} ? ${fmtBranch(trueBranch)} : ${fmtBranch(falseBranch)})`
+        );
       }
     } else if (prop.kind === "union" && prop.values.length > 0) {
       const mapIdent = `_${comp.name}_${prop.name}`;
       const entries: string[] = [];
+      let hasDynamicImport = false;
+
       for (const val of prop.values) {
-        const ownRule = comp.propRules.some(
+        const ownRule = comp.propRules.find(
           (r) => r.prop === prop.name && r.matchValue === val
         );
-        const baseRule = baseComp?.propRules.some(
+        const baseRule = baseComp?.propRules.find(
           (r) => r.prop === prop.name && r.matchValue === val
         );
-        if (ownRule) {
+        const usedInCompound = Boolean(
+          comp.compoundRules?.some((cr) =>
+            cr.conditions.some((c) => c.prop === prop.name && c.matchValue === val)
+          )
+        );
+        if (ownRule?.importedIdent) {
+          hasDynamicImport = true;
+          entries.push(`  ${JSON.stringify(val)}: " " + ${ownRule.importedIdent}`);
+        } else if (ownRule) {
+          const resolved = resolveRuleClassExpr(compKebab, propKebab, ownRule);
           entries.push(
-            `  ${JSON.stringify(val)}: " vui-${comp.name}--${toKebab(prop.name)}-${val}"`
+            `  ${JSON.stringify(val)}: ${JSON.stringify(` ${resolved.staticToken}`)}`
           );
-        } else if (baseRule && baseComp) {
+        } else if (usedInCompound) {
           entries.push(
-            `  ${JSON.stringify(val)}: " vui-${baseComp.name}--${toKebab(prop.name)}-${val}"`
+            `  ${JSON.stringify(val)}: ${JSON.stringify(` vui-${compKebab}--${propKebab}-${val}`)}`
+          );
+        } else if (baseRule && baseKebab) {
+          const resolved = resolveRuleClassExpr(baseKebab, propKebab, baseRule);
+          entries.push(
+            `  ${JSON.stringify(val)}: ${JSON.stringify(` ${resolved.staticToken}`)}`
           );
         } else {
           entries.push(`  ${JSON.stringify(val)}: ""`);
         }
       }
+      void hasDynamicImport;
       mapDecls.push(
         `const ${mapIdent}: Readonly<Record<string, string>> = Object.freeze({\n  __proto__: null,\n${entries.join(",\n")}\n} as unknown as Record<string, string>);`
       );
@@ -917,6 +1815,21 @@ function generateComponentTs(
       classExprs.push(
         `(${prop.name} !== undefined && Object.hasOwn(${mapIdent}, String(${prop.name})) ? ${mapIdent}[String(${prop.name})] : "")`
       );
+    }
+  }
+
+  for (const cr of comp.compoundRules ?? []) {
+    if (cr.fragmentClass) {
+      const condJs = cr.conditions
+        .map((c) =>
+          typeof c.matchValue === "boolean"
+            ? c.matchValue
+              ? `Boolean(${c.prop})`
+              : `!${c.prop}`
+            : `${c.prop} === ${JSON.stringify(c.matchValue)}`
+        )
+        .join(" && ");
+      classExprs.push(`(${condJs} ? ${JSON.stringify(` ${cr.fragmentClass}`)} : "")`);
     }
   }
 
@@ -964,8 +1877,13 @@ function generateComponentTs(
 
   jsxProps.push(`    className: ${fullClassExpr}`);
 
+  const jsxTarget =
+    comp.externalBase && comp.baseComponent
+      ? comp.baseComponent
+      : JSON.stringify(comp.tag);
+
   const prefix = mapDecls.length > 0 ? mapDecls.join("\n") + "\n" : "";
-  return `${prefix}export function ${comp.name}({ ${paramEntries.join(", ")} }: Omit<Record<string, any>, "style" | "dangerouslySetInnerHTML">) {\n  return _jsx(${JSON.stringify(comp.tag)}, {\n${jsxProps.join(",\n")}\n  });\n}\n`;
+  return `${prefix}export function ${comp.name}({ ${paramEntries.join(", ")} }: Omit<Record<string, any>, "style" | "dangerouslySetInnerHTML">) {\n  return _jsx(${jsxTarget}, {\n${jsxProps.join(",\n")}\n  });\n}\n`;
 }
 
 function mergePropDomains(
@@ -981,6 +1899,7 @@ function mergePropDomains(
 export function toKebab(input: string): string {
   return input
     .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
     .replace(/_/g, "-")
     .toLowerCase();
 }
@@ -1385,7 +2304,6 @@ function finalizeEsmImports(jsCode: string): string {
   if (usesJsxs) runtimeSpecs.push("jsxs as _jsxs");
   if (usesFragment) runtimeSpecs.push("Fragment as _Fragment");
 
-  // Rewrite internal .ts / .tsx relative imports to .js for compiled dist/esm
   const rewrittenImports = jsCode
     .replace(/(from\s+["']\.[^"']*?)\.(?:tsx|ts)(["'])/g, "$1.js$2")
     .split("\n")

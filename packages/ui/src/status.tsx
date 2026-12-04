@@ -39,8 +39,9 @@ export const Badge = styled.span<BadgeStyleProps>`
   white-space: nowrap;
 
   ${p => p.tone === "accent" && css`
-    border-color: ${t.color.accent};
-    color: ${t.color.accent};
+    background: ${t.color.accent};
+    border-color: ${t.color.borderStrong};
+    color: ${t.color.accentInk};
   `}
   ${p => p.tone === "success" && css`
     background: ${t.color.successSurface};
@@ -200,9 +201,9 @@ const IconBox = styled.span.attrs({ "aria-hidden": "true" })`
   color: currentColor;
   flex-shrink: 0;
 
-  &.vui-Icon--size-sm { font-size: 12px; }
-  &.vui-Icon--size-md { font-size: 16px; }
-  &.vui-Icon--size-lg { font-size: 20px; }
+  &.vui-icon--size-sm { font-size: 12px; }
+  &.vui-icon--size-md { font-size: 16px; }
+  &.vui-icon--size-lg { font-size: 20px; }
 
   &[data-glyph="font"] {
     font-family: "vui-glyphs";
@@ -274,9 +275,9 @@ const GLYPH_CHAR_MAP: Readonly<Record<string, string>> = Object.freeze({
 
 const ICON_SIZE_MAP: Readonly<Record<string, string>> = Object.freeze({
   __proto__: null,
-  sm: "vui-Icon--size-sm",
-  md: "vui-Icon--size-md",
-  lg: "vui-Icon--size-lg"
+  sm: "vui-icon--size-sm",
+  md: "vui-icon--size-md",
+  lg: "vui-icon--size-lg"
 } as unknown as Record<string, string>);
 
 export interface IconProps
@@ -314,3 +315,145 @@ export function Icon({
     </IconBox>
   );
 }
+
+export interface AlertStyle {
+  severity?: "info" | "success" | "warn" | "danger" | "critical";
+}
+
+export const Alert = styled.div.attrs({ role: "alert" })<AlertStyle>`
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: ${t.space[3]};
+  padding: ${t.space[3]} ${t.space[4]};
+  border: 1px solid ${t.color.infoBorder};
+  border-inline-start-width: 4px;
+  border-radius: ${t.radius.md};
+  background: ${t.color.infoSurface};
+  color: ${t.color.text};
+  font-size: ${t.fontSize.sm};
+
+  ${p => p.severity === "success" && css`
+    border-color: ${t.color.successBorder};
+    background: ${t.color.successSurface};
+  `}
+
+  ${p => p.severity === "warn" && css`
+    border-color: ${t.color.warnBorder};
+    background: ${t.color.warnSurface};
+  `}
+
+  ${p => p.severity === "danger" && css`
+    border-color: ${t.color.dangerBorder};
+    background: ${t.color.dangerSurface};
+  `}
+
+  ${p => p.severity === "critical" && css`
+    border-color: ${t.color.danger};
+    background: ${t.color.dangerSurface};
+    font-weight: ${t.fontWeight.medium};
+  `}
+`;
+
+export interface ProgressStyle {
+  tone?: "primary" | "success" | "warn" | "danger";
+}
+
+export const Progress = styled.progress<ProgressStyle>`
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: ${t.radius.pill};
+  background: ${t.color.inset};
+  accent-color: ${t.color.primary};
+  overflow: hidden;
+
+  &::-webkit-progress-bar {
+    background: ${t.color.inset};
+    border-radius: ${t.radius.pill};
+  }
+
+  &::-webkit-progress-value {
+    background: ${t.color.primary};
+    border-radius: ${t.radius.pill};
+  }
+
+  ${p => p.tone === "success" && css`
+    accent-color: ${t.color.success};
+    &::-webkit-progress-value { background: ${t.color.success}; }
+  `}
+
+  ${p => p.tone === "warn" && css`
+    accent-color: ${t.color.warn};
+    &::-webkit-progress-value { background: ${t.color.warn}; }
+  `}
+
+  ${p => p.tone === "danger" && css`
+    accent-color: ${t.color.danger};
+    &::-webkit-progress-value { background: ${t.color.danger}; }
+  `}
+`;
+
+export interface SkeletonStyle {
+  shape?: "line" | "title" | "block" | "pill";
+}
+
+export const Skeleton = styled.div.attrs({
+  "aria-hidden": "true",
+  "data-loading": "true"
+})<SkeletonStyle>`
+  display: block;
+  width: 100%;
+  height: 14px;
+  border-radius: ${t.radius.sm};
+  background-color: ${t.color.inset};
+
+  ${p => p.shape === "title" && css`
+    width: 60%;
+    height: 22px;
+  `}
+
+  ${p => p.shape === "block" && css`
+    height: 88px;
+    border-radius: ${t.radius.md};
+  `}
+
+  ${p => p.shape === "pill" && css`
+    width: 96px;
+    height: 28px;
+    border-radius: ${t.radius.pill};
+  `}
+`;
+
+export const PendingSurface = styled.section.attrs({
+  "aria-busy": "true",
+  "aria-live": "polite",
+  "data-loading": "true",
+  "data-vui-morph-target": "pending"
+})`
+  display: flex;
+  flex-direction: column;
+  gap: ${t.space[3]};
+  padding: ${t.space[4]} ${t.space[5]};
+  border: 1px solid ${t.color.border};
+  border-radius: ${t.radius.lg};
+  background-color: ${t.color.surface};
+  color: ${t.color.muted};
+`;
+
+export const ErrorPanel = styled.section.attrs({
+  role: "alert",
+  "data-vui-morph-target": "error",
+  "data-vui-recipe": "reject"
+})`
+  display: flex;
+  flex-direction: column;
+  gap: ${t.space[3]};
+  padding: ${t.space[4]} ${t.space[5]};
+  border: 1px solid ${t.color.dangerBorder};
+  border-radius: ${t.radius.lg};
+  background: ${t.color.dangerSurface};
+  color: ${t.color.text};
+`;

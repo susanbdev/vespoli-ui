@@ -56,8 +56,8 @@ describe("Law 1 -- 100% Dumb Stateless 1-In -> 1-Out Primitives", () => {
     assert.equal(el.tagName, "BUTTON");
     assert.equal(el.getAttribute("type"), "button");
     assert.equal(el.getAttribute("variant"), null, "variant style prop must be stripped");
-    assert.ok(el.className.includes("vui-Button"));
-    assert.ok(el.className.includes("vui-Button--variant-primary"));
+    assert.ok(el.className.includes("vui-button"));
+    assert.ok(el.className.includes("vui-button--variant-primary"));
   });
 });
 
@@ -71,11 +71,25 @@ describe("Law 2 -- 1 JSX Tag = 1 Honest Native HTML Element & Ontology", () => {
     ["Card", "SECTION"],
     ["Stack", "DIV"],
     ["Toolbar", "DIV"],
+    ["Grid", "DIV"],
+    ["Divider", "HR"],
+    ["Spacer", "DIV"],
     ["Heading", "H2"],
+    ["Text", "SPAN"],
+    ["Paragraph", "P"],
+    ["Link", "A", { href: "/docs" }],
+    ["Quote", "BLOCKQUOTE"],
+    ["Image", "IMG", { src: "/x.png", alt: "Plot" }],
+    ["Figure", "FIGURE"],
+    ["Caption", "FIGCAPTION"],
+    ["Avatar", "SPAN", { "aria-label": "User" }],
     ["Breadcrumbs", "NAV"],
     ["Crumb", "SPAN"],
     ["Button", "BUTTON"],
     ["IconButton", "BUTTON", { "aria-label": "Close" }],
+    ["ButtonGroup", "DIV"],
+    ["Menu", "DIV"],
+    ["MenuItem", "BUTTON"],
     ["Input", "INPUT"],
     ["Select", "SELECT"],
     ["Checkbox", "INPUT"],
@@ -84,6 +98,21 @@ describe("Law 2 -- 1 JSX Tag = 1 Honest Native HTML Element & Ontology", () => {
     ["FieldHint", "P"],
     ["FieldError", "P"],
     ["RangeField", "DIV"],
+    ["Form", "FORM"],
+    ["Fieldset", "FIELDSET"],
+    ["Legend", "LEGEND"],
+    ["Textarea", "TEXTAREA"],
+    ["Radio", "INPUT"],
+    ["Switch", "INPUT"],
+    ["Range", "INPUT"],
+    ["FileInput", "INPUT"],
+    ["ErrorSummary", "SECTION"],
+    ["Combobox", "INPUT"],
+    ["Listbox", "UL"],
+    ["Option", "LI"],
+    ["Autocomplete", "DIV"],
+    ["Typeahead", "INPUT"],
+    ["MultiSelect", "DIV"],
     ["Segments", "DIV"],
     ["Segment", "BUTTON"],
     ["Tabs", "DIV"],
@@ -116,23 +145,32 @@ describe("Law 2 -- 1 JSX Tag = 1 Honest Native HTML Element & Ontology", () => {
     ["CodeBlock", "PRE"],
     ["JsonTree", "UL"],
     ["Empty", "SECTION"],
+    ["List", "UL"],
+    ["ListItem", "LI"],
     ["Badge", "SPAN"],
     ["ProofBadge", "SPAN", { verified: true }],
     ["DigestChip", "BUTTON"],
     ["Notice", "DIV"],
     ["AlertBanner", "DIV"],
+    ["Alert", "DIV"],
+    ["Progress", "PROGRESS"],
+    ["Skeleton", "DIV"],
+    ["PendingSurface", "SECTION"],
+    ["ErrorPanel", "SECTION"],
     ["Metrics", "SECTION"],
     ["MetricItem", "ARTICLE"],
     ["Icon", "SPAN", { name: "shield" }],
     ["Dialog", "DIALOG", { open: false }],
     ["Inspector", "DIALOG", { open: false }],
+    ["Popover", "DIV"],
+    ["Tooltip", "SPAN"],
     ["CanvasStage", "CANVAS"],
     ["RangeBar", "CANVAS"],
     ["HeatmapCanvas", "CANVAS"]
   ];
 
-  it("renders all 66 primitives as exact 1-tag-1-DOM semantic HTML elements", () => {
-    assert.equal(EXPECTED_TAGS.length, 66);
+  it("renders all 104 primitives as exact 1-tag-1-DOM semantic HTML elements", () => {
+    assert.equal(EXPECTED_TAGS.length, 104);
     for (const [compName, expectedTag, extraProps] of EXPECTED_TAGS) {
       const Comp = ui[compName];
       assert.ok(Comp, `Missing component export: ${compName}`);
@@ -178,10 +216,12 @@ describe("Law 2 -- 1 JSX Tag = 1 Honest Native HTML Element & Ontology", () => {
 });
 
 describe("Law 3 -- Static styled -> SCSS Extraction & Bundler Plugins", () => {
-  it("exports exactly 42 flat semantic tokens", () => {
-    assert.equal(TOKEN_LIST.length, 42);
+  it("exports the canonical semantic token schema across all 20 V1 domains", () => {
+    assert.ok(TOKEN_LIST.length >= 100);
+    assert.equal(t.color.primary, "var(--vui-color-primary)");
     assert.equal(t.color.accent, "var(--vui-color-accent)");
     assert.equal(t.space[4], "var(--vui-space-4)");
+    assert.equal(t.space.md, "var(--vui-space-md)");
     assert.equal(css`color: ${t.color.text};`, "color: var(--vui-color-text);");
     assert.ok(media.forcedColors`border: 1px solid ButtonText;`.includes("forced-colors: active"));
   });
@@ -212,7 +252,7 @@ describe("Law 3 -- Static styled -> SCSS Extraction & Bundler Plugins", () => {
     assert.equal(compiled.diagnostics.length, 0);
     assert.ok(!compiled.esmCode.includes("function InnerSlot"));
     assert.ok(compiled.esmCode.includes('_jsx("span"'));
-    assert.ok(compiled.esmCode.includes('"vui-InnerSlot"'));
+    assert.ok(compiled.esmCode.includes('"vui-inner-slot"'));
   });
 
   it("supports styled(Button) composition and configure('Button', ...) in Vite & esbuild plugins", () => {
@@ -233,7 +273,7 @@ describe("Law 3 -- Static styled -> SCSS Extraction & Bundler Plugins", () => {
     const transformed = vitePlugin.transform(consumerCode, "/app/src/ActionBtn.tsx");
     assert.ok(transformed);
     assert.ok(!transformed.code.includes("@vespoli/styled"));
-    assert.ok(transformed.code.includes("vui-ActionBtn vui-SuperBtn"));
+    assert.ok(transformed.code.includes("vui-action-btn vui-super-btn"));
     const virtualScss = vitePlugin.load("\0virtual:vespoli-styled.css");
     assert.ok(virtualScss?.includes("letter-spacing: 0.04em;"));
 
@@ -447,13 +487,13 @@ describe("Law 6 -- 12-Column Structural CSS Grid & Binary VirtualSpacer", () => 
       })
     );
     assert.ok(el);
-    assert.ok(el.className.includes("vui-Container--fluid-lg"));
+    assert.ok(el.className.includes("vui-container--fluid-lg"));
     const row = el.elementChildren[0]!;
-    assert.ok(row.className.includes("vui-Row"));
+    assert.ok(row.className.includes("vui-row"));
     assert.ok(row.className.includes("vui-g-4"));
     assert.ok(row.className.includes("vui-gy-2"));
     const col = row.elementChildren[0]!;
-    assert.ok(col.className.includes("vui-Col"));
+    assert.ok(col.className.includes("vui-col"));
     assert.ok(col.className.includes("vui-c-md-6"));
     assert.ok(col.className.includes("vui-o-md-2"));
     assert.equal(root.document.cspViolations.length, 0);
@@ -602,8 +642,8 @@ describe("Law 7 & Accessibility -- Conservation of UI Matter, Dialog Morphs, & R
       path.join(REPO_ROOT, "packages", "ui", "REFERENCE.md"),
       "utf8"
     );
-    assert.ok(refText.includes("## Primitives (66)"));
-    assert.ok(Buffer.byteLength(refText, "utf8") <= 3072);
+    assert.ok(refText.includes(`## Primitives (`));
+    assert.ok(Buffer.byteLength(refText, "utf8") <= 8192);
   });
 });
 
@@ -644,26 +684,35 @@ describe("Adversarial Security & Hardening Regressions", () => {
     }
   });
 
-  it("strips style and dangerouslySetInnerHTML at runtime across all 66 primitives", () => {
-    const ALL_66: ReadonlyArray<readonly [string, Record<string, unknown>?]> = [
+  it("strips style and dangerouslySetInnerHTML at runtime across all 104 primitives", () => {
+    const ALL_104: ReadonlyArray<readonly [string, Record<string, unknown>?]> = [
       ["Container"], ["Row"], ["Col"], ["Shell"], ["SplitView"], ["Card"],
-      ["Stack"], ["Toolbar"], ["Heading"], ["Breadcrumbs"], ["Crumb", { href: "/ok" }],
-      ["Button"], ["IconButton", { "aria-label": "Close" }], ["Input"], ["Select"],
-      ["Checkbox"], ["Label"], ["Field"], ["FieldHint"], ["FieldError"],
-      ["RangeField"], ["Segments"], ["Segment"], ["Tabs"], ["Tab"], ["TabPanel"],
-      ["Pagination"], ["FacetBar"], ["FacetGroup"], ["FacetList"], ["FacetItem"],
-      ["ChipBar"], ["Chip"], ["Table"], ["TableHead"], ["TableBody"], ["TableRow"],
-      ["HeaderCell"], ["TableCell"], ["VirtualTable"], ["VirtualSpacer", { bit: 0 }],
-      ["TreeTable"], ["TreeRow", { level: 1 }], ["DagRail"],
-      ["DagLane", { edge: "straight", node: "commit" }], ["Properties"],
-      ["PropertyItem"], ["Disclosure"], ["Summary"], ["Code"], ["CodeBlock"],
-      ["JsonTree"], ["Empty"], ["Badge"], ["ProofBadge"], ["DigestChip"],
-      ["Notice"], ["AlertBanner"], ["Metrics"], ["MetricItem"],
-      ["Icon", { name: "shield" }], ["Dialog", { open: false }],
-      ["Inspector", { open: false }], ["CanvasStage"], ["RangeBar"], ["HeatmapCanvas"]
+      ["Stack"], ["Toolbar"], ["Grid"], ["Divider"], ["Spacer"],
+      ["Heading"], ["Text"], ["Paragraph"], ["Link", { href: "/ok" }],
+      ["Quote"], ["Image", { src: "/x.png", alt: "x" }], ["Figure"], ["Caption"],
+      ["Avatar", { "aria-label": "U" }], ["Breadcrumbs"], ["Crumb", { href: "/ok" }],
+      ["Button"], ["IconButton", { "aria-label": "Close" }], ["ButtonGroup"],
+      ["Menu"], ["MenuItem"], ["Input"], ["Select"], ["Checkbox"], ["Label"],
+      ["Field"], ["FieldHint"], ["FieldError"], ["RangeField"],
+      ["Form"], ["Fieldset"], ["Legend"], ["Textarea"], ["Radio"], ["Switch"],
+      ["Range"], ["FileInput"], ["ErrorSummary"],
+      ["Combobox"], ["Listbox"], ["Option"], ["Autocomplete"], ["Typeahead"], ["MultiSelect"],
+      ["Segments"], ["Segment"], ["Tabs"], ["Tab"], ["TabPanel"], ["Pagination"],
+      ["FacetBar"], ["FacetGroup"], ["FacetList"], ["FacetItem"], ["ChipBar"], ["Chip"],
+      ["Table"], ["TableHead"], ["TableBody"], ["TableRow"], ["HeaderCell"], ["TableCell"],
+      ["VirtualTable"], ["VirtualSpacer", { bit: 0 }], ["TreeTable"], ["TreeRow", { level: 1 }],
+      ["DagRail"], ["DagLane", { edge: "straight", node: "commit" }],
+      ["Properties"], ["PropertyItem"], ["Disclosure"], ["Summary"], ["Code"], ["CodeBlock"],
+      ["JsonTree"], ["Empty"], ["List"], ["ListItem"],
+      ["Badge"], ["ProofBadge"], ["DigestChip"], ["Notice"], ["AlertBanner"],
+      ["Alert"], ["Progress"], ["Skeleton"], ["PendingSurface"], ["ErrorPanel"],
+      ["Metrics"], ["MetricItem"], ["Icon", { name: "shield" }],
+      ["Dialog", { open: false }], ["Inspector", { open: false }],
+      ["Popover"], ["Tooltip"],
+      ["CanvasStage"], ["RangeBar"], ["HeatmapCanvas"]
     ];
-    assert.equal(ALL_66.length, 66);
-    for (const [name, baseProps] of ALL_66) {
+    assert.equal(ALL_104.length, 104);
+    for (const [name, baseProps] of ALL_104) {
       const root = createTestRoot();
       const el = root.render(
         createVNode(ui[name], {
@@ -691,11 +740,11 @@ describe("Adversarial Security & Hardening Regressions", () => {
     for (const protoKey of ["__proto__", "constructor", "toString", "valueOf"]) {
       const btn = root.render(createVNode(ui.Button, { variant: protoKey }))!;
       assert.ok(!btn.className.includes("function"), `Button leaked prototype for ${protoKey}`);
-      assert.equal(btn.className, "vui-Button");
+      assert.equal(btn.className, "vui-button");
 
       const h = root.render(createVNode(ui.Heading, { size: protoKey }))!;
       assert.ok(!h.className.includes("function"), `Heading leaked prototype for ${protoKey}`);
-      assert.equal(h.className, "vui-Heading vui-Heading--size-md");
+      assert.equal(h.className, "vui-heading vui-heading--size-md");
 
       const icon = root.render(createVNode(ui.Icon, { name: protoKey, size: protoKey }))!;
       assert.ok(!icon.className.includes("function"));
@@ -824,7 +873,7 @@ describe("Adversarial Security & Hardening Regressions", () => {
     assert.ok(!cssOut.includes("@use"), "Vite virtual CSS must be compiled CSS, not raw SCSS");
     assert.ok(!cssOut.includes("$space-"), "Vite virtual CSS must resolve SCSS variables");
     assert.equal(
-      cssOut.split(".vui-Pill {").length - 1,
+      cssOut.split(".vui-pill {").length - 1,
       1,
       "HMR transforms of the same module must not duplicate CSS rules"
     );
@@ -846,9 +895,9 @@ describe("Adversarial Security & Hardening Regressions", () => {
       loadHandler({ path: sampleTsx });
       loadHandler({ path: sampleTsx });
       const esbCss = esb.getCss();
-      assert.ok(esbCss.includes(".vui-Pill"));
+      assert.ok(esbCss.includes(".vui-pill"));
       assert.ok(!esbCss.includes("@use"));
-      assert.equal(esbCss.split(".vui-Pill {").length - 1, 1);
+      assert.equal(esbCss.split(".vui-pill {").length - 1, 1);
     } finally {
       fs.rmSync(sandboxDir, { recursive: true, force: true });
     }

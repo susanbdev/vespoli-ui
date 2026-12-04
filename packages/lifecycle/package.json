@@ -1,0 +1,39 @@
+{
+  "name": "@vespoli/lifecycle",
+  "version": "1.0.0",
+  "description": "Opt-in, tree-shakable browser paint, React commit, native motion, and async operation lifecycle hooks for VUI.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./paint": {
+      "types": "./src/paint.ts",
+      "default": "./dist/paint.js"
+    },
+    "./render": {
+      "types": "./src/render.ts",
+      "default": "./dist/render.js"
+    },
+    "./motion": {
+      "types": "./src/motion.ts",
+      "default": "./dist/motion.js"
+    },
+    "./operation": {
+      "types": "./src/operation.ts",
+      "default": "./dist/operation.js"
+    },
+    "./manifest.json": "./dist/manifest.json"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "peerDependencies": {
+    "react": "^18.3.0 || ^19.0.0"
+  }
+}

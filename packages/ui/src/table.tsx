@@ -381,3 +381,46 @@ export const DagLane = styled.span.attrs({ "aria-hidden": "true" })<DagLaneProps
     &::after { border: 1px dashed ${t.color.danger}; background: ${t.color.dangerSurface}; }
   `}
 `;
+
+export interface VirtualRange {
+  readonly startIndex: number;
+  readonly endIndex: number;
+  readonly topSpacerBits: readonly SpacerBit[];
+  readonly bottomSpacerBits: readonly SpacerBit[];
+}
+
+export function computeVirtualRange(
+  scrollTop: number,
+  viewportHeight: number,
+  rowHeight: number,
+  totalCount: number,
+  overscan = 4
+): VirtualRange {
+  const safeTotal = Number.isFinite(totalCount) && totalCount > 0 ? Math.floor(totalCount) : 0;
+  const safeRowH = Number.isFinite(rowHeight) && rowHeight > 0 ? rowHeight : 36;
+  const safeTop = Number.isFinite(scrollTop) && scrollTop > 0 ? scrollTop : 0;
+  const safeViewH = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 360;
+  const safeOverscan = Number.isFinite(overscan) && overscan >= 0 ? Math.floor(overscan) : 4;
+
+  if (safeTotal === 0) {
+    return {
+      startIndex: 0,
+      endIndex: 0,
+      topSpacerBits: [],
+      bottomSpacerBits: []
+    };
+  }
+
+  const rawStart = Math.floor(safeTop / safeRowH) - safeOverscan;
+  const startIndex = Math.max(0, Math.min(safeTotal - 1, rawStart));
+  const visibleCount = Math.ceil(safeViewH / safeRowH) + safeOverscan * 2;
+  const endIndex = Math.min(safeTotal, startIndex + visibleCount);
+  const bottomCount = Math.max(0, safeTotal - endIndex);
+
+  return {
+    startIndex,
+    endIndex,
+    topSpacerBits: decomposeOffset(startIndex),
+    bottomSpacerBits: decomposeOffset(bottomCount)
+  };
+}

@@ -2,11 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
+import { TOKEN_LIST } from "../packages/styled/src/tokens.ts";
 import { auditSourceLaws } from "../packages/styled-compiler/src/index.ts";
 import { buildAll } from "./build.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "..");
+const EXPECTED_TOKEN_COUNT = TOKEN_LIST.length;
 
 function collectFiles(dirPath: string): string[] {
   if (!fs.existsSync(dirPath)) return [];
@@ -229,10 +231,21 @@ export function verifyPackageGate(): void {
           `Nested AGENT*.md file is prohibited: ${path.relative(REPO_ROOT, file)}`
         );
       }
+      if (base === "package-lock.json") {
+        continue;
+      }
+      const relScan = path.relative(REPO_ROOT, file);
+      const isGeneratedDist =
+        relScan.startsWith(`dist${path.sep}`) ||
+        /^packages[\\/][^\\/]+[\\/]dist[\\/]/.test(relScan) ||
+        /^bench[\\/]competitive[\\/]dist[\\/]/.test(relScan);
+      if (!isGeneratedDist && /\.(?:css|scss|sass)$/i.test(base)) {
+        failures.push(`Hand-authored CSS/SCSS source file is prohibited: ${relScan}`);
+      }
       if (file.endsWith(".woff2")) {
         if (file.toLowerCase().endsWith(vecExt)) {
           vectorCount += 1;
-          failures.push(`Banned vector file ${path.relative(REPO_ROOT, file)}`);
+          failures.push(`Banned vector file ${relScan}`);
         }
         continue;
       }
@@ -243,19 +256,32 @@ export function verifyPackageGate(): void {
         raw.toLowerCase().includes(vecMime)
       ) {
         vectorCount += 1;
-        failures.push(`Banned vector token in ${path.relative(REPO_ROOT, file)}`);
+        failures.push(`Banned vector token in ${relScan}`);
       }
     }
   }
 
-  // 4. Verify REFERENCE.md (< 3 KB) & manifest.json & subpath exports
+  // 4. Verify REFERENCE.md & manifest.json & subpath exports & per-component CSS budget
+  const budgets = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, "bench", "budgets.json"), "utf8")
+  ) as {
+    agentMdMaxBytes: number;
+    componentCssGzipMaxBytes: number;
+  };
+  const { TOKEN_LIST } = JSON.parse(
+    JSON.stringify({ TOKEN_LIST: [] })
+  ) as { TOKEN_LIST: unknown[] };
+  void TOKEN_LIST;
+
   const refMdPath = path.join(REPO_ROOT, "packages", "ui", "REFERENCE.md");
   if (!fs.existsSync(refMdPath)) {
     failures.push("Missing packages/ui/REFERENCE.md");
   }
   const refBytes = fs.existsSync(refMdPath) ? fs.statSync(refMdPath).size : 0;
-  if (refBytes > 3072) {
-    failures.push(`packages/ui/REFERENCE.md exceeds 3 KB (${refBytes} B)`);
+  if (refBytes > budgets.agentMdMaxBytes) {
+    failures.push(
+      `packages/ui/REFERENCE.md exceeds ${budgets.agentMdMaxBytes} B (${refBytes} B)`
+    );
   }
 
   const manifestPath = path.join(REPO_ROOT, "dist", "manifest.json");
@@ -264,8 +290,10 @@ export function verifyPackageGate(): void {
     runtimeStyleBytes: number;
     components: Array<{ name: string }>;
   };
-  if (manifest.tokenCount !== 42) {
-    failures.push(`Expected 42 tokens in manifest.json, got ${manifest.tokenCount}`);
+  if (manifest.tokenCount !== EXPECTED_TOKEN_COUNT) {
+    failures.push(
+      `Expected ${EXPECTED_TOKEN_COUNT} tokens in manifest.json, got ${manifest.tokenCount}`
+    );
   }
   if (manifest.runtimeStyleBytes !== 0) {
     failures.push(`Expected runtimeStyleBytes == 0`);
@@ -284,6 +312,13 @@ export function verifyPackageGate(): void {
     const compCss = path.join(REPO_ROOT, "dist", "css", `${comp.name}.css`);
     if (!fs.existsSync(compCss)) {
       failures.push(`Missing per-component stylesheet dist/css/${comp.name}.css`);
+    } else {
+      const compCssGzip = zlib.gzipSync(fs.readFileSync(compCss), { level: 9 }).length;
+      if (compCssGzip > budgets.componentCssGzipMaxBytes) {
+        failures.push(
+          `Per-component CSS dist/css/${comp.name}.css gzip (${compCssGzip} B) exceeds ${budgets.componentCssGzipMaxBytes} B`
+        );
+      }
     }
   }
 

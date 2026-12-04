@@ -15,21 +15,21 @@ describe("table -- Table, TableHead, VirtualTable, TreeTable", () => {
   it("renders honest table elements with loading state surfaced to assistive tech", () => {
     assert.equal(
       renderMarkup(createVNode(table.Table, { children: [] })),
-      '<table class="vui-Table"></table>'
+      '<table class="vui-table"></table>'
     );
     const busy = mountElement(createVNode(table.Table, { loading: true })).el;
     assert.equal(busy.getAttribute("aria-busy"), "true");
     assert.equal(busy.getAttribute("data-loading"), "true");
     assert.equal(mountElement(createVNode(table.TableHead, {})).el.tagName, "THEAD");
-    assert.equal(mountElement(createVNode(table.TableHead, {})).el.className, "vui-TableHead");
+    assert.equal(mountElement(createVNode(table.TableHead, {})).el.className, "vui-table-head");
   });
 
   it("VirtualTable and TreeTable extend the base table class", () => {
     const virtual = mountElement(createVNode(table.VirtualTable, { loading: true })).el;
-    assert.equal(virtual.className, "vui-Table vui-VirtualTable");
+    assert.equal(virtual.className, "vui-table vui-virtual-table");
     assert.equal(virtual.getAttribute("aria-busy"), "true");
     const tree = mountElement(createVNode(table.TreeTable, {})).el;
-    assert.equal(tree.className, "vui-Table vui-TreeTable");
+    assert.equal(tree.className, "vui-table vui-tree-table");
     assert.equal(tree.getAttribute("role"), "treegrid");
     assert.equal(
       mountElement(createVNode(table.TreeTable, { role: "grid" })).el.getAttribute("role"),
@@ -154,20 +154,20 @@ describe("table -- cells", () => {
   it("TableCell maps all align and width tokens, ignoring defaults and unknown tokens", () => {
     const readCellClass = (props: Record<string, unknown>) =>
       mountElement(createVNode(table.TableCell, props)).el.className;
-    assert.equal(readCellClass({}), "vui-TableCell");
-    assert.equal(readCellClass({ align: "left", width: "auto" }), "vui-TableCell");
+    assert.equal(readCellClass({}), "vui-table-cell");
+    assert.equal(readCellClass({ align: "left", width: "auto" }), "vui-table-cell");
     for (const width of ["xs", "sm", "md", "lg"]) {
-      assert.equal(readCellClass({ width }), `vui-TableCell vui-TableCell--width-${width}`);
+      assert.equal(readCellClass({ width }), `vui-table-cell vui-table-cell--width-${width}`);
     }
     assert.equal(
       readCellClass({ align: "right", width: "lg" }),
-      "vui-TableCell vui-TableCell--align-right vui-TableCell--width-lg"
+      "vui-table-cell vui-table-cell--align-right vui-table-cell--width-lg"
     );
     assert.equal(
       readCellClass({ align: "center", width: "xs" }),
-      "vui-TableCell vui-TableCell--align-center vui-TableCell--width-xs"
+      "vui-table-cell vui-table-cell--align-center vui-table-cell--width-xs"
     );
-    assert.equal(readCellClass({ align: "constructor", width: "__proto__" }), "vui-TableCell");
+    assert.equal(readCellClass({ align: "constructor", width: "__proto__" }), "vui-table-cell");
     assert.equal(mountElement(createVNode(table.TableCell, {})).el.tagName, "TD");
   });
 
@@ -177,15 +177,15 @@ describe("table -- cells", () => {
     );
     assert.equal(el.tagName, "TH");
     assert.equal(el.getAttribute("scope"), "col");
-    assert.equal(el.className, "vui-HeaderCell vui-HeaderCell--align-center vui-HeaderCell--width-md");
+    assert.equal(el.className, "vui-header-cell vui-header-cell--align-center vui-header-cell--width-md");
     assert.equal(
       mountElement(createVNode(table.HeaderCell, { align: "right", width: "lg" })).el.className,
-      "vui-HeaderCell vui-HeaderCell--align-right vui-HeaderCell--width-lg"
+      "vui-header-cell vui-header-cell--align-right vui-header-cell--width-lg"
     );
     for (const width of ["xs", "sm", "md", "lg"]) {
       assert.equal(
         mountElement(createVNode(table.HeaderCell, { width })).el.className,
-        `vui-HeaderCell vui-HeaderCell--width-${width}`
+        `vui-header-cell vui-header-cell--width-${width}`
       );
     }
     assert.equal(
@@ -194,7 +194,7 @@ describe("table -- cells", () => {
     );
     assert.equal(
       mountElement(createVNode(table.HeaderCell, { width: "xl" })).el.className,
-      "vui-HeaderCell"
+      "vui-header-cell"
     );
   });
 
@@ -219,10 +219,10 @@ describe("table -- cells", () => {
     );
     assert.equal(
       html,
-      '<table class="vui-Table"><thead class="vui-TableHead"><tr data-row-key="h" class="vui-TableRow">' +
-        '<th scope="col" class="vui-HeaderCell">Commit</th></tr></thead>' +
-        '<tbody class="vui-TableBody"><tr data-row-key="r" class="vui-TableRow">' +
-        '<td class="vui-TableCell vui-TableCell--align-right">9f81</td></tr></tbody></table>'
+      '<table class="vui-table"><thead class="vui-table-head"><tr data-row-key="h" class="vui-table-row">' +
+        '<th scope="col" class="vui-header-cell">Commit</th></tr></thead>' +
+        '<tbody class="vui-table-body"><tr data-row-key="r" class="vui-table-row">' +
+        '<td class="vui-table-cell vui-table-cell--align-right">9f81</td></tr></tbody></table>'
     );
   });
 });
@@ -240,7 +240,7 @@ describe("table -- VirtualSpacer and decomposeOffset", () => {
     const el = mountElement(createVNode(table.VirtualSpacer, { bit: 4 })).el;
     assert.equal(el.tagName, "TR");
     assert.equal(el.getAttribute("aria-hidden"), "true");
-    assert.equal(el.className, "vui-VirtualSpacer");
+    assert.equal(el.className, "vui-virtual-spacer");
   });
 
   it("decomposeOffset returns ascending power-of-two bit indices", () => {
@@ -276,7 +276,7 @@ describe("table -- TreeRow, DagRail, DagLane", () => {
     assert.equal(row.getAttribute("aria-level"), "3");
     assert.equal(row.getAttribute("data-level"), "3");
     assert.equal(row.getAttribute("aria-expanded"), "true");
-    assert.equal(row.className, "vui-TreeRow");
+    assert.equal(row.className, "vui-tree-row");
     for (const bad of [0, 9, 1.5, -2, Number.NaN, "2", undefined]) {
       const el = mountElement(createVNode(table.TreeRow, { level: bad })).el;
       assert.equal(el.getAttribute("aria-level"), "1", `level=${String(bad)}`);
@@ -302,27 +302,27 @@ describe("table -- TreeRow, DagRail, DagLane", () => {
   it("DagRail is a div and DagLane is an aria-hidden span with all edge/node modifiers", () => {
     assert.equal(
       renderMarkup(createVNode(table.DagRail, {})),
-      '<div class="vui-DagRail"></div>'
+      '<div class="vui-dag-rail"></div>'
     );
     assert.equal(
       renderMarkup(createVNode(table.DagLane, { edge: "fork-right", node: "head" })),
-      '<span aria-hidden="true" class="vui-DagLane vui-DagLane--edge-fork-right vui-DagLane--node-head"></span>'
+      '<span aria-hidden="true" class="vui-dag-lane vui-dag-lane--edge-fork-right vui-dag-lane--node-head"></span>'
     );
     assert.equal(
       mountElement(createVNode(table.DagLane, { edge: "merge-left", node: "merge" })).el.className,
-      "vui-DagLane vui-DagLane--edge-merge-left vui-DagLane--node-merge"
+      "vui-dag-lane vui-dag-lane--edge-merge-left vui-dag-lane--node-merge"
     );
     assert.equal(
       mountElement(createVNode(table.DagLane, { edge: "straight", node: "commit" })).el.className,
-      "vui-DagLane vui-DagLane--node-commit"
+      "vui-dag-lane vui-dag-lane--node-commit"
     );
     assert.equal(
       mountElement(createVNode(table.DagLane, { edge: "ghost", node: "ghost" })).el.className,
-      "vui-DagLane vui-DagLane--edge-ghost vui-DagLane--node-ghost"
+      "vui-dag-lane vui-dag-lane--edge-ghost vui-dag-lane--node-ghost"
     );
     assert.equal(
       mountElement(createVNode(table.DagLane, { edge: "constructor", node: "__proto__" })).el.className,
-      "vui-DagLane"
+      "vui-dag-lane"
     );
     assert.equal(
       mountElement(createVNode(table.DagLane, { "aria-hidden": "false" })).el.getAttribute("aria-hidden"),

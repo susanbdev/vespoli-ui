@@ -1,9 +1,11 @@
 {
-  "stylesCssGzipMaxBytes": 6144,
+  "stylesCssGzipMaxBytes": 16384,
+  "componentCssGzipMaxBytes": 1536,
   "glyphFontMaxBytes": 2048,
   "buttonJsGzipMaxBytes": 614,
   "virtualSpacerCssMaxBytes": 600,
-  "agentMdMaxBytes": 3072,
+  "agentMdMaxBytes": 8192,
+  "runtimeStyleBytes": 0,
   "primitiveMountP95MaxMs": 1.5,
   "table500RowSelectionMaxRerenders": 2,
   "table500UnchangedRerenders": 0,

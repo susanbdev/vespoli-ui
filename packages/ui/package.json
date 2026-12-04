@@ -1,7 +1,7 @@
 {
   "name": "vespoli-ui",
   "version": "1.0.0",
-  "description": "Dumb, stateless, zero-runtime-overhead React UI primitives, static SCSS system, and OffscreenCanvas telemetry engine.",
+  "description": "Stateless, zero-runtime-overhead React UI primitives, static SCSS system, and OffscreenCanvas telemetry engine.",
   "type": "module",
   "main": "./dist/esm/index.js",
   "types": "./src/index.ts",
@@ -15,12 +15,20 @@
       "default": "./dist/esm/index.js"
     },
     "./styles.css": "./dist/styles.css",
+    "./css/*.css": "./dist/css/*.css",
     "./css/*": "./dist/css/*.css",
     "./scss": "./dist/scss/index.scss",
+    "./scss/components/*.scss": "./dist/scss/components/_*.scss",
     "./scss/components/*": "./dist/scss/components/_*.scss",
+    "./scss/*.scss": "./dist/scss/_*.scss",
+    "./scss/*": "./dist/scss/_*.scss",
     "./fonts/*": "./dist/fonts/*",
     "./REFERENCE.md": "./REFERENCE.md",
     "./manifest.json": "./dist/manifest.json",
+    "./tokens-manifest.json": "./dist/tokens-manifest.json",
+    "./asset-manifest.json": "./dist/asset-manifest.json",
+    "./font-manifest.json": "./dist/font-manifest.json",
+    "./manifests/*": "./dist/manifests/*",
     "./transitions": {
       "types": "./src/transitions.ts",
       "default": "./dist/esm/transitions.js"

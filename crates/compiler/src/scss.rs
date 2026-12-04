@@ -922,8 +922,8 @@ fn resolve_vars_bounded(
     let mut i = 0usize;
     while i < bytes.len() {
         if bytes[i] == b'#' && i + 1 < bytes.len() && bytes[i + 1] == b'{' {
-            if let Some(end_offset) = expr[i + 2..].find('}') {
-                let inner = &expr[i + 2..i + 2 + end_offset];
+            if let Ok(close_idx) = find_matching_brace(expr, i + 1) {
+                let inner = &expr[i + 2..close_idx];
                 let resolved_inner = resolve_vars_bounded(inner.trim(), vars, depth + 1)?;
                 if out.len().saturating_add(resolved_inner.len()) > MAX_EXPANDED_BYTES {
                     return Err(CompilerError::create(
@@ -932,7 +932,7 @@ fn resolve_vars_bounded(
                     ));
                 }
                 out.push_str(&resolved_inner);
-                i += 3 + end_offset;
+                i = close_idx + 1;
                 continue;
             }
         }
@@ -1140,6 +1140,9 @@ fn parse_items(src: &str) -> Result<Vec<ScssItem>, CompilerError> {
             }
             match b {
                 b'"' | b'\'' => in_quote = Some(b),
+                b'#' if bytes.get(i + 1) == Some(&b'{') => {
+                    i = find_matching_brace(src, i + 1)?;
+                }
                 b'(' => paren_depth += 1,
                 b')' => paren_depth = paren_depth.saturating_sub(1),
                 b';' | b'{' if paren_depth == 0 => {

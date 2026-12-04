@@ -20,11 +20,11 @@ describe("filter -- FacetBar and FacetGroup", () => {
   it("map to aside and fieldset elements", () => {
     assert.equal(
       renderMarkup(createVNode(filter.FacetBar, { children: [] })),
-      '<aside class="vui-FacetBar"></aside>'
+      '<aside class="vui-facet-bar"></aside>'
     );
     assert.equal(
       renderMarkup(createVNode(filter.FacetGroup, { className: "k" })),
-      '<fieldset class="vui-FacetGroup k"></fieldset>'
+      '<fieldset class="vui-facet-group k"></fieldset>'
     );
   });
 });
@@ -49,7 +49,7 @@ describe("filter -- FacetList items mode", () => {
     for (const li of el.elementChildren) {
       assert.equal(li.tagName, "LI");
       assert.equal(li.getAttribute("role"), "option");
-      assert.equal(li.className, "vui-FacetItem");
+      assert.equal(li.className, "vui-facet-item");
     }
   });
 
@@ -209,7 +209,7 @@ describe("filter -- FacetList children mode", () => {
     assert.equal(el.getAttribute("data-facet-key"), "k1");
     assert.equal(el.getAttribute("aria-selected"), "false");
     assert.equal(el.getAttribute("data-excluded"), "true");
-    assert.equal(el.className, "vui-FacetItem x");
+    assert.equal(el.className, "vui-facet-item x");
     const plain = mountElement(createVNode(filter.FacetItem, { facetKey: "k2", selected: true })).el;
     assert.equal(plain.getAttribute("aria-selected"), "true");
     assert.equal(plain.getAttribute("data-excluded"), null);
@@ -220,7 +220,7 @@ describe("filter -- ChipBar and Chip", () => {
   it("ChipBar is a labelled region", () => {
     assert.equal(
       renderMarkup(createVNode(filter.ChipBar, {})),
-      '<div role="region" aria-label="Active filters" class="vui-ChipBar"></div>'
+      '<div role="region" aria-label="Active filters" class="vui-chip-bar"></div>'
     );
     assert.equal(
       mountElement(createVNode(filter.ChipBar, { role: "group" })).el.getAttribute("role"),
@@ -231,19 +231,19 @@ describe("filter -- ChipBar and Chip", () => {
   it("Chip is a button that applies the NOT operator modifier", () => {
     assert.equal(
       renderMarkup(createVNode(filter.Chip, { children: "ring:1" })),
-      '<button type="button" class="vui-Chip">ring:1</button>'
+      '<button type="button" class="vui-chip">ring:1</button>'
     );
     assert.equal(
       mountElement(createVNode(filter.Chip, { operator: "not" })).el.className,
-      "vui-Chip vui-Chip--operator-not"
+      "vui-chip vui-chip--operator-not"
     );
     assert.equal(
       mountElement(createVNode(filter.Chip, { operator: "not", className: "k" })).el.className,
-      "vui-Chip vui-Chip--operator-not k"
+      "vui-chip vui-chip--operator-not k"
     );
     assert.equal(
       mountElement(createVNode(filter.Chip, { operator: "in", className: "k" })).el.className,
-      "vui-Chip k"
+      "vui-chip k"
     );
   });
 

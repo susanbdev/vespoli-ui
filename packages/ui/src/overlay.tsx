@@ -136,8 +136,8 @@ const InspectorBox = styled.dialog<InspectorStyle>`
 
 const INSPECTOR_DRAWER_MAP: Readonly<Record<string, string>> = Object.freeze({
   __proto__: null,
-  right: "vui-Inspector--drawer-right",
-  bottom: "vui-Inspector--drawer-bottom"
+  right: "vui-inspector--drawer-right",
+  bottom: "vui-inspector--drawer-bottom"
 } as unknown as Record<string, string>);
 
 export interface InspectorProps
@@ -196,6 +196,154 @@ export function Inspector({
       onClose={() => {
         if (open) onClose?.();
       }}
+      className={cls}
+    />
+  );
+}
+
+const PopoverBox = styled.div`
+  margin: auto;
+  min-width: 200px;
+  max-width: min(380px, calc(100vw - 24px));
+  padding: ${t.space[3]} ${t.space[4]};
+  border: 1px solid ${t.color.border};
+  border-radius: ${t.radius.md};
+  background: ${t.color.elevated};
+  color: ${t.color.text};
+  box-shadow: ${t.shadow.md};
+`;
+
+function syncPopoverElement(el: HTMLElement | null, open: boolean | undefined): void {
+  if (!el || open === undefined) return;
+  const popEl = el as HTMLElement & {
+    showPopover?: () => void;
+    hidePopover?: () => void;
+    matches?: (sel: string) => boolean;
+  };
+  let isOpen = false;
+  try {
+    isOpen = Boolean(popEl.matches?.(":popover-open"));
+  } catch {
+    isOpen = el.hasAttribute("data-open");
+  }
+  if (open && !isOpen) {
+    if (typeof popEl.showPopover === "function") {
+      try {
+        popEl.showPopover();
+      } catch {
+        el.setAttribute("data-open", "true");
+      }
+    } else {
+      el.setAttribute("data-open", "true");
+    }
+  } else if (!open && isOpen) {
+    if (typeof popEl.hidePopover === "function") {
+      try {
+        popEl.hidePopover();
+      } catch {
+        el.removeAttribute("data-open");
+      }
+    } else {
+      el.removeAttribute("data-open");
+    }
+  }
+}
+
+export interface PopoverProps
+  extends Omit<ComponentPropsWithRef<"div">, "style" | "dangerouslySetInnerHTML"> {
+  open?: boolean;
+  mode?: "auto" | "manual";
+}
+
+export function Popover({
+  open,
+  mode = "auto",
+  ref,
+  className,
+  style: _style,
+  dangerouslySetInnerHTML: _dangerouslySetInnerHTML,
+  ...props
+}: PopoverProps) {
+  let elementRef: HTMLDivElement | null = null;
+
+  useEffect(() => {
+    syncPopoverElement(elementRef, open);
+  }, [open]);
+
+  const bindRef = (node: HTMLDivElement | null) => {
+    elementRef = node;
+    assignRef(ref, node);
+  };
+
+  return (
+    <PopoverBox
+      {...props}
+      ref={bindRef}
+      popover={mode}
+      data-open={open ? "true" : undefined}
+      className={className}
+    />
+  );
+}
+
+export interface TooltipStyle {
+  placement?: "top" | "bottom" | "left" | "right";
+  open?: boolean;
+}
+
+const TooltipBox = styled.span.attrs({ role: "tooltip" })<TooltipStyle>`
+  display: inline-flex;
+  align-items: center;
+  max-width: 260px;
+  padding: 4px ${t.space[2]};
+  border-radius: ${t.radius.sm};
+  background: ${t.color.text};
+  color: ${t.color.inverse};
+  font-size: ${t.fontSize.xs};
+  line-height: ${t.lineHeight.tight};
+  box-shadow: ${t.shadow.sm};
+  pointer-events: none;
+  z-index: ${t.zIndex.tooltip};
+
+  &[hidden] {
+    display: none;
+  }
+
+  &.vui-tooltip--placement-bottom {
+    margin-top: 4px;
+  }
+`;
+
+const TOOLTIP_PLACEMENT_MAP: Readonly<Record<string, string>> = Object.freeze({
+  __proto__: null,
+  top: "vui-tooltip--placement-top",
+  bottom: "vui-tooltip--placement-bottom",
+  left: "vui-tooltip--placement-left",
+  right: "vui-tooltip--placement-right"
+} as unknown as Record<string, string>);
+
+export interface TooltipProps
+  extends Omit<ComponentPropsWithRef<"span">, "style" | "dangerouslySetInnerHTML"> {
+  open?: boolean;
+  placement?: "top" | "bottom" | "left" | "right";
+}
+
+export function Tooltip({
+  open = true,
+  placement = "top",
+  className,
+  style: _style,
+  dangerouslySetInnerHTML: _dangerouslySetInnerHTML,
+  ...props
+}: TooltipProps) {
+  const placeCls = Object.hasOwn(TOOLTIP_PLACEMENT_MAP, String(placement))
+    ? TOOLTIP_PLACEMENT_MAP[String(placement)]!
+    : TOOLTIP_PLACEMENT_MAP.top!;
+  const cls = placeCls + (className ? " " + className : "");
+  return (
+    <TooltipBox
+      {...props}
+      hidden={!open ? true : undefined}
       className={cls}
     />
   );

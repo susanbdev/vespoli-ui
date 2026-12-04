@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   compileScssFile,
   compileScssInline
@@ -11,9 +11,9 @@ const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "..");
 
 const REQUIRED_LAYER_ORDER =
-  "@layer vui.reset,vui.tokens,vui.grid,vui.components,vui.transitions,vui.utilities;";
+  "@layer vui.reset,vui.tokens,vui.typography,vui.grid,vui.components,vui.transitions,vui.utilities;";
 
-export function verifyScssGate(): void {
+export async function verifyScssGate(): Promise<void> {
   const scssDir = path.join(REPO_ROOT, "dist", "scss");
   if (!fs.existsSync(path.join(scssDir, "index.scss"))) {
     buildAll();
@@ -32,7 +32,7 @@ export function verifyScssGate(): void {
     );
   }
 
-  // 2. Verify 50% Customization Dial: @use 'vespoli-ui/scss' with ($ButtonPaddingX: 10px, $color-accent: #38bdf8, $RowHeight: 40px)
+  // 2. Verify 50% Customization Dial: @use 'vespoli-ui/scss' with ($ButtonPaddingX: 10px, $color-accent: #38bdf8, $GridGutter: 24px, $RowHeight: 40px)
   const customConsumerScss = `@use "vespoli-ui/scss" with ($ButtonPaddingX: 10px, $color-accent: #38bdf8, $GridGutter: 24px, $RowHeight: 40px);`;
   const customCss = compileScssInline(customConsumerScss, scssDir, true);
   if (
@@ -88,7 +88,6 @@ export function verifyScssGate(): void {
     }
 
     if (partial === "_virtual-spacer.scss") {
-      // Spec Section 8: VirtualSpacer 18 binary powers in < 600 B of static CSS (excluding _tokens layer)
       const compLayerOnly = cssA.split("@layer vui.components{")[1] ?? "";
       if (Buffer.byteLength(compLayerOnly, "utf8") >= 600) {
         throw new Error(
@@ -98,11 +97,64 @@ export function verifyScssGate(): void {
     }
   }
 
+  // 4. Validate generated SCSS against reference Dart Sass implementation when available
+  let dartSassVerified = false;
+  try {
+    const sass = await import("sass");
+    const sassFull = sass.compile(indexScss, { style: "compressed" });
+    if (!sassFull.css.includes("@layer vui.reset")) {
+      throw new Error("[check-scss] Dart Sass compiled output missing @layer vui.reset");
+    }
+    const sassConfigured = sass.compileString(customConsumerScss, {
+      style: "compressed",
+      importers: [
+        {
+          findFileUrl(url: string) {
+            if (url === "vespoli-ui/scss") {
+              return pathToFileURL(indexScss);
+            }
+            if (url.startsWith("vespoli-ui/scss/")) {
+              const sub = url.slice("vespoli-ui/scss/".length);
+              return pathToFileURL(path.join(scssDir, `${sub}.scss`));
+            }
+            return null;
+          }
+        }
+      ]
+    });
+    if (
+      !sassConfigured.css.includes("#38bdf8") ||
+      !sassConfigured.css.includes("10px") ||
+      !sassConfigured.css.includes("160px")
+    ) {
+      throw new Error("[check-scss] Dart Sass @use ... with (...) overrides failed");
+    }
+    for (const partial of partials) {
+      const res = sass.compile(path.join(compDir, partial), {
+        style: "compressed"
+      });
+      if (res.css.length === 0) {
+        throw new Error(`[check-scss] Dart Sass produced empty output for ${partial}`);
+      }
+    }
+    dartSassVerified = true;
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      "code" in err &&
+      (err as { code?: string }).code === "ERR_MODULE_NOT_FOUND"
+    ) {
+      dartSassVerified = false;
+    } else {
+      throw err;
+    }
+  }
+
   console.log(
-    `[check-scss] PASS | partials=${partials.length} | deterministic=true | @use-with-overrides=verified`
+    `[check-scss] PASS | partials=${partials.length} | deterministic=true | @use-with-overrides=verified | dart_sass=${dartSassVerified}`
   );
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  verifyScssGate();
+  await verifyScssGate();
 }

@@ -6,15 +6,47 @@
   "workspaces": [
     "packages/styled",
     "packages/styled-compiler",
-    "packages/ui"
+    "packages/ui",
+    "packages/lifecycle",
+    "packages/data",
+    "packages/contracts",
+    "packages/docs"
   ],
   "scripts": {
     "build": "node --experimental-strip-types scripts/build.ts",
+    "fonts:import": "node --experimental-strip-types scripts/vui-fonts.ts",
+    "contracts:check": "node --experimental-strip-types scripts/check-contracts.ts",
+    "docs:build": "node --experimental-strip-types scripts/build-docs.ts",
     "check:package": "node --experimental-strip-types scripts/check-package.ts",
     "check:scss": "node --experimental-strip-types scripts/check-scss.ts",
+    "test:unit": "node --experimental-strip-types --import ./bench/register-react.ts --test tests/*.test.ts",
+    "test:runtime": "node --experimental-strip-types --test tests/runtime/*.test.ts",
+    "test:browser": "node --experimental-strip-types tests/browser/run-browser-tests.ts",
+    "test": "node --experimental-strip-types scripts/build.ts && node --experimental-strip-types --import ./bench/register-react.ts --test tests/*.test.ts && node --experimental-strip-types --test tests/runtime/*.test.ts",
     "bench": "node --experimental-strip-types bench/run-bench.ts",
-    "test": "node --experimental-strip-types scripts/build.ts && node --experimental-strip-types --import ./bench/register-react.ts --test tests/*.test.ts",
+    "bench:competitive": "node --experimental-strip-types bench/competitive/run-competitive.ts",
+    "bench:agent-dx": "node --experimental-strip-types bench/agent-dx/run-agent-dx.ts",
     "check": "./scripts/check"
+  },
+  "devDependencies": {
+    "@fontsource-variable/fraunces": "5.3.0",
+    "@fontsource-variable/instrument-sans": "5.3.0",
+    "@tanstack/react-query": "5.108.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "axe-core": "4.14.1",
+    "esbuild": "0.28.2",
+    "openapi-fetch": "0.17.0",
+    "openapi-typescript": "7.13.0",
+    "playwright": "1.65.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sass": "1.108.2",
+    "typescript": "5.9.3",
+    "vite": "8.4.1",
+    "workerd": "1.20261202.1"
   },
   "engines": {
     "node": ">=22.6.0"

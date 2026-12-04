@@ -5,7 +5,8 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
-    "./tokens": "./src/tokens.ts"
+    "./tokens": "./src/tokens.ts",
+    "./globals": "./src/globals.ts"
   },
   "peerDependencies": {
     "react": "^18.3.0 || ^19.0.0"

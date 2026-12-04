@@ -1,0 +1,54 @@
+{
+  "name": "@vespoli/contracts",
+  "version": "1.0.0",
+  "description": "Code-first OpenAPI 3.0/3.1 contract emitter, TypeScript bindings generator, runtime schema validator, and conformance harness.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema": {
+      "types": "./src/schema.ts",
+      "default": "./dist/schema.js"
+    },
+    "./openapi": {
+      "types": "./src/openapi.ts",
+      "default": "./dist/openapi.js"
+    },
+    "./codegen": {
+      "types": "./src/codegen.ts",
+      "default": "./dist/codegen.js"
+    },
+    "./validator": {
+      "types": "./src/validator.ts",
+      "default": "./dist/validator.js"
+    },
+    "./conformance": {
+      "types": "./src/conformance.ts",
+      "default": "./dist/conformance.js"
+    },
+    "./reference-validators": {
+      "types": "./dist/reference-validators.d.ts",
+      "default": "./dist/reference-validators.js"
+    },
+    "./manifest.json": "./dist/manifest.json"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "peerDependencies": {
+    "ajv": "^8.12.0",
+    "ajv-formats": "^3.0.0",
+    "openapi-typescript": "^7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "openapi-typescript": {
+      "optional": true
+    }
+  }
+}

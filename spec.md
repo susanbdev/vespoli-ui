@@ -88,7 +88,7 @@ vespoli-ui/
 |   |       +-- esbuild.ts          # Optional esbuild plugin for Tier-3 consumer apps
 |   +-- ui/                         # vespoli-ui -- published zero-dependency component library
 |       |-- package.json
-|       |-- REFERENCE.md            # < 3 KB (~800 token) generated API reference (nested AGENT*.md banned)
+|       |-- REFERENCE.md            # <= 8,192 B generated API reference (nested AGENT*.md banned)
 |       |-- assets/
 |       |   +-- vui-glyphs.woff2    # < 2 KB monochrome subset glyph font
 |       +-- src/
@@ -423,7 +423,7 @@ Every component across all 66 primitives forwards safe native HTML attributes an
    * `VUI002`: Disallowed stateful hook or Context import in `packages/ui/src`.
    * `VUI003`: Disallowed `style` prop, `dangerouslySetInnerHTML` prop, or `<svg>` element detected.
    * `VUI004`: Missing required `'aria-label'` on `<IconButton>` or unassociated form control.
-5. **Shipped `< 3 KB` `packages/ui/REFERENCE.md` & `dist/manifest.json`**:
+5. **Shipped `packages/ui/REFERENCE.md` (<= 8,192 B) & `dist/manifest.json`**:
    * Generated automatically from TypeScript AST + SCSS emitter output during `npm run build` into `packages/ui/REFERENCE.md` (so exclusively root depth-0 `<repo_root>/AGENTS.md` uses an `AGENT*.md` filename) and `dist/manifest.json` so documentation can **never** drift from code. Lists every component, its exact HTML tag, its stripped style props, and its `$ComponentProperty` SCSS variables in `< 800` tokens.
 
 ---
@@ -441,7 +441,8 @@ Every pull request and `main` build **MUST** pass all automated gates before pub
    * Compiles `dist/scss/index.scss` (both default and with `@use ... with (...)` variable overrides) and every `dist/scss/components/_*.scss` partial individually via Grass while enforcing `base_dir` confinement on `@use`/`@forward` (rejecting `..`, absolute paths, and symlinks) and bounded `$var` expansion limits.
    * Verifies byte-for-byte deterministic compilation across runs.
 3. **Playwright + Lighthouse + React `<Profiler>` Benchmark Gate (`bench/budgets.json`)**:
-   * **Bundle Budgets**: Core `styles.css` gzipped `<= 6.0 KB`; `vui-glyphs.woff2` `<= 2.0 KB`; single `Button` tree-shaken JS gzipped `<= 0.6 KB`.
+   * **Bundle Budgets**: Aggregate `styles.css` gzipped `<= 16,384 B`; `vui-glyphs.woff2` `<= 2.0 KB`; single `Button` tree-shaken JS gzipped `<= 0.6 KB`.
+   * **Owner-approved amendment (2026-12-04)**: The aggregate gzip CSS ceiling is 16,384 bytes and the generated API reference ceiling is 8,192 bytes. The former limits of 6,144 and 3,072 bytes remain optimization targets, respectively. All other requirements apply unchanged. See [SUS-8](https://linear.app/susanb/issue/SUS-8/independent-acceptance-of-vui-v1), [SUS-21](https://linear.app/susanb/issue/SUS-21/prepare-vui-v1-release-evidence), and the [VUI V1 project](https://linear.app/susanb/project/vui-v1-08610483b340).
    * **Render & Re-Render Budgets**: Primitive mount `p95 <= 1.5 ms`; `500`-row `Table` single-row selection change re-renders **at most 2 rows** (`rerender_unchanged_row_count == 0`); `100,000`-point `CanvasStage` `120ms` transition triggers **`0` React commits** and maintains `>= 60 fps`.
    * **Strict CSP Gate**: Playwright runs all component and transition suites under the locked `style-src 'self'; script-src 'self'` header with `0` `securitypolicyviolation` events.
    * **Accessibility Gate**: Lighthouse `accessibility == 100`, `axe-core` `0` violations in dark, light, and `@media (forced-colors: active)` modes, `200%` zoom reflow pass, and reduced-motion verification.
