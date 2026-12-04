@@ -18,8 +18,14 @@ export interface KeyInput {
   preventDefault(): void;
 }
 
+export interface ComboboxKeyStep {
+  readonly nextIndex: number;
+  readonly nextOpen: boolean;
+  readonly action: "navigate" | "open" | "close" | "commit" | "none";
+}
+
 const DEFAULT_SELECTOR =
-  '[role="tab"]:not([disabled]), [role="radio"]:not([disabled]), [role="option"]:not([disabled]), [role="treeitem"]:not([disabled]), button:not([disabled]), [data-roving-item]:not([disabled])';
+  '[role="tab"]:not([disabled]), [role="radio"]:not([disabled]), [role="menuitem"]:not([disabled]), [role="option"]:not([disabled]):not([aria-disabled="true"]), [role="treeitem"]:not([disabled]), button:not([disabled]), [data-roving-item]:not([disabled])';
 
 export function resolveNextIndex(
   currentIndex: number,
@@ -96,4 +102,53 @@ export function delegateRovingKey(
   if (nextIdx === null) return null;
   event.preventDefault();
   return moveFocus(event.currentTarget, nextIdx, selector);
+}
+
+export function filterOptions<T>(
+  items: readonly T[],
+  query: string,
+  getLabel: (item: T) => string
+): T[] {
+  const normalized = query.trim().toLowerCase();
+  if (normalized.length === 0) return Array.from(items);
+  return items.filter((item) =>
+    getLabel(item).toLowerCase().includes(normalized)
+  );
+}
+
+export function resolveComboboxKey(
+  key: string,
+  activeIndex: number,
+  count: number,
+  isOpen: boolean
+): ComboboxKeyStep {
+  if (key === "Escape") {
+    return isOpen
+      ? { nextIndex: -1, nextOpen: false, action: "close" }
+      : { nextIndex: activeIndex, nextOpen: false, action: "none" };
+  }
+  if (count <= 0) {
+    return { nextIndex: -1, nextOpen: isOpen, action: "none" };
+  }
+  if (!isOpen && (key === "ArrowDown" || key === "ArrowUp")) {
+    const startIdx = key === "ArrowUp" ? count - 1 : 0;
+    return { nextIndex: startIdx, nextOpen: true, action: "open" };
+  }
+  if (isOpen && (key === "ArrowDown" || key === "ArrowUp" || key === "Home" || key === "End")) {
+    const next = resolveNextIndex(
+      activeIndex < 0 ? (key === "ArrowUp" ? 0 : count - 1) : activeIndex,
+      count,
+      key,
+      "vertical"
+    );
+    return {
+      nextIndex: next ?? 0,
+      nextOpen: true,
+      action: "navigate"
+    };
+  }
+  if (isOpen && key === "Enter" && activeIndex >= 0 && activeIndex < count) {
+    return { nextIndex: activeIndex, nextOpen: false, action: "commit" };
+  }
+  return { nextIndex: activeIndex, nextOpen: isOpen, action: "none" };
 }

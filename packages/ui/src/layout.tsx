@@ -332,3 +332,72 @@ export function Crumb({
     />
   );
 }
+
+export interface GridStyle {
+  columns?: "1" | "2" | "3" | "4" | "6" | "12";
+  gap?: "xs" | "sm" | "md" | "lg" | "xl";
+}
+
+export const Grid = styled.div<GridStyle>`
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: ${t.space.md};
+  min-width: 0;
+
+  ${p => p.columns === "1" && css` grid-template-columns: minmax(0, 1fr); `}
+  ${p => p.columns === "2" && css` grid-template-columns: repeat(2, minmax(0, 1fr)); `}
+  ${p => p.columns === "3" && css` grid-template-columns: repeat(3, minmax(0, 1fr)); `}
+  ${p => p.columns === "4" && css` grid-template-columns: repeat(4, minmax(0, 1fr)); `}
+  ${p => p.columns === "6" && css` grid-template-columns: repeat(6, minmax(0, 1fr)); `}
+
+  ${p => p.gap === "xs" && css` gap: ${t.space.xs}; `}
+  ${p => p.gap === "sm" && css` gap: ${t.space.sm}; `}
+  ${p => p.gap === "lg" && css` gap: ${t.space.lg}; `}
+  ${p => p.gap === "xl" && css` gap: ${t.space.xl}; `}
+`;
+
+export interface DividerStyle {
+  orientation?: "horizontal" | "vertical";
+  subtle?: boolean;
+}
+
+export const Divider = styled.hr<DividerStyle>`
+  margin: 0;
+  border: 0;
+  border-top: 1px solid ${t.color.border};
+  width: 100%;
+
+  ${p => p.orientation === "vertical" && css`
+    width: 1px;
+    height: auto;
+    align-self: stretch;
+    border-top: 0;
+    border-inline-start: 1px solid ${t.color.border};
+  `}
+
+  ${p => p.subtle && css`
+    opacity: 0.6;
+  `}
+`;
+
+export interface SpacerStyle {
+  size?: "xs" | "sm" | "md" | "lg" | "xl";
+  grow?: boolean;
+}
+
+export const Spacer = styled.div.attrs({ "aria-hidden": "true" })<SpacerStyle>`
+  flex-shrink: 0;
+  width: ${t.space.md};
+  height: ${t.space.md};
+
+  ${p => p.size === "xs" && css` width: ${t.space.xs}; height: ${t.space.xs}; `}
+  ${p => p.size === "sm" && css` width: ${t.space.sm}; height: ${t.space.sm}; `}
+  ${p => p.size === "lg" && css` width: ${t.space.lg}; height: ${t.space.lg}; `}
+  ${p => p.size === "xl" && css` width: ${t.space.xl}; height: ${t.space.xl}; `}
+
+  ${p => p.grow && css`
+    flex: 1 1 auto;
+    width: auto;
+    height: auto;
+  `}
+`;

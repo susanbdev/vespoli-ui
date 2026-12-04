@@ -71,11 +71,25 @@ describe("Law 2 -- 1 JSX Tag = 1 Honest Native HTML Element & Ontology", () => {
     ["Card", "SECTION"],
     ["Stack", "DIV"],
     ["Toolbar", "DIV"],
+    ["Grid", "DIV"],
+    ["Divider", "HR"],
+    ["Spacer", "DIV"],
     ["Heading", "H2"],
+    ["Text", "SPAN"],
+    ["Paragraph", "P"],
+    ["Link", "A", { href: "/docs" }],
+    ["Quote", "BLOCKQUOTE"],
+    ["Image", "IMG", { src: "/x.png", alt: "Plot" }],
+    ["Figure", "FIGURE"],
+    ["Caption", "FIGCAPTION"],
+    ["Avatar", "SPAN", { "aria-label": "User" }],
     ["Breadcrumbs", "NAV"],
     ["Crumb", "SPAN"],
     ["Button", "BUTTON"],
     ["IconButton", "BUTTON", { "aria-label": "Close" }],
+    ["ButtonGroup", "DIV"],
+    ["Menu", "DIV"],
+    ["MenuItem", "BUTTON"],
     ["Input", "INPUT"],
     ["Select", "SELECT"],
     ["Checkbox", "INPUT"],
@@ -84,6 +98,21 @@ describe("Law 2 -- 1 JSX Tag = 1 Honest Native HTML Element & Ontology", () => {
     ["FieldHint", "P"],
     ["FieldError", "P"],
     ["RangeField", "DIV"],
+    ["Form", "FORM"],
+    ["Fieldset", "FIELDSET"],
+    ["Legend", "LEGEND"],
+    ["Textarea", "TEXTAREA"],
+    ["Radio", "INPUT"],
+    ["Switch", "INPUT"],
+    ["Range", "INPUT"],
+    ["FileInput", "INPUT"],
+    ["ErrorSummary", "SECTION"],
+    ["Combobox", "INPUT"],
+    ["Listbox", "UL"],
+    ["Option", "LI"],
+    ["Autocomplete", "DIV"],
+    ["Typeahead", "INPUT"],
+    ["MultiSelect", "DIV"],
     ["Segments", "DIV"],
     ["Segment", "BUTTON"],
     ["Tabs", "DIV"],
@@ -116,23 +145,32 @@ describe("Law 2 -- 1 JSX Tag = 1 Honest Native HTML Element & Ontology", () => {
     ["CodeBlock", "PRE"],
     ["JsonTree", "UL"],
     ["Empty", "SECTION"],
+    ["List", "UL"],
+    ["ListItem", "LI"],
     ["Badge", "SPAN"],
     ["ProofBadge", "SPAN", { verified: true }],
     ["DigestChip", "BUTTON"],
     ["Notice", "DIV"],
     ["AlertBanner", "DIV"],
+    ["Alert", "DIV"],
+    ["Progress", "PROGRESS"],
+    ["Skeleton", "DIV"],
+    ["PendingSurface", "SECTION"],
+    ["ErrorPanel", "SECTION"],
     ["Metrics", "SECTION"],
     ["MetricItem", "ARTICLE"],
     ["Icon", "SPAN", { name: "shield" }],
     ["Dialog", "DIALOG", { open: false }],
     ["Inspector", "DIALOG", { open: false }],
+    ["Popover", "DIV"],
+    ["Tooltip", "SPAN"],
     ["CanvasStage", "CANVAS"],
     ["RangeBar", "CANVAS"],
     ["HeatmapCanvas", "CANVAS"]
   ];
 
-  it("renders all 66 primitives as exact 1-tag-1-DOM semantic HTML elements", () => {
-    assert.equal(EXPECTED_TAGS.length, 66);
+  it("renders all 104 primitives as exact 1-tag-1-DOM semantic HTML elements", () => {
+    assert.equal(EXPECTED_TAGS.length, 104);
     for (const [compName, expectedTag, extraProps] of EXPECTED_TAGS) {
       const Comp = ui[compName];
       assert.ok(Comp, `Missing component export: ${compName}`);
@@ -646,26 +684,35 @@ describe("Adversarial Security & Hardening Regressions", () => {
     }
   });
 
-  it("strips style and dangerouslySetInnerHTML at runtime across all 66 primitives", () => {
-    const ALL_66: ReadonlyArray<readonly [string, Record<string, unknown>?]> = [
+  it("strips style and dangerouslySetInnerHTML at runtime across all 104 primitives", () => {
+    const ALL_104: ReadonlyArray<readonly [string, Record<string, unknown>?]> = [
       ["Container"], ["Row"], ["Col"], ["Shell"], ["SplitView"], ["Card"],
-      ["Stack"], ["Toolbar"], ["Heading"], ["Breadcrumbs"], ["Crumb", { href: "/ok" }],
-      ["Button"], ["IconButton", { "aria-label": "Close" }], ["Input"], ["Select"],
-      ["Checkbox"], ["Label"], ["Field"], ["FieldHint"], ["FieldError"],
-      ["RangeField"], ["Segments"], ["Segment"], ["Tabs"], ["Tab"], ["TabPanel"],
-      ["Pagination"], ["FacetBar"], ["FacetGroup"], ["FacetList"], ["FacetItem"],
-      ["ChipBar"], ["Chip"], ["Table"], ["TableHead"], ["TableBody"], ["TableRow"],
-      ["HeaderCell"], ["TableCell"], ["VirtualTable"], ["VirtualSpacer", { bit: 0 }],
-      ["TreeTable"], ["TreeRow", { level: 1 }], ["DagRail"],
-      ["DagLane", { edge: "straight", node: "commit" }], ["Properties"],
-      ["PropertyItem"], ["Disclosure"], ["Summary"], ["Code"], ["CodeBlock"],
-      ["JsonTree"], ["Empty"], ["Badge"], ["ProofBadge"], ["DigestChip"],
-      ["Notice"], ["AlertBanner"], ["Metrics"], ["MetricItem"],
-      ["Icon", { name: "shield" }], ["Dialog", { open: false }],
-      ["Inspector", { open: false }], ["CanvasStage"], ["RangeBar"], ["HeatmapCanvas"]
+      ["Stack"], ["Toolbar"], ["Grid"], ["Divider"], ["Spacer"],
+      ["Heading"], ["Text"], ["Paragraph"], ["Link", { href: "/ok" }],
+      ["Quote"], ["Image", { src: "/x.png", alt: "x" }], ["Figure"], ["Caption"],
+      ["Avatar", { "aria-label": "U" }], ["Breadcrumbs"], ["Crumb", { href: "/ok" }],
+      ["Button"], ["IconButton", { "aria-label": "Close" }], ["ButtonGroup"],
+      ["Menu"], ["MenuItem"], ["Input"], ["Select"], ["Checkbox"], ["Label"],
+      ["Field"], ["FieldHint"], ["FieldError"], ["RangeField"],
+      ["Form"], ["Fieldset"], ["Legend"], ["Textarea"], ["Radio"], ["Switch"],
+      ["Range"], ["FileInput"], ["ErrorSummary"],
+      ["Combobox"], ["Listbox"], ["Option"], ["Autocomplete"], ["Typeahead"], ["MultiSelect"],
+      ["Segments"], ["Segment"], ["Tabs"], ["Tab"], ["TabPanel"], ["Pagination"],
+      ["FacetBar"], ["FacetGroup"], ["FacetList"], ["FacetItem"], ["ChipBar"], ["Chip"],
+      ["Table"], ["TableHead"], ["TableBody"], ["TableRow"], ["HeaderCell"], ["TableCell"],
+      ["VirtualTable"], ["VirtualSpacer", { bit: 0 }], ["TreeTable"], ["TreeRow", { level: 1 }],
+      ["DagRail"], ["DagLane", { edge: "straight", node: "commit" }],
+      ["Properties"], ["PropertyItem"], ["Disclosure"], ["Summary"], ["Code"], ["CodeBlock"],
+      ["JsonTree"], ["Empty"], ["List"], ["ListItem"],
+      ["Badge"], ["ProofBadge"], ["DigestChip"], ["Notice"], ["AlertBanner"],
+      ["Alert"], ["Progress"], ["Skeleton"], ["PendingSurface"], ["ErrorPanel"],
+      ["Metrics"], ["MetricItem"], ["Icon", { name: "shield" }],
+      ["Dialog", { open: false }], ["Inspector", { open: false }],
+      ["Popover"], ["Tooltip"],
+      ["CanvasStage"], ["RangeBar"], ["HeatmapCanvas"]
     ];
-    assert.equal(ALL_66.length, 66);
-    for (const [name, baseProps] of ALL_66) {
+    assert.equal(ALL_104.length, 104);
+    for (const [name, baseProps] of ALL_104) {
       const root = createTestRoot();
       const el = root.render(
         createVNode(ui[name], {

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
@@ -25,7 +26,10 @@ const PKG_DIST = path.join(REPO_ROOT, "packages", "ui", "dist");
 const SOURCE_MODULES = [
   "grid.tsx",
   "layout.tsx",
+  "typography.tsx",
   "controls.tsx",
+  "forms.tsx",
+  "selection.tsx",
   "filter.tsx",
   "table.tsx",
   "data.tsx",
@@ -250,6 +254,75 @@ const EXPLICIT_COMPONENT_SPECS: ReadonlyArray<ExplicitSpecInput> = [
     module: "canvas",
     styleProps: [],
     scssVars: ["$HeatmapCanvasRadius"]
+  },
+  {
+    name: "Link",
+    tag: "<a>",
+    module: "typography",
+    styleProps: [{ name: "variant", values: ["default", "muted", "quiet"] }],
+    scssVars: []
+  },
+  {
+    name: "Combobox",
+    tag: "<input>",
+    module: "selection",
+    styleProps: [
+      { name: "compact", values: ["true", "false"] },
+      { name: "invalid", values: ["true", "false"] }
+    ],
+    scssVars: ["$ComboboxMinHeight"]
+  },
+  {
+    name: "Listbox",
+    tag: "<ul>",
+    module: "selection",
+    styleProps: [{ name: "floating", values: ["true", "false"] }],
+    scssVars: ["$ListboxGap"]
+  },
+  {
+    name: "Option",
+    tag: "<li>",
+    module: "selection",
+    styleProps: [
+      { name: "selected", values: ["true", "false"] },
+      { name: "highlighted", values: ["true", "false"] }
+    ],
+    scssVars: ["$OptionMinHeight"]
+  },
+  {
+    name: "Typeahead",
+    tag: "<input>",
+    module: "selection",
+    styleProps: [
+      { name: "compact", values: ["true", "false"] },
+      { name: "invalid", values: ["true", "false"] }
+    ],
+    scssVars: ["$TypeaheadMinHeight"]
+  },
+  {
+    name: "Popover",
+    tag: "<div>",
+    module: "overlay",
+    styleProps: [{ name: "mode", values: ["auto", "manual"] }],
+    scssVars: ["$PopoverPaddingY", "$PopoverPaddingX"]
+  },
+  {
+    name: "Tooltip",
+    tag: "<span>",
+    module: "overlay",
+    styleProps: [{ name: "placement", values: ["top", "bottom", "left", "right"] }],
+    scssVars: ["$TooltipRadius"]
+  },
+  {
+    name: "List",
+    tag: "<ul>|<ol>",
+    module: "data",
+    styleProps: [
+      { name: "ordered", values: ["true", "false"] },
+      { name: "divided", values: ["true", "false"] },
+      { name: "marker", values: ["none", "disc", "decimal"] }
+    ],
+    scssVars: ["$ListGap"]
   }
 ];
 
@@ -402,6 +475,7 @@ export function buildAll(): {
   );
 
   copyDirectory(ROOT_DIST, PKG_DIST);
+  buildLifecycleDist();
 
   const stylesCssGzipBytes = zlib.gzipSync(Buffer.from(stylesCss, "utf8"), {
     level: 9
@@ -420,6 +494,67 @@ export function buildAll(): {
     buttonGzipBytes,
     componentCount: manifest.components.length
   };
+}
+
+function buildLifecycleDist(): void {
+  const lcSrc = path.join(REPO_ROOT, "packages", "lifecycle", "src");
+  const lcDist = path.join(REPO_ROOT, "packages", "lifecycle", "dist");
+  if (!fs.existsSync(lcSrc)) return;
+  fs.rmSync(lcDist, { recursive: true, force: true });
+  fs.mkdirSync(lcDist, { recursive: true });
+  for (const file of fs.readdirSync(lcSrc)) {
+    if (!file.endsWith(".ts")) continue;
+    const raw = fs.readFileSync(path.join(lcSrc, file), "utf8");
+    const js = stripTypeScriptTypes(raw, { mode: "strip" }).replace(
+      /(from\s+["']\.[^"']*?)\.ts(["'])/g,
+      "$1.js$2"
+    );
+    const stem = file.replace(/\.ts$/, "");
+    fs.writeFileSync(path.join(lcDist, `${stem}.js`), js, "utf8");
+  }
+  const lcManifest = {
+    schemaVersion: 1,
+    package: "@vespoli/lifecycle",
+    version: "1.0.0",
+    ssrSafe: true,
+    coreCoupling: false,
+    telemetry: false,
+    hooks: [
+      {
+        name: "usePaint",
+        subpath: "@vespoli/lifecycle/paint",
+        events: ["onFirstPaint", "onFirstContentfulPaint", "onUnavailable"],
+        source: "performance-observer",
+        ssrBehavior: "no-op (reports unavailable only in non-SSR effect when unsupported)"
+      },
+      {
+        name: "useRender",
+        subpath: "@vespoli/lifecycle/render",
+        events: ["onFirstCommit", "onCommit", "onRerender"],
+        source: "react-commit | react-profiler",
+        ssrBehavior: "no-op (commits observed post-hydration in browser)"
+      },
+      {
+        name: "useMotion",
+        subpath: "@vespoli/lifecycle/motion",
+        events: ["onTransitionStart", "onTransitionReady", "onTransitionEnd", "onTransitionCancel"],
+        source: "view-transition | css-transition",
+        ssrBehavior: "SSR-safe import; transitions execute synchronously with unsupported outcome without document"
+      },
+      {
+        name: "useOperation",
+        subpath: "@vespoli/lifecycle/operation",
+        events: ["onLoadingStart", "onLoadingEnd", "onSuccess", "onError", "onCancel"],
+        source: "operation",
+        ssrBehavior: "SSR-safe import; cleans up active AbortControllers on unmount"
+      }
+    ]
+  };
+  fs.writeFileSync(
+    path.join(lcDist, "manifest.json"),
+    JSON.stringify(lcManifest, null, 2) + "\n",
+    "utf8"
+  );
 }
 
 function copyDirectory(src: string, dest: string): void {

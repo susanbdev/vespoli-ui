@@ -20,11 +20,16 @@ const SRC_DIR = path.resolve(THIS_DIR, "..", "packages", "ui", "src");
 const ui = (await import("vespoli-ui")) as Record<string, any>;
 
 const EXPECTED_TAGS: Readonly<Record<string, string>> = {
+  Alert: "div",
   AlertBanner: "div",
+  Autocomplete: "div",
+  Avatar: "span",
   Badge: "span",
   Breadcrumbs: "nav",
   Button: "button",
+  ButtonGroup: "div",
   CanvasStage: "canvas",
+  Caption: "figcaption",
   Card: "section",
   Checkbox: "input",
   Chip: "button",
@@ -32,6 +37,7 @@ const EXPECTED_TAGS: Readonly<Record<string, string>> = {
   Code: "code",
   CodeBlock: "pre",
   Col: "div",
+  Combobox: "input",
   Container: "div",
   Crumb: "span",
   DagLane: "span",
@@ -39,7 +45,10 @@ const EXPECTED_TAGS: Readonly<Record<string, string>> = {
   Dialog: "dialog",
   DigestChip: "button",
   Disclosure: "details",
+  Divider: "hr",
   Empty: "section",
+  ErrorPanel: "section",
+  ErrorSummary: "section",
   FacetBar: "aside",
   FacetGroup: "fieldset",
   FacetItem: "li",
@@ -47,22 +56,44 @@ const EXPECTED_TAGS: Readonly<Record<string, string>> = {
   Field: "div",
   FieldError: "p",
   FieldHint: "p",
+  Fieldset: "fieldset",
+  Figure: "figure",
+  FileInput: "input",
+  Form: "form",
+  Grid: "div",
   HeaderCell: "th",
   Heading: "h2",
   HeatmapCanvas: "canvas",
   Icon: "span",
   IconButton: "button",
+  Image: "img",
   Input: "input",
   Inspector: "dialog",
   JsonTree: "ul",
   Label: "label",
+  Legend: "legend",
+  Link: "a",
+  List: "ul",
+  ListItem: "li",
+  Listbox: "ul",
+  Menu: "div",
+  MenuItem: "button",
   MetricItem: "article",
   Metrics: "section",
+  MultiSelect: "div",
   Notice: "div",
+  Option: "li",
   Pagination: "nav",
+  Paragraph: "p",
+  PendingSurface: "section",
+  Popover: "div",
+  Progress: "progress",
   ProofBadge: "span",
   Properties: "dl",
   PropertyItem: "div",
+  Quote: "blockquote",
+  Radio: "input",
+  Range: "input",
   RangeBar: "canvas",
   RangeField: "div",
   Row: "div",
@@ -70,9 +101,12 @@ const EXPECTED_TAGS: Readonly<Record<string, string>> = {
   Segments: "div",
   Select: "select",
   Shell: "div",
+  Skeleton: "div",
+  Spacer: "div",
   SplitView: "div",
   Stack: "div",
   Summary: "summary",
+  Switch: "input",
   Tab: "button",
   Table: "table",
   TableBody: "tbody",
@@ -81,9 +115,13 @@ const EXPECTED_TAGS: Readonly<Record<string, string>> = {
   TableRow: "tr",
   TabPanel: "section",
   Tabs: "div",
+  Text: "span",
+  Textarea: "textarea",
   Toolbar: "div",
+  Tooltip: "span",
   TreeRow: "tr",
   TreeTable: "table",
+  Typeahead: "input",
   VirtualSpacer: "tr",
   VirtualTable: "table"
 };
@@ -112,7 +150,7 @@ const declarations = parseDeclarations(
 
 describe("index -- public surface", () => {
   it("parses a non-trivial declaration set from src/index.ts", () => {
-    assert.equal(declarations.length, 11, "one value re-export block per non-index module");
+    assert.equal(declarations.length, 14, "one value re-export block per non-index module");
     assert.ok(declarations.every((d) => d.names.length > 0));
   });
 
@@ -138,11 +176,11 @@ describe("index -- public surface", () => {
     }
   });
 
-  it("exposes 66 PascalCase primitives and only camelCase functions otherwise", () => {
+  it("exposes 104 PascalCase primitives and only camelCase functions otherwise", () => {
     const names = Object.keys(ui);
     const components = names.filter((n) => /^[A-Z]/.test(n));
     const functions = names.filter((n) => /^[a-z]/.test(n));
-    assert.equal(components.length, 66);
+    assert.equal(components.length, 104);
     assert.equal(components.length + functions.length, names.length);
     for (const name of components) {
       const value = ui[name];
@@ -399,7 +437,7 @@ describe("index -- behavioral test coverage", () => {
       .readdirSync(SRC_DIR)
       .filter((f) => /\.tsx?$/.test(f))
       .map((f) => f.replace(/\.tsx?$/, ""));
-    assert.equal(modules.length, 12);
+    assert.equal(modules.length, 15);
     for (const module of modules) {
       const file = path.join(THIS_DIR, `${module}.test.ts`);
       assert.ok(fs.existsSync(file), `missing tests/${module}.test.ts`);
