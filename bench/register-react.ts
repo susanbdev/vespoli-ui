@@ -355,6 +355,16 @@ module.registerHooks({
         shortCircuit: true
       };
     }
+    for (const wsPkg of ["lifecycle", "data", "contracts", "docs"] as const) {
+      if (specifier === `@vespoli/${wsPkg}`) {
+        return {
+          url: pathToFileURL(
+            path.join(REPO_ROOT, "packages", wsPkg, "src", "index.ts")
+          ).href,
+          shortCircuit: true
+        };
+      }
+    }
     if (specifier === "vespoli-ui") {
       return {
         url: pathToFileURL(path.join(REPO_ROOT, "dist", "esm", "index.js")).href,

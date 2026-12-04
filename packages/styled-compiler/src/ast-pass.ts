@@ -47,22 +47,48 @@ export interface CompiledModule {
   readonly perComponentEsm: Readonly<Record<string, string>>;
 }
 
+import { t as TOKEN_REF } from "../../styled/src/tokens.ts";
+
 const TOKEN_EXPR_MAP: Readonly<Record<string, string>> = buildTokenExprMap();
 
 function buildTokenExprMap(): Record<string, string> {
   const map: Record<string, string> = {};
+  const cssVarByValue = new Map<string, TokenEntryRef>();
+  interface TokenEntryRef {
+    readonly scssExpr: string;
+  }
   for (const entry of TOKEN_LIST) {
     const useCssVar =
-      entry.path.startsWith("color.") ||
-      entry.path.startsWith("font.") ||
-      entry.path.startsWith("ease.");
+      entry.domain === "color" ||
+      entry.domain === "focus" ||
+      entry.domain === "state" ||
+      entry.domain === "font" ||
+      entry.domain === "fontSize" ||
+      entry.domain === "fontWeight" ||
+      entry.domain === "lineHeight" ||
+      entry.domain === "letterSpacing" ||
+      entry.domain === "shadow" ||
+      entry.domain === "zIndex" ||
+      entry.domain === "motion" ||
+      entry.domain === "ease";
     const scssExpr = useCssVar ? `var(${entry.cssVar})` : `$${entry.scssVar}`;
-    if (entry.path.startsWith("space.")) {
-      const idx = entry.path.slice("space.".length);
-      map[`t.space[${idx}]`] = scssExpr;
-      map[`t.space.${idx}`] = scssExpr;
+    cssVarByValue.set(`var(${entry.cssVar})`, { scssExpr });
+    const parts = entry.path.split(".");
+    const last = parts[parts.length - 1] ?? "";
+    if (/^[0-9]/.test(last)) {
+      const prefix = parts.slice(0, -1).join(".");
+      map[`t.${prefix}[${last}]`] = scssExpr;
+      map[`t.${prefix}["${last}"]`] = scssExpr;
+      map[`t.${prefix}['${last}']`] = scssExpr;
+      map[`t.${entry.path}`] = scssExpr;
     } else {
       map[`t.${entry.path}`] = scssExpr;
+    }
+  }
+  for (const [key, val] of Object.entries(TOKEN_REF)) {
+    if (typeof val === "string") {
+      const hit = cssVarByValue.get(val);
+      map[`t.${key}`] = hit ? hit.scssExpr : val;
     }
   }
   return map;

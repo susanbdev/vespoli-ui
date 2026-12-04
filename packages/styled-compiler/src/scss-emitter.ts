@@ -1,4 +1,4 @@
-import { TOKEN_LIST } from "../../styled/src/tokens.ts";
+import { THEME_PRESETS, TOKEN_LIST } from "../../styled/src/tokens.ts";
 import { toKebab } from "./ast-pass.ts";
 import type { ComponentAst } from "./ast-pass.ts";
 
@@ -7,40 +7,62 @@ export interface ScssBundle {
   readonly componentPartials: readonly string[];
 }
 
-export function emitTokensScss(): string {
-  const varLines = TOKEN_LIST.map(
-    (entry) => `$${entry.scssVar}: ${entry.darkValue} !default;`
-  ).join("\n");
+export function emitVariablesScss(): string {
+  return (
+    TOKEN_LIST.map(
+      (entry) => `$${entry.scssVar}: ${entry.lightValue} !default;`
+    ).join("\n") + "\n"
+  );
+}
 
-  const darkCustomProps = TOKEN_LIST.map(
+export function emitTokensScss(): string {
+  const lightCustomProps = TOKEN_LIST.map(
     (entry) => `    ${entry.cssVar}: $${entry.scssVar};`
   ).join("\n");
 
-  const lightCustomProps = TOKEN_LIST.filter(
-    (entry) => entry.lightValue !== entry.darkValue
+  const darkCustomProps = TOKEN_LIST.filter(
+    (entry) => entry.darkValue !== entry.lightValue
   )
-    .map((entry) => `    ${entry.cssVar}: ${entry.lightValue};`)
+    .map((entry) => `    ${entry.cssVar}: ${entry.darkValue};`)
     .join("\n");
 
-  return `${varLines}
+  const presetBlocks = THEME_PRESETS.filter(
+    (preset) => Object.keys(preset.overrides).length > 0
+  )
+    .map((preset) => {
+      const propLines = Object.entries(preset.overrides)
+        .map(([k, v]) => `    ${k}: ${v};`)
+        .join("\n");
+      const baseScheme =
+        preset.colorScheme === "dark"
+          ? `${darkCustomProps}\n${propLines}`
+          : propLines;
+      return `  [data-theme="${preset.id}"] {\n    color-scheme: ${preset.colorScheme};\n${baseScheme}\n  }`;
+    })
+    .join("\n\n");
+
+  return `@use "./variables" as *;
 
 @layer vui.tokens {
   :root,
+  [data-theme="light"],
+  [data-theme="verdant"] {
+    color-scheme: light;
+${lightCustomProps}
+  }
+
   [data-theme="dark"] {
     color-scheme: dark;
 ${darkCustomProps}
   }
 
-  [data-theme="light"] {
-    color-scheme: light;
-${lightCustomProps}
-  }
+${presetBlocks}
 }
 `;
 }
 
 export function emitMixinsScss(): string {
-  return `@use "./tokens" as *;
+  return `@use "./variables" as *;
 
 $FocusRingWidth: 2px !default;
 $FocusRingOffset: 2px !default;
@@ -144,7 +166,7 @@ export function emitGridScss(): string {
     )
     .join("\n");
 
-  return `@use "./tokens" as *;
+  return `@use "./variables" as *;
 
 $GridColumns: 12 !default;
 $GridGutter: $space-4 !default;
@@ -201,7 +223,7 @@ ${responsiveBlocks}
 }
 
 export function emitTransitionsScss(): string {
-  return `@use "./tokens" as *;
+  return `@use "./variables" as *;
 
 @layer vui.transitions {
   @view-transition {
@@ -349,7 +371,7 @@ export function emitComponentScss(comp: ComponentAst): string {
     .filter((s) => s.length > 0)
     .join("\n");
   const prefix = combinedVars ? `${combinedVars}\n\n` : "";
-  return `@use "../tokens" as *;
+  return `@use "../variables" as *;
 
 ${prefix}@layer vui.components {
 ${allBlocks.join("\n\n")}
@@ -359,6 +381,7 @@ ${allBlocks.join("\n\n")}
 
 export function emitScssBundle(components: readonly ComponentAst[]): ScssBundle {
   const files: Record<string, string> = {
+    "_variables.scss": emitVariablesScss(),
     "_tokens.scss": emitTokensScss(),
     "_mixins.scss": emitMixinsScss(),
     "_grid.scss": emitGridScss(),
@@ -371,7 +394,6 @@ export function emitScssBundle(components: readonly ComponentAst[]): ScssBundle 
   for (const comp of components) {
     if (seenNames.has(comp.name)) continue;
     seenNames.add(comp.name);
-    // Grid primitives live in `@layer vui.grid` (`_grid.scss`); skip duplicating empty shells unless custom CSS exists
     if (
       (comp.name === "Container" || comp.name === "Row" || comp.name === "Col") &&
       comp.baseCss.trim().length === 0 &&
@@ -386,7 +408,8 @@ export function emitScssBundle(components: readonly ComponentAst[]): ScssBundle 
   }
 
   const useStatements = [
-    '@use "./tokens" as *;',
+    '@use "./variables" as *;',
+    '@use "./tokens";',
     '@use "./mixins";',
     '@use "./grid";',
     ...componentPartials.map(

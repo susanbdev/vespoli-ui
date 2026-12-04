@@ -19,7 +19,8 @@ export {
   emitMixinsScss,
   emitScssBundle,
   emitTokensScss,
-  emitTransitionsScss
+  emitTransitionsScss,
+  emitVariablesScss
 } from "./scss-emitter.ts";
 export type { ScssBundle } from "./scss-emitter.ts";
 export {
@@ -33,3 +34,15 @@ export {
 export type { ComponentManifestEntry, ManifestDoc } from "./css-builder.ts";
 export { createVitePlugin } from "./vite.ts";
 export { createEsbuildPlugin } from "./esbuild.ts";
+export type {
+  AccessibilityRecord,
+  AgentComponentRecord,
+  AssetEntry,
+  AssetManifestDoc,
+  ComponentStyleRecord,
+  FontAssetRecord,
+  FontManifestDoc,
+  PropRecord,
+  TokenManifestDoc,
+  VariantRecord
+} from "./manifests.ts";

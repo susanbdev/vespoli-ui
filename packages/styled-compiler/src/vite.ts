@@ -2,7 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileModule } from "./ast-pass.ts";
 import { compileScssInline } from "./css-builder.ts";
-import { emitComponentScss, emitTokensScss } from "./scss-emitter.ts";
+import { emitComponentScss, emitTokensScss, emitVariablesScss } from "./scss-emitter.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "../../..");
@@ -57,9 +57,15 @@ export function createVitePlugin(options: VitePluginOptions = {}): VitePlugin {
         return "";
       }
       const partials = Array.from(moduleScss.values())
-        .map((s) => s.replace(/@use\s+["']\.\.\/tokens["']\s+as\s+\*;\s*/g, ""))
+        .map((s) =>
+          s.replace(/@use\s+["']\.\.\/(?:tokens|variables)["']\s+as\s+\*;\s*/g, "")
+        )
         .join("\n");
-      const fullScss = `${emitTokensScss()}\n${partials}`;
+      const tokensInline = emitTokensScss().replace(
+        /@use\s+["']\.\/variables["']\s+as\s+\*;\s*/g,
+        ""
+      );
+      const fullScss = `${emitVariablesScss()}\n${tokensInline}\n${partials}`;
       return compileScssInline(fullScss, REPO_ROOT, Boolean(options.minify));
     },
     transform(code: string, id: string): { code: string; map: null } | null {

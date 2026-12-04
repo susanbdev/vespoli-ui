@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { TOKEN_LIST } from "../../styled/src/tokens.ts";
 import type { ComponentAst } from "./ast-pass.ts";
 import { toKebab } from "./ast-pass.ts";
 
@@ -174,7 +175,7 @@ export function buildAgentManifest(
   const manifest: ManifestDoc = {
     version: "1.0.0",
     runtimeStyleBytes: 0,
-    tokenCount: 42,
+    tokenCount: TOKEN_LIST.length,
     components: sorted
   };
 
