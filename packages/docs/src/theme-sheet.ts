@@ -1,4 +1,4 @@
-import { THEME_PRESETS, fontFace, type ThemePreset } from "@vespoli/styled";
+import { THEME_PRESETS, fontFace, media, type ThemePreset } from "@vespoli/styled";
 
 export interface HostedVariableFontSpec {
   readonly family: string;
@@ -90,6 +90,28 @@ export function emitShowcaseThemeCss(
       ".vui-showcase-swatch-chip--warn { background: var(--vui-color-warn); }"
     ].join("\n")
   );
+
+  // The showcase shell declares its own theme tokens, so apply the system palette in both scopes.
+  blocks.push(media.forcedColors`
+    :root[data-vui-theme],
+    .vui-showcase-shell[data-theme] {
+      color-scheme: light dark;
+      --vui-color-canvas: Canvas;
+      --vui-color-text: CanvasText;
+      --vui-color-text-muted: CanvasText;
+      --vui-color-muted: CanvasText;
+      --vui-color-primary: LinkText;
+      --vui-color-primary-hover: LinkText;
+      --vui-color-success: CanvasText;
+      --vui-color-warn: CanvasText;
+      --vui-color-danger: CanvasText;
+      --vui-color-focus: Highlight;
+    }
+
+    .vui-showcase-shell :is([aria-pressed="true"], [aria-selected="true"]) {
+      text-decoration: underline;
+    }
+  `);
 
   return blocks.join("\n\n") + "\n";
 }

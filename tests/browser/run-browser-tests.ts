@@ -227,8 +227,11 @@ async function main(): Promise<void> {
     }
   };
 
-  browserMatrix.push(await verifySecondaryEngine("firefox", firefox));
-  browserMatrix.push(await verifySecondaryEngine("webkit", webkit));
+  const forcedColorsOnly = process.argv.includes("--forced-colors-only");
+  if (!forcedColorsOnly) {
+    browserMatrix.push(await verifySecondaryEngine("firefox", firefox));
+    browserMatrix.push(await verifySecondaryEngine("webkit", webkit));
+  }
 
   const browser = await chromium.launch({
     executablePath: chromeBin,
@@ -289,8 +292,8 @@ async function main(): Promise<void> {
     // Load axe-core from same-origin ('self') under strict CSP
     await page.addScriptTag({ url: "/__axe.js" });
 
-    const runAxeAudit = async (themeLabel: string): Promise<number> => {
-      const results = await page.evaluate(async () => {
+    const runAxeAudit = async (themeLabel: string, auditPage = page): Promise<number> => {
+      const results = await auditPage.evaluate(async () => {
         const finiteAnims = document
           .getAnimations({ subtree: true })
           .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
@@ -326,6 +329,61 @@ async function main(): Promise<void> {
       }
       return 0;
     };
+
+    const forcedColorsAudits: Array<{ theme: string; headingContrast: number }> = [];
+    const forcedColorsPage = await context.newPage();
+    try {
+      await forcedColorsPage.emulateMedia({ forcedColors: "active" });
+      for (const [theme, query] of [
+        ["verdant-dark", "theme=verdant&dark=1"],
+        ["dense", "theme=dense"]
+      ]) {
+        await forcedColorsPage.goto(`${baseUrl}/?${query}`, { waitUntil: "networkidle" });
+        assert.ok(await forcedColorsPage.evaluate(() => matchMedia("(forced-colors: active)").matches));
+        assert.equal(await forcedColorsPage.locator("html").getAttribute("data-theme"), "dark");
+        const preset = theme === "verdant-dark" ? "verdant" : theme;
+        assert.equal(await forcedColorsPage.locator("html").getAttribute("data-vui-theme"), preset);
+        await forcedColorsPage.addScriptTag({ url: "/__axe.js" });
+        await runAxeAudit(`${theme} (forced colors)`, forcedColorsPage);
+
+        const headingContrast = await forcedColorsPage.locator("h1").evaluate((heading) => {
+          const luminance = (color: string) => {
+            const channels = color.match(/\d+(?:\.\d+)?/g)?.slice(0, 3).map((value) => {
+              const srgb = Number(value) / 255;
+              return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+            });
+            if (channels?.length !== 3) throw new Error(`Unexpected computed color: ${color}`);
+            return channels[0]! * 0.2126 + channels[1]! * 0.7152 + channels[2]! * 0.0722;
+          };
+          const foreground = luminance(getComputedStyle(heading).color);
+          const background = luminance(getComputedStyle(document.body).backgroundColor);
+          return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+        });
+        assert.ok(headingContrast >= 4.5, `${theme} heading contrast: ${headingContrast}`);
+
+        await forcedColorsPage.keyboard.press("Tab");
+        const focus = await forcedColorsPage.locator(":focus-visible").evaluate((element) => {
+          const style = getComputedStyle(element);
+          return { style: style.outlineStyle, width: Number.parseFloat(style.outlineWidth) };
+        });
+        assert.equal(focus.style, "solid", `${theme} keyboard focus outline`);
+        assert.ok(focus.width >= 2, `${theme} keyboard focus outline width: ${focus.width}px`);
+        const activeTheme = forcedColorsPage.getByTestId(`theme-${preset}`);
+        assert.equal(await activeTheme.getAttribute("aria-pressed"), "true");
+        assert.equal(
+          await activeTheme.evaluate((element) => getComputedStyle(element).textDecorationLine),
+          "underline",
+          `${theme} active theme indicator`
+        );
+        forcedColorsAudits.push({ theme, headingContrast });
+      }
+    } finally {
+      await forcedColorsPage.close();
+    }
+    console.log(`[test:browser] Forced colors PASS | ${forcedColorsAudits.map(
+      ({ theme, headingContrast }) => `${theme}: ${headingContrast.toFixed(2)}:1`
+    ).join(" | ")} | axe_violations=0`);
+    if (forcedColorsOnly) return;
 
     // 2. Run WCAG 2.2 AA audit across all 4 themes + dark mode
     const auditedThemes: string[] = [];
@@ -462,6 +520,7 @@ async function main(): Promise<void> {
       timestamp: new Date().toISOString(),
       browserMatrix,
       auditedThemes,
+      forcedColorsAudits,
       wcagLevel: "WCAG 2.2 AA",
       axeViolations: 0,
       cspViolations: 0,
