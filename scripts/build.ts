@@ -23,6 +23,7 @@ import {
 } from "../packages/contracts/src/openapi.ts";
 import { generateTypeScriptBindings } from "../packages/contracts/src/codegen.ts";
 import { REFERENCE_API_CONTRACT } from "../packages/contracts/src/conformance.ts";
+import { generateAllDocumentation } from "../packages/docs/src/generator.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "..");
@@ -432,43 +433,25 @@ export function buildAll(): {
     "utf8"
   );
 
-  const perCompManifestDir = path.join(ROOT_DIST, "manifests");
-  fs.mkdirSync(perCompManifestDir, { recursive: true });
-  for (const entry of manifest.components) {
-    const singleRecord = {
-      schemaVersion: 1,
-      component: entry.name,
-      element: entry.tag.replace(/^<|>$/g, ""),
-      namespace: entry.namespace,
-      import: entry.importPath,
-      namedImport: "vespoli-ui",
-      composition: "children",
-      stateOwnership: "external",
-      networkAccess: false,
-      styleProps: entry.styleProps,
-      styles: {
-        scope: "module",
-        runtimeGeneration: false,
-        rootClass: entry.namespace,
-        fragments: entry.fragments,
-        tokens: entry.componentTokens,
-        globalTokens: entry.globalTokens,
-        scssVars: entry.scssVars,
-        cssAsset: entry.cssAsset
-      }
-    };
-    fs.writeFileSync(
-      path.join(perCompManifestDir, `${entry.name}.json`),
-      JSON.stringify(singleRecord, null, 2) + "\n",
-      "utf8"
-    );
-  }
-
   fs.writeFileSync(
     path.join(ROOT_DIST, "tokens-manifest.json"),
     JSON.stringify(buildTokenManifest(), null, 2) + "\n",
     "utf8"
   );
+
+  buildLifecycleDist();
+  buildContractsDist();
+  buildDataDist();
+
+  generateAllDocumentation(REPO_ROOT, [
+    "account-settings-form",
+    "selection-and-filtering",
+    "dense-virtual-table",
+    "overlay-and-inspector",
+    "editorial-typography",
+    "async-lifecycle-status"
+  ]);
+
   fs.writeFileSync(
     path.join(ROOT_DIST, "asset-manifest.json"),
     JSON.stringify(buildAssetManifest(ROOT_DIST), null, 2) + "\n",
@@ -482,9 +465,6 @@ export function buildAll(): {
   );
 
   copyDirectory(ROOT_DIST, PKG_DIST);
-  buildLifecycleDist();
-  buildContractsDist();
-  buildDataDist();
 
   const stylesCssGzipBytes = zlib.gzipSync(Buffer.from(stylesCss, "utf8"), {
     level: 9

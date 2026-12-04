@@ -100,8 +100,10 @@ type WriteOnlyKeys<TProps extends Record<string, SchemaNode>> = {
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
 
 export type InferSchema<S extends SchemaNode, Mode extends "default" | "request" | "response" = "default"> =
-  S extends StringSchemaNode
-    ? ApplyNullable<string, S>
+  SchemaNode extends S
+    ? unknown
+    : S extends StringSchemaNode
+      ? ApplyNullable<string, S>
     : S extends NumberSchemaNode
       ? ApplyNullable<number, S>
       : S extends BooleanSchemaNode
@@ -120,43 +122,41 @@ export type InferSchema<S extends SchemaNode, Mode extends "default" | "request"
                     ? ApplyNullable<InferObjectProps<Props, Mode>, S>
                     : never;
 
-type FilterPropsByMode<
+type AllowedModeKeys<
   TProps extends Record<string, SchemaNode>,
   Mode extends "default" | "request" | "response"
 > = Mode extends "request"
-  ? Omit<TProps, ReadOnlyKeys<TProps>>
+  ? Exclude<keyof TProps, ReadOnlyKeys<TProps>>
   : Mode extends "response"
-    ? Omit<TProps, WriteOnlyKeys<TProps>>
-    : TProps;
+    ? Exclude<keyof TProps, WriteOnlyKeys<TProps>>
+    : keyof TProps;
 
 type InferObjectProps<
   TProps extends Record<string, SchemaNode>,
   Mode extends "default" | "request" | "response"
-> = FilterPropsByMode<TProps, Mode> extends infer Filtered extends Record<string, SchemaNode>
-  ? Simplify<
-      {
-        [K in Exclude<RequiredPropertyKeys<Filtered>, ReadOnlyKeys<Filtered>>]: InferSchema<
-          Filtered[K],
-          Mode
-        >;
-      } & {
-        readonly [K in Extract<RequiredPropertyKeys<Filtered>, ReadOnlyKeys<Filtered>>]: InferSchema<
-          Filtered[K],
-          Mode
-        >;
-      } & {
-        [K in Exclude<OptionalPropertyKeys<Filtered>, ReadOnlyKeys<Filtered>>]?: InferSchema<
-          Filtered[K],
-          Mode
-        >;
-      } & {
-        readonly [K in Extract<OptionalPropertyKeys<Filtered>, ReadOnlyKeys<Filtered>>]?: InferSchema<
-          Filtered[K],
-          Mode
-        >;
-      }
-    >
-  : never;
+> = Simplify<
+  {
+    [K in Extract<
+      AllowedModeKeys<TProps, Mode>,
+      Exclude<RequiredPropertyKeys<TProps>, ReadOnlyKeys<TProps>>
+    >]: InferSchema<TProps[K], Mode>;
+  } & {
+    readonly [K in Extract<
+      AllowedModeKeys<TProps, Mode>,
+      Extract<RequiredPropertyKeys<TProps>, ReadOnlyKeys<TProps>>
+    >]: InferSchema<TProps[K], Mode>;
+  } & {
+    [K in Extract<
+      AllowedModeKeys<TProps, Mode>,
+      Exclude<OptionalPropertyKeys<TProps>, ReadOnlyKeys<TProps>>
+    >]?: InferSchema<TProps[K], Mode>;
+  } & {
+    readonly [K in Extract<
+      AllowedModeKeys<TProps, Mode>,
+      Extract<OptionalPropertyKeys<TProps>, ReadOnlyKeys<TProps>>
+    >]?: InferSchema<TProps[K], Mode>;
+  }
+>;
 
 function cloneWithMeta<S extends SchemaNode, M extends Partial<BaseSchemaMeta>>(
   node: S,
@@ -365,11 +365,15 @@ export type InferRouteOutput<R extends RouteDefinition> = InferResponseUnion<
   "response"
 >;
 
-export type InferRouteError<R extends RouteDefinition> = InferResponseUnion<
-  R["responses"],
-  ExtractErrorStatuses<R["responses"]>,
-  "response"
->;
+export type InferRouteError<R extends RouteDefinition> = [
+  ExtractErrorStatuses<R["responses"]>
+] extends [never]
+  ? unknown
+  : InferResponseUnion<
+      R["responses"],
+      ExtractErrorStatuses<R["responses"]>,
+      "response"
+    >;
 
 export interface EndpointContract<TInput = unknown, TOutput = unknown, TError = unknown> {
   readonly operationId: string;

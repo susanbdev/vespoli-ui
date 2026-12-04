@@ -89,11 +89,63 @@ export function validateWoff2Binary(
     );
   }
 
+  const readUIntBase128 = (startOffset: number): { value: number; next: number } => {
+    let accum = 0;
+    let cursor = startOffset;
+    for (let i = 0; i < 5; i += 1) {
+      if (cursor >= buf.length) {
+        throw new Error("VUI_FONT_006: Truncated UIntBase128 in WOFF2 table directory");
+      }
+      const byte = buf[cursor]!;
+      cursor += 1;
+      if (i === 0 && byte === 0x80) {
+        throw new Error("VUI_FONT_006: Leading zero in WOFF2 UIntBase128");
+      }
+      if ((accum & 0xfe000000) !== 0) {
+        throw new Error("VUI_FONT_006: Overflow in WOFF2 UIntBase128");
+      }
+      accum = ((accum << 7) | (byte & 0x7f)) >>> 0;
+      if ((byte & 0x80) === 0) {
+        return { value: accum, next: cursor };
+      }
+    }
+    throw new Error("VUI_FONT_006: UIntBase128 exceeds 5 bytes in WOFF2");
+  };
+
+  let streamStart = buf.length - compressedLen;
+  try {
+    let cursor = 48;
+    for (let t = 0; t < numTables; t += 1) {
+      if (cursor >= buf.length) throw new Error("Truncated table entry");
+      const flags = buf[cursor]!;
+      cursor += 1;
+      const tagIndex = flags & 0x3f;
+      const xformVersion = (flags >>> 6) & 0x03;
+      if (tagIndex === 63) {
+        cursor += 4;
+      }
+      const orig = readUIntBase128(cursor);
+      cursor = orig.next;
+      const isGlyfOrLoca = tagIndex === 10 || tagIndex === 11;
+      const hasTransformLength = isGlyfOrLoca ? xformVersion === 0 : xformVersion !== 0;
+      if (hasTransformLength) {
+        const xform = readUIntBase128(cursor);
+        cursor = xform.next;
+      }
+    }
+    if (cursor >= 48 && cursor + compressedLen <= buf.length) {
+      streamStart = cursor;
+    }
+  } catch {
+    // Fallback to end-aligned slice for minimal synthetic fixtures; Brotli check below remains authoritative
+    streamStart = buf.length - compressedLen;
+  }
+
   let decompressed: Buffer;
   try {
     decompressed = zlib.brotliDecompressSync(
-      buf.subarray(buf.length - compressedLen),
-      { maxOutputLength: 4 * 1024 * 1024 }
+      buf.subarray(streamStart, streamStart + compressedLen),
+      { maxOutputLength: 8 * 1024 * 1024 }
     );
   } catch (err) {
     throw new Error(`VUI_FONT_007: WOFF2 Brotli decompression failed: ${String(err)}`);

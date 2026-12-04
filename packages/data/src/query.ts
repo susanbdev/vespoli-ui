@@ -66,30 +66,40 @@ export interface EndpointQueryConfig<TOutput> {
   readonly select?: <TMapped = TOutput>(data: TOutput) => TMapped;
 }
 
-export function endpointQueryOptions<TInput, TOutput, TError = Error>(
+export interface EndpointQueryResultOptions<TOutput, TError = unknown> {
+  readonly queryKey: QueryKey;
+  readonly retry: boolean;
+  readonly staleTime?: number;
+  readonly gcTime?: number;
+  readonly enabled?: boolean;
+  readonly queryFn: (ctx: { readonly signal: AbortSignal }) => Promise<TOutput>;
+  readonly __errorType?: TError;
+}
+
+export function endpointQueryOptions<TInput, TOutput, TError = unknown>(
   client: DataClient,
   endpoint: EndpointDescriptor<TInput, TOutput, TError>,
   input: TInput,
   config?: EndpointQueryConfig<TOutput>
-) {
+): EndpointQueryResultOptions<TOutput, TError> {
   const key: QueryKey = config?.queryKey ?? [
     endpoint.operationId ?? `${endpoint.method}:${endpoint.path}`,
     canonicalizeQueryKeyPart(input ?? {})
   ];
 
-  return queryOptions<TOutput, TError, TOutput, QueryKey>({
+  return queryOptions({
     queryKey: key,
     // Protocol-safe retries execute inside DataClient; avoid double retry amplification.
     retry: false,
     ...(config?.staleTime !== undefined ? { staleTime: config.staleTime } : {}),
     ...(config?.gcTime !== undefined ? { gcTime: config.gcTime } : {}),
     ...(config?.enabled !== undefined ? { enabled: config.enabled } : {}),
-    queryFn: ({ signal }) =>
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
       client.request(endpoint, input, {
         ...(config?.requestOptions ?? {}),
         signal
       })
-  });
+  }) as unknown as EndpointQueryResultOptions<TOutput, TError>;
 }
 
 export interface CursorPageShape<TItem = unknown> {

@@ -28,7 +28,7 @@ export function createSSRQueryClient(options?: SSRQueryClientOptions): QueryClie
       ...options?.config?.defaultOptions,
       queries: {
         staleTime: options?.staleTime ?? 30_000,
-        gcTime: options?.gcTime ?? 60_000,
+        gcTime: options?.gcTime ?? Number.POSITIVE_INFINITY,
         retry: false,
         refetchOnWindowFocus: false,
         ...options?.config?.defaultOptions?.queries

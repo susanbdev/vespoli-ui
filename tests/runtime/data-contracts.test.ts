@@ -260,7 +260,10 @@ describe("checkpoint 4 -- @vespoli/contracts & @vespoli/data end-to-end verifica
       });
 
       const qc = new QueryClient({
-        defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+        defaultOptions: {
+          queries: { retry: false, gcTime: Number.POSITIVE_INFINITY },
+          mutations: { retry: false, gcTime: Number.POSITIVE_INFINITY }
+        }
       });
       const keys = createQueryKeys("deployments");
 
