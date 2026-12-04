@@ -147,6 +147,13 @@ export async function runMotionLifecycle(
     handle.skipTransition?.();
   }
 
+  // Prevent V8 unhandledrejection if handle.finished rejects while awaiting handle.ready
+  handle.ready?.catch(() => undefined);
+  (handle as { updateCallbackDone?: Promise<unknown> }).updateCallbackDone?.catch(
+    () => undefined
+  );
+  handle.finished?.catch(() => undefined);
+
   if (handle.ready) {
     try {
       await handle.ready;

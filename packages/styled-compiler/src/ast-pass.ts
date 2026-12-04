@@ -835,6 +835,14 @@ export function compileModule(
     /import\s+(?:type\s+)?\{[^}]*\}\s+from\s+["']\.\.\/\.\.\/styled\/src\/index\.ts["'];?\n?/g,
     ""
   );
+  rewritten = rewritten.replace(
+    /\bconfigure\s*\(\s*['"][A-Za-z0-9_]+['"]\s*,\s*`[\s\S]*?`\s*\);?/g,
+    ""
+  );
+  rewritten = rewritten.replace(
+    /\bconfigure\s*\(\s*\{/g,
+    '((tokens: unknown) => ({ __vuiKind: "tokenConfig" as const, tokens }))({'
+  );
 
   const loweredTs = transformJsxToRuntimeCalls(rewritten, localTags);
   const strippedJs = stripTypeScriptTypes(loweredTs, { mode: "strip" });

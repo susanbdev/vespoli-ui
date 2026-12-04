@@ -39,8 +39,9 @@ export const Badge = styled.span<BadgeStyleProps>`
   white-space: nowrap;
 
   ${p => p.tone === "accent" && css`
-    border-color: ${t.color.accent};
-    color: ${t.color.accent};
+    background: ${t.color.accent};
+    border-color: ${t.color.borderStrong};
+    color: ${t.color.accentInk};
   `}
   ${p => p.tone === "success" && css`
     background: ${t.color.successSurface};

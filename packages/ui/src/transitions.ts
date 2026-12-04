@@ -262,6 +262,20 @@ export function transitionTo(
     handle = startVt.call(doc, runUpdate);
   }
 
+  const guardVtPromises = (vtHandle: unknown): void => {
+    const h = vtHandle as
+      | {
+          ready?: Promise<unknown>;
+          updateCallbackDone?: Promise<unknown>;
+          finished?: Promise<unknown>;
+        }
+      | undefined;
+    h?.ready?.catch(() => undefined);
+    h?.updateCallbackDone?.catch(() => undefined);
+    h?.finished?.catch(() => undefined);
+  };
+
+  guardVtPromises(handle);
   activeHandles.set(doc, handle);
 
   return Promise.resolve(handle?.finished)
@@ -303,6 +317,19 @@ export function settleAsyncOrigin(
   return transitionTo(applyOutcomeFn, { ...options, recipe });
 }
 
+function suppressVtUnhandled(vtHandle: unknown): void {
+  const h = vtHandle as
+    | {
+        ready?: Promise<unknown>;
+        updateCallbackDone?: Promise<unknown>;
+        finished?: Promise<unknown>;
+      }
+    | undefined;
+  h?.ready?.catch(() => undefined);
+  h?.updateCallbackDone?.catch(() => undefined);
+  h?.finished?.catch(() => undefined);
+}
+
 export function morphOpen(
   containerEl: HTMLElement,
   openDomFn: () => void
@@ -332,6 +359,7 @@ export function morphOpen(
     openDomFn();
     containerEl.setAttribute("data-vui-morph", "active");
   });
+  suppressVtUnhandled(handle);
 
   return Promise.resolve(handle?.finished)
     .catch(() => undefined)
@@ -371,6 +399,7 @@ export function morphClose(
     origin.removeAttribute("data-vui-morph-hidden");
     origin.setAttribute("data-vui-morph", "active");
   });
+  suppressVtUnhandled(handle);
 
   return Promise.resolve(handle?.finished)
     .catch(() => undefined)

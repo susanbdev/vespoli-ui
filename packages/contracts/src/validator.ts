@@ -181,13 +181,395 @@ export interface SchemaValidator {
   ): ValidationResult<T>;
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i;
+
+function checkStringFormat(format: string, value: string): boolean {
+  switch (format) {
+    case "email":
+      return EMAIL_RE.test(value);
+    case "uuid":
+      return UUID_RE.test(value);
+    case "date":
+      return DATE_RE.test(value);
+    case "date-time":
+      return DATE_TIME_RE.test(value);
+    case "uri":
+      try {
+        return Boolean(new URL(value));
+      } catch {
+        return false;
+      }
+    default:
+      return true;
+  }
+}
+
+function validateNodeZeroEval(
+  node: SchemaNode,
+  value: unknown,
+  direction: ValidationDirection,
+  instancePath: string,
+  issues: ValidationIssue[]
+): void {
+  if (value === null) {
+    if (node.nullable) return;
+    issues.push({
+      instancePath,
+      schemaPath: "#/nullable",
+      keyword: "type",
+      message: "must not be null"
+    });
+    return;
+  }
+
+  switch (node.kind) {
+    case "string": {
+      if (typeof value !== "string") {
+        issues.push({
+          instancePath,
+          schemaPath: "#/type",
+          keyword: "type",
+          message: "must be string"
+        });
+        return;
+      }
+      if (node.minLength !== undefined && value.length < node.minLength) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/minLength",
+          keyword: "minLength",
+          message: `must NOT have fewer than ${node.minLength} characters`
+        });
+      }
+      if (node.maxLength !== undefined && value.length > node.maxLength) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/maxLength",
+          keyword: "maxLength",
+          message: `must NOT have more than ${node.maxLength} characters`
+        });
+      }
+      if (node.pattern !== undefined && !new RegExp(node.pattern).test(value)) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/pattern",
+          keyword: "pattern",
+          message: `must match pattern "${node.pattern}"`
+        });
+      }
+      if (node.format !== undefined && !checkStringFormat(node.format, value)) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/format",
+          keyword: "format",
+          message: `must match format "${node.format}"`
+        });
+      }
+      return;
+    }
+    case "number":
+    case "integer": {
+      if (
+        typeof value !== "number" ||
+        !Number.isFinite(value) ||
+        (node.kind === "integer" && !Number.isInteger(value))
+      ) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/type",
+          keyword: "type",
+          message: `must be ${node.kind}`
+        });
+        return;
+      }
+      if (node.minimum !== undefined && value < node.minimum) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/minimum",
+          keyword: "minimum",
+          message: `must be >= ${node.minimum}`
+        });
+      }
+      if (node.maximum !== undefined && value > node.maximum) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/maximum",
+          keyword: "maximum",
+          message: `must be <= ${node.maximum}`
+        });
+      }
+      return;
+    }
+    case "boolean": {
+      if (typeof value !== "boolean") {
+        issues.push({
+          instancePath,
+          schemaPath: "#/type",
+          keyword: "type",
+          message: "must be boolean"
+        });
+      }
+      return;
+    }
+    case "literal": {
+      if (value !== node.value) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/const",
+          keyword: "const",
+          message: `must be equal to constant ${JSON.stringify(node.value)}`
+        });
+      }
+      return;
+    }
+    case "enum": {
+      if (typeof value !== "string" || !node.values.includes(value)) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/enum",
+          keyword: "enum",
+          message: "must be equal to one of the allowed values"
+        });
+      }
+      return;
+    }
+    case "array": {
+      if (!Array.isArray(value)) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/type",
+          keyword: "type",
+          message: "must be array"
+        });
+        return;
+      }
+      if (node.minItems !== undefined && value.length < node.minItems) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/minItems",
+          keyword: "minItems",
+          message: `must NOT have fewer than ${node.minItems} items`
+        });
+      }
+      if (node.maxItems !== undefined && value.length > node.maxItems) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/maxItems",
+          keyword: "maxItems",
+          message: `must NOT have more than ${node.maxItems} items`
+        });
+      }
+      const basePrefix = instancePath === "/" ? "" : instancePath;
+      for (let idx = 0; idx < value.length; idx += 1) {
+        validateNodeZeroEval(
+          node.items,
+          value[idx],
+          direction,
+          `${basePrefix}/${idx}`,
+          issues
+        );
+      }
+      return;
+    }
+    case "record": {
+      if (value === null || typeof value !== "object" || Array.isArray(value)) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/type",
+          keyword: "type",
+          message: "must be object"
+        });
+        return;
+      }
+      const basePrefix = instancePath === "/" ? "" : instancePath;
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+        validateNodeZeroEval(
+          node.valueSchema,
+          v,
+          direction,
+          `${basePrefix}/${k}`,
+          issues
+        );
+      }
+      return;
+    }
+    case "object": {
+      if (value === null || typeof value !== "object" || Array.isArray(value)) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/type",
+          keyword: "type",
+          message: "must be object"
+        });
+        return;
+      }
+      const obj = value as Record<string, unknown>;
+      const basePrefix = instancePath === "/" ? "" : instancePath;
+      const allowedKeys = new Set<string>();
+
+      for (const [key, propSchema] of Object.entries(node.properties)) {
+        if (direction === "request" && propSchema.readOnly) continue;
+        if (direction === "response" && propSchema.writeOnly) continue;
+        allowedKeys.add(key);
+
+        if (!(key in obj) || obj[key] === undefined) {
+          if (!propSchema.optional) {
+            issues.push({
+              instancePath,
+              schemaPath: "#/required",
+              keyword: "required",
+              message: `must have required property '${key}'`
+            });
+          }
+          continue;
+        }
+        validateNodeZeroEval(
+          propSchema,
+          obj[key],
+          direction,
+          `${basePrefix}/${key}`,
+          issues
+        );
+      }
+
+      if ((node.additionalProperties ?? false) === false) {
+        for (const actualKey of Object.keys(obj)) {
+          if (!allowedKeys.has(actualKey) && obj[actualKey] !== undefined) {
+            issues.push({
+              instancePath,
+              schemaPath: "#/additionalProperties",
+              keyword: "additionalProperties",
+              message: `must NOT have additional property '${actualKey}'`
+            });
+          }
+        }
+      }
+      return;
+    }
+    case "union": {
+      let matchedCount = 0;
+      for (const variant of node.variants) {
+        const subIssues: ValidationIssue[] = [];
+        validateNodeZeroEval(variant, value, direction, instancePath, subIssues);
+        if (subIssues.length === 0) {
+          matchedCount += 1;
+        }
+      }
+      if (matchedCount !== 1) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/oneOf",
+          keyword: "oneOf",
+          message: "must match exactly one schema in oneOf"
+        });
+      }
+      return;
+    }
+  }
+}
+
+function validateRawJsonZeroEval(
+  schema: Record<string, unknown>,
+  value: unknown,
+  instancePath: string,
+  issues: ValidationIssue[]
+): void {
+  const schemaType = schema.type;
+  if (value === null) {
+    const allowsNull =
+      schema.nullable === true ||
+      schemaType === "null" ||
+      (Array.isArray(schemaType) && schemaType.includes("null"));
+    if (!allowsNull) {
+      issues.push({
+        instancePath,
+        schemaPath: "#/type",
+        keyword: "type",
+        message: "must not be null"
+      });
+    }
+    return;
+  }
+
+  const primaryType = Array.isArray(schemaType)
+    ? schemaType.find((t) => t !== "null")
+    : schemaType;
+
+  if (primaryType === "string" && typeof value !== "string") {
+    issues.push({ instancePath, schemaPath: "#/type", keyword: "type", message: "must be string" });
+    return;
+  }
+  if (
+    (primaryType === "number" || primaryType === "integer") &&
+    (typeof value !== "number" ||
+      !Number.isFinite(value) ||
+      (primaryType === "integer" && !Number.isInteger(value)))
+  ) {
+    issues.push({
+      instancePath,
+      schemaPath: "#/type",
+      keyword: "type",
+      message: `must be ${String(primaryType)}`
+    });
+    return;
+  }
+  if (primaryType === "boolean" && typeof value !== "boolean") {
+    issues.push({ instancePath, schemaPath: "#/type", keyword: "type", message: "must be boolean" });
+    return;
+  }
+  if (primaryType === "object") {
+    if (typeof value !== "object" || Array.isArray(value)) {
+      issues.push({ instancePath, schemaPath: "#/type", keyword: "type", message: "must be object" });
+      return;
+    }
+    const obj = value as Record<string, unknown>;
+    const reqList = Array.isArray(schema.required) ? (schema.required as string[]) : [];
+    for (const reqKey of reqList) {
+      if (!(reqKey in obj) || obj[reqKey] === undefined) {
+        issues.push({
+          instancePath,
+          schemaPath: "#/required",
+          keyword: "required",
+          message: `must have required property '${reqKey}'`
+        });
+      }
+    }
+    const props = (schema.properties ?? {}) as Record<string, Record<string, unknown>>;
+    const basePrefix = instancePath === "/" ? "" : instancePath;
+    for (const [k, propSchema] of Object.entries(props)) {
+      if (k in obj && obj[k] !== undefined) {
+        validateRawJsonZeroEval(propSchema, obj[k], `${basePrefix}/${k}`, issues);
+      }
+    }
+  }
+}
+
 export function createSchemaValidator(): SchemaValidator {
-  const ajv = new AjvCtor({
-    allErrors: true,
-    strict: false,
-    allowUnionTypes: true
-  });
-  applyFormats(ajv);
+  let ajvInstance: { compile: (schema: Record<string, unknown>) => ValidateFunction } | null = null;
+  let jitUnavailable = false;
+
+  const ensureAjv = () => {
+    if (jitUnavailable) return null;
+    if (ajvInstance) return ajvInstance;
+    try {
+      const inst = new AjvCtor({
+        allErrors: true,
+        strict: false,
+        allowUnionTypes: true
+      });
+      applyFormats(inst);
+      // Probe whether dynamic code generation is permitted in this V8 isolate (blocked in workerd & strict CSP)
+      inst.compile({ type: "string" });
+      ajvInstance = inst;
+      return inst;
+    } catch {
+      jitUnavailable = true;
+      return null;
+    }
+  };
 
   const cacheByDirection: Record<ValidationDirection, WeakMap<SchemaNode, ValidateFunction>> = {
     default: new WeakMap(),
@@ -204,16 +586,6 @@ export function createSchemaValidator(): SchemaValidator {
       message: err.message ?? "Schema validation failed"
     }));
 
-  const getCompiled = (schema: SchemaNode, direction: ValidationDirection): ValidateFunction => {
-    const map = cacheByDirection[direction];
-    const cached = map.get(schema);
-    if (cached) return cached;
-    const jsonSchema = schemaNodeToJsonSchema(schema, direction);
-    const fn = ajv.compile(jsonSchema);
-    map.set(schema, fn);
-    return fn;
-  };
-
   return {
     validate<S extends SchemaNode, Mode extends ValidationDirection = "default">(
       schema: S,
@@ -221,19 +593,30 @@ export function createSchemaValidator(): SchemaValidator {
       options?: { direction?: Mode; targetPath?: string }
     ): ValidationResult<InferSchema<S, Mode>> {
       const direction = (options?.direction ?? "default") as Mode;
-      const fn = getCompiled(schema, direction);
-      const valid = fn(payload);
-      if (valid) {
-        return {
-          ok: true,
-          value: payload as InferSchema<S, Mode>,
-          issues: []
-        };
+      const ajv = ensureAjv();
+      if (ajv) {
+        try {
+          const map = cacheByDirection[direction];
+          let fn = map.get(schema);
+          if (!fn) {
+            fn = ajv.compile(schemaNodeToJsonSchema(schema, direction));
+            map.set(schema, fn);
+          }
+          if (fn(payload)) {
+            return { ok: true, value: payload as InferSchema<S, Mode>, issues: [] };
+          }
+          return { ok: false, issues: toIssues(fn.errors) };
+        } catch {
+          jitUnavailable = true;
+        }
       }
-      return {
-        ok: false,
-        issues: toIssues(fn.errors)
-      };
+
+      const issues: ValidationIssue[] = [];
+      validateNodeZeroEval(schema, payload, direction, "/", issues);
+      if (issues.length === 0) {
+        return { ok: true, value: payload as InferSchema<S, Mode>, issues: [] };
+      }
+      return { ok: false, issues };
     },
 
     assertValid<S extends SchemaNode, Mode extends ValidationDirection = "default">(
@@ -261,15 +644,29 @@ export function createSchemaValidator(): SchemaValidator {
       jsonSchema: Record<string, unknown>,
       payload: unknown
     ): ValidationResult<T> {
-      let fn = rawCache.get(jsonSchema);
-      if (!fn) {
-        fn = ajv.compile(jsonSchema);
-        rawCache.set(jsonSchema, fn);
+      const ajv = ensureAjv();
+      if (ajv) {
+        try {
+          let fn = rawCache.get(jsonSchema);
+          if (!fn) {
+            fn = ajv.compile(jsonSchema);
+            rawCache.set(jsonSchema, fn);
+          }
+          if (fn(payload)) {
+            return { ok: true, value: payload as T, issues: [] };
+          }
+          return { ok: false, issues: toIssues(fn.errors) };
+        } catch {
+          jitUnavailable = true;
+        }
       }
-      if (fn(payload)) {
+
+      const issues: ValidationIssue[] = [];
+      validateRawJsonZeroEval(jsonSchema, payload, "/", issues);
+      if (issues.length === 0) {
         return { ok: true, value: payload as T, issues: [] };
       }
-      return { ok: false, issues: toIssues(fn.errors) };
+      return { ok: false, issues };
     }
   };
 }
