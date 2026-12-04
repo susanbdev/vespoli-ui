@@ -36,5 +36,15 @@
   "files": [
     "dist",
     "src"
-  ]
+  ],
+  "peerDependencies": {
+    "ajv": "^8.12.0",
+    "ajv-formats": "^3.0.0",
+    "openapi-typescript": "^7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "openapi-typescript": {
+      "optional": true
+    }
+  }
 }

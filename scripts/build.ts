@@ -16,6 +16,13 @@ import type {
   ComponentAst,
   ExplicitSpecInput
 } from "../packages/styled-compiler/src/index.ts";
+import {
+  computeContractDigest,
+  emitOpenApiDocument,
+  serializeOpenApiDocument
+} from "../packages/contracts/src/openapi.ts";
+import { generateTypeScriptBindings } from "../packages/contracts/src/codegen.ts";
+import { REFERENCE_API_CONTRACT } from "../packages/contracts/src/conformance.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "..");
@@ -476,6 +483,8 @@ export function buildAll(): {
 
   copyDirectory(ROOT_DIST, PKG_DIST);
   buildLifecycleDist();
+  buildContractsDist();
+  buildDataDist();
 
   const stylesCssGzipBytes = zlib.gzipSync(Buffer.from(stylesCss, "utf8"), {
     level: 9
@@ -496,22 +505,27 @@ export function buildAll(): {
   };
 }
 
-function buildLifecycleDist(): void {
-  const lcSrc = path.join(REPO_ROOT, "packages", "lifecycle", "src");
-  const lcDist = path.join(REPO_ROOT, "packages", "lifecycle", "dist");
-  if (!fs.existsSync(lcSrc)) return;
-  fs.rmSync(lcDist, { recursive: true, force: true });
-  fs.mkdirSync(lcDist, { recursive: true });
-  for (const file of fs.readdirSync(lcSrc)) {
+function stripTsPackageDir(srcDir: string, distDir: string): void {
+  if (!fs.existsSync(srcDir)) return;
+  fs.rmSync(distDir, { recursive: true, force: true });
+  fs.mkdirSync(distDir, { recursive: true });
+  for (const file of fs.readdirSync(srcDir).sort()) {
     if (!file.endsWith(".ts")) continue;
-    const raw = fs.readFileSync(path.join(lcSrc, file), "utf8");
+    const raw = fs.readFileSync(path.join(srcDir, file), "utf8");
     const js = stripTypeScriptTypes(raw, { mode: "strip" }).replace(
       /(from\s+["']\.[^"']*?)\.ts(["'])/g,
       "$1.js$2"
     );
     const stem = file.replace(/\.ts$/, "");
-    fs.writeFileSync(path.join(lcDist, `${stem}.js`), js, "utf8");
+    fs.writeFileSync(path.join(distDir, `${stem}.js`), js, "utf8");
   }
+}
+
+function buildLifecycleDist(): void {
+  const lcSrc = path.join(REPO_ROOT, "packages", "lifecycle", "src");
+  const lcDist = path.join(REPO_ROOT, "packages", "lifecycle", "dist");
+  if (!fs.existsSync(lcSrc)) return;
+  stripTsPackageDir(lcSrc, lcDist);
   const lcManifest = {
     schemaVersion: 1,
     package: "@vespoli/lifecycle",
@@ -553,6 +567,106 @@ function buildLifecycleDist(): void {
   fs.writeFileSync(
     path.join(lcDist, "manifest.json"),
     JSON.stringify(lcManifest, null, 2) + "\n",
+    "utf8"
+  );
+}
+
+function buildContractsDist(): void {
+  const ctSrc = path.join(REPO_ROOT, "packages", "contracts", "src");
+  const ctDist = path.join(REPO_ROOT, "packages", "contracts", "dist");
+  if (!fs.existsSync(ctSrc)) return;
+  stripTsPackageDir(ctSrc, ctDist);
+
+  const doc30 = emitOpenApiDocument(REFERENCE_API_CONTRACT, { version: "3.0.3" });
+  const doc31 = emitOpenApiDocument(REFERENCE_API_CONTRACT, { version: "3.1.0" });
+  const bindings31 = generateTypeScriptBindings(doc31);
+
+  fs.writeFileSync(
+    path.join(ctDist, "openapi-3.0.json"),
+    serializeOpenApiDocument(doc30),
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(ctDist, "openapi-3.1.json"),
+    serializeOpenApiDocument(doc31),
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(ctDist, "reference-bindings.d.ts"),
+    bindings31,
+    "utf8"
+  );
+
+  const ctManifest = {
+    schemaVersion: 1,
+    package: "@vespoli/contracts",
+    version: "1.0.0",
+    coreCoupling: false,
+    browserSafeEntrypoints: [
+      "@vespoli/contracts",
+      "@vespoli/contracts/schema",
+      "@vespoli/contracts/openapi",
+      "@vespoli/contracts/validator"
+    ],
+    buildTimeEntrypoints: [
+      "@vespoli/contracts/codegen",
+      "@vespoli/contracts/conformance"
+    ],
+    referenceContract: {
+      title: REFERENCE_API_CONTRACT.info.title,
+      version: REFERENCE_API_CONTRACT.info.version,
+      openApi30Digest: computeContractDigest(doc30),
+      openApi31Digest: computeContractDigest(doc31),
+      operations: Object.values(doc31.paths).flatMap((p) =>
+        Object.entries(p)
+          .filter(([, op]) => Boolean(op))
+          .map(([method, op]) => ({
+            method: method.toUpperCase(),
+            operationId: op!.operationId,
+            summary: op!.summary
+          }))
+      )
+    }
+  };
+  fs.writeFileSync(
+    path.join(ctDist, "manifest.json"),
+    JSON.stringify(ctManifest, null, 2) + "\n",
+    "utf8"
+  );
+}
+
+function buildDataDist(): void {
+  const dtSrc = path.join(REPO_ROOT, "packages", "data", "src");
+  const dtDist = path.join(REPO_ROOT, "packages", "data", "dist");
+  if (!fs.existsSync(dtSrc)) return;
+  stripTsPackageDir(dtSrc, dtDist);
+
+  const dtManifest = {
+    schemaVersion: 1,
+    package: "@vespoli/data",
+    version: "1.0.0",
+    ssrSafe: true,
+    coreCoupling: false,
+    telemetry: false,
+    subpaths: [
+      "@vespoli/data",
+      "@vespoli/data/client",
+      "@vespoli/data/query",
+      "@vespoli/data/ssr"
+    ],
+    capabilities: [
+      "AbortSignal + deterministic timeout propagation",
+      "Normalized TransportError / RequestTimeoutError / RequestAbortedError / HttpStatusError / ContractValidationError",
+      "Origin-scoped Bearer credential attachment",
+      "Idempotent GET/HEAD retry vs non-retried mutation guard",
+      "Cursor and offset TanStack Query infiniteQueryOptions factories",
+      "Optimistic cache snapshot, update, rollback, and invalidation",
+      "Request-isolated SSR QueryClient and XSS-safe hydration state serialization"
+    ]
+  };
+  fs.writeFileSync(
+    path.join(dtDist, "manifest.json"),
+    JSON.stringify(dtManifest, null, 2) + "\n",
     "utf8"
   );
 }
