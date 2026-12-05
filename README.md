@@ -163,9 +163,9 @@ export const CommandTrigger = styled(Button)`
 
 ---
 
-## 66 Stateless Primitives & Ergonomic Helpers
+## Stateless Primitives & Ergonomic Helpers
 
-| Category | Exported Primitives |
+| Category | Representative Exports |
 | :--- | :--- |
 | **Grid & Structure** | `Shell`, `Container`, `Row`, `Col`, `Stack`, `Toolbar`, `SplitView`, `Card`, `Empty` |
 | **Actions & Navigation** | `Button`, `IconButton`, `Tabs`, `Tab`, `TabPanel`, `Segments`, `Segment`, `Breadcrumbs`, `Crumb`, `Pagination` |

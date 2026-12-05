@@ -26,6 +26,16 @@ function copyFixture(test: TestContext): string {
   return fixture;
 }
 
+function replaceArtifact(fixture: string, filename: string, content: string): void {
+  const dist = path.join(fixture, "dist");
+  const manifest = "asset-manifest.json";
+  fs.writeFileSync(path.join(dist, filename), content);
+  fs.writeFileSync(path.join(dist, manifest), JSON.stringify(buildAssetManifest(dist)));
+  for (const file of [filename, manifest]) {
+    fs.copyFileSync(path.join(dist, file), path.join(fixture, "packages/ui/dist", file));
+  }
+}
+
 it("measures actual shipped bytes and identifies separate standalone and consumer measurements", async () => {
   const evidence = await measureFixture(ROOT);
   const records = new Map(evidence.assets.map((asset) => [asset.id, asset]));
@@ -67,12 +77,16 @@ it("rejects omitted inherited or composed CSS despite matching published files a
     const component = manifest.components.find((component: { name: string }) => component.name === name);
     assert.ok(component.cssDependencies.length > 1, name);
     component.cssDependencies = [component.cssAsset];
-    fs.writeFileSync(path.join(dist, "manifest.json"), JSON.stringify(manifest));
-    fs.writeFileSync(path.join(dist, "asset-manifest.json"), JSON.stringify(buildAssetManifest(dist)));
-    for (const file of ["manifest.json", "asset-manifest.json"]) {
-      fs.copyFileSync(path.join(dist, file), path.join(fixture, "packages/ui/dist", file));
-    }
+    replaceArtifact(fixture, "manifest.json", JSON.stringify(manifest));
     await assert.rejects(measureFixture(fixture), new RegExp(`Built stylesheet dependencies disagree with UI source: ${name}`));
+  }
+});
+
+it("rejects a changed or omitted component subpath binding even with matching asset digests", async (test) => {
+  const fixture = copyFixture(test);
+  for (const exports of ["Button, IconButton as default", "Button as default"]) {
+    replaceArtifact(fixture, "esm/subpaths/Button.js", `export { ${exports} } from "../controls.js";\n`);
+    await assert.rejects(measureFixture(fixture), /Invalid component subpath bindings: vespoli-ui\/Button/);
   }
 });
 

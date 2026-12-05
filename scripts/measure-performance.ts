@@ -283,6 +283,27 @@ function readPublication(root: string, files: Map<string, Buffer>): Map<string, 
   return exports;
 }
 
+function verifyComponentSubpath(files: Map<string, Buffer>, name: string, sourceFile: string): void {
+  const file = `esm/subpaths/${name}.js`;
+  const syntax = ts.createSourceFile(file, readAsset(files, file).toString("utf8"), ts.ScriptTarget.Latest);
+  const [declaration] = syntax.statements;
+  const stem = path.posix.basename(sourceFile, path.posix.extname(sourceFile));
+  const expectedTargets = [`../${stem}.js`, `../${stem}/${name}.js`];
+  if (syntax.statements.length !== 1 || !declaration || !ts.isExportDeclaration(declaration) ||
+      declaration.isTypeOnly || declaration.attributes ||
+      !declaration.moduleSpecifier || !ts.isStringLiteral(declaration.moduleSpecifier) ||
+      !expectedTargets.includes(declaration.moduleSpecifier.text) ||
+      !declaration.exportClause || !ts.isNamedExports(declaration.exportClause)) {
+    throw new Error(`Invalid component subpath bindings: vespoli-ui/${name}`);
+  }
+  const exports = declaration.exportClause.elements;
+  if (exports.length !== 2 || exports.some((entry) => entry.isTypeOnly || (entry.propertyName ?? entry.name).text !== name) ||
+      !exports.some((entry) => entry.name.text === name) || !exports.some((entry) => entry.name.text === "default")) {
+    throw new Error(`Invalid component subpath bindings: vespoli-ui/${name}`);
+  }
+  readAsset(files, path.posix.join(path.posix.dirname(file), declaration.moduleSpecifier.text));
+}
+
 export async function measurePerformance(root: string, revision: string, rustc: string, cargo: string): Promise<PerformanceMeasurement> {
   if (!/^[a-f0-9]{40}$/.test(revision) || !/^rustc \S/.test(rustc) || !/^cargo \S/.test(cargo)) {
     throw new Error("Provide a full revision SHA and the build's rustc and cargo version outputs");
@@ -331,6 +352,7 @@ export async function measurePerformance(root: string, revision: string, rustc: 
   for (const component of manifest.components) {
     const css = `css/${component.name}.css`;
     const publishedSubpath = exports.get(`./${component.name}`);
+    verifyComponentSubpath(files, component.name, source.get(component.name)!.file);
     if (component.cssAsset !== `vespoli-ui/${css}` || component.importPath !== `vespoli-ui/${component.name}` ||
         !Array.isArray(component.cssDependencies) || !component.cssDependencies.includes(component.cssAsset) ||
         publishedSubpath?.some((target) => target !== `./dist/esm/subpaths/${component.name}.js`)) {
