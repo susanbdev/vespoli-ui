@@ -7,12 +7,18 @@ import { gzipSync } from "node:zlib";
 import { build, version as esbuildVersion } from "esbuild";
 import type { Plugin } from "esbuild";
 import ts from "typescript";
+import { compileModule, toKebab } from "../packages/styled-compiler/src/ast-pass.ts";
+import type { ComponentAst } from "../packages/styled-compiler/src/ast-pass.ts";
+import { buildAgentManifest } from "../packages/styled-compiler/src/css-builder.ts";
+import type { ExplicitSpecInput } from "../packages/styled-compiler/src/css-builder.ts";
 import type { AssetManifestDoc, ManifestDoc } from "../packages/styled-compiler/src/manifests.ts";
 import { FOUNDATION_ORDER, resolveComponentStylesheets } from "../packages/styled-compiler/src/style-retention.ts";
 import { PERFORMANCE_BUNDLER, PERFORMANCE_COMPRESSION } from "./compare-performance.ts";
 import type { AssetMeasurement, PerformanceMeasurement } from "./compare-performance.ts";
 
 const ROOT_ENTRY = "esm/index.js";
+const UI_SOURCE = "packages/ui/src";
+const PUBLIC_SUBPATHS = { a11y: "a11y.ts", transitions: "transitions.ts", canvas: "canvas.tsx" } as const;
 const REFERENCE = "packages/ui/REFERENCE.md";
 const DOCS = "packages/docs/dist/reference";
 const COMPONENT = /^[A-Z][A-Za-z0-9]*$/;
@@ -148,20 +154,25 @@ function splitCssAsset(specifier: string): string {
   return specifier.slice("vespoli-ui/".length);
 }
 
-function readSourceExports(root: string): string[] {
-  const index = requirePath(root, "packages/ui/src/index.ts", false);
+function readSourceExports(root: string) {
+  const index = requirePath(root, `${UI_SOURCE}/index.ts`, false);
   const source = ts.createSourceFile("index.ts", fs.readFileSync(index, "utf8"), ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
-  const names = new Set<string>();
+  const exports = new Map<string, { file: string; identifier: string }>();
   for (const statement of source.statements) {
     if (ts.isExportDeclaration(statement)) {
       if (statement.isTypeOnly) continue;
       if (!statement.exportClause || !ts.isNamedExports(statement.exportClause)) {
         throw new Error("Expected explicit named runtime exports in the UI source index");
       }
+      const specifier = statement.moduleSpecifier;
+      const file = specifier && ts.isStringLiteral(specifier) ? specifier.text : "./index.ts";
+      if (!/^\.\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.tsx?$/.test(file)) {
+        throw new Error("Expected a local TypeScript source module in the UI source index");
+      }
       for (const element of statement.exportClause.elements) {
         if (element.isTypeOnly) continue;
-        if (names.has(element.name.text)) throw new Error(`Duplicate UI runtime export: ${element.name.text}`);
-        names.add(element.name.text);
+        if (exports.has(element.name.text)) throw new Error(`Duplicate UI runtime export: ${element.name.text}`);
+        exports.set(element.name.text, { file: file.slice(2), identifier: (element.propertyName ?? element.name).text });
       }
     } else if (ts.isExportAssignment(statement) ||
       (ts.canHaveModifiers(statement) && ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))) {
@@ -170,7 +181,68 @@ function readSourceExports(root: string): string[] {
       }
     }
   }
-  return [...names].sort();
+  return exports;
+}
+
+function readStyleGraph(root: string, source: ReturnType<typeof readSourceExports>, components: readonly string[]): ManifestDoc {
+  const modules = new Map<string, Map<string, string>>();
+  const classOwners = new Map(components.map((name) => [`vui-${toKebab(name)}`, name]));
+  for (const name of components) {
+    const { file, identifier } = source.get(name)!;
+    const exports = modules.get(file) ?? new Map();
+    exports.set(identifier, name);
+    modules.set(file, exports);
+  }
+  const styled: ComponentAst[] = [];
+  const composed: ExplicitSpecInput[] = [];
+  for (const [file, exports] of modules) {
+    const text = fs.readFileSync(requirePath(root, `${UI_SOURCE}/${file}`, false), "utf8");
+    const stem = path.posix.basename(file, path.posix.extname(file));
+    const compiled = compileModule(text, stem, { isUiPackage: true });
+    if (compiled.diagnostics.length) throw new Error(`Cannot derive the stylesheet graph for ${file}`);
+    styled.push(...compiled.components);
+    const syntax = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
+    const componentNames = new Map(exports);
+    for (const statement of syntax.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
+          !statement.moduleSpecifier.text.startsWith(".") || statement.importClause?.isTypeOnly) continue;
+      const bindings = statement.importClause?.namedBindings;
+      if (!bindings || !ts.isNamedImports(bindings)) continue;
+      const target = modules.get(path.posix.join(path.posix.dirname(file), statement.moduleSpecifier.text));
+      for (const binding of bindings.elements) {
+        const name = target?.get((binding.propertyName ?? binding.name).text);
+        if (name && !binding.isTypeOnly) componentNames.set(binding.name.text, name);
+      }
+    }
+    for (const statement of syntax.statements) {
+      const declarations = ts.isFunctionDeclaration(statement) ? [statement]
+        : ts.isVariableStatement(statement) ? statement.declarationList.declarations : [];
+      for (const declaration of declarations) {
+        const name = declaration.name && ts.isIdentifier(declaration.name) ? exports.get(declaration.name.text) : undefined;
+        if (!name) continue;
+        const dependencies = new Set<string>();
+        const visit = (node: ts.Node): void => {
+          if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName)) {
+            const dependency = componentNames.get(node.tagName.text);
+            if (dependency && dependency !== name) dependencies.add(dependency);
+          }
+          if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name) && node.name.text === "className") {
+            const value = node.initializer && ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer;
+            if (value && ts.isStringLiteralLike(value)) {
+              for (const css of value.text.split(/\s+/)) {
+                const dependency = classOwners.get(css.split("--")[0]!);
+                if (dependency && dependency !== name) dependencies.add(dependency);
+              }
+            }
+          }
+          ts.forEachChild(node, visit);
+        };
+        visit(declaration);
+        composed.push({ name, module: stem, tag: "", styleProps: [], scssVars: [], composedComponents: [...dependencies] });
+      }
+    }
+  }
+  return buildAgentManifest(styled, composed).manifest;
 }
 
 function readPublication(root: string, files: Map<string, Buffer>): Map<string, string[]> {
@@ -228,7 +300,8 @@ export async function measurePerformance(root: string, revision: string, rustc: 
   const subpaths = [...files.keys()].filter((file) => /^esm\/subpaths\/[^/]+\.js$/.test(file)).sort();
   const plugin = confineBundle(files);
   const aggregate = await bundle(`export * from "./${ROOT_ENTRY}";`, "js", plugin);
-  const sourceExports = readSourceExports(root);
+  const source = readSourceExports(root);
+  const sourceExports = [...source.keys()].sort();
   if (JSON.stringify(sourceExports) !== JSON.stringify(aggregate.exports.sort())) {
     throw new Error("Built runtime exports disagree with the UI source index");
   }
@@ -238,7 +311,22 @@ export async function measurePerformance(root: string, revision: string, rustc: 
       JSON.stringify(subpaths) !== JSON.stringify(components.map((name) => `esm/subpaths/${name}.js`))) {
     throw new Error("Component inventory disagrees with emitted package exports");
   }
+  for (const [name, sourceFile] of Object.entries(PUBLIC_SUBPATHS)) {
+    const targets = exports.get(`./${name}`);
+    const expected = [...source.values()].filter(({ file }) => file === sourceFile).map(({ identifier }) => identifier).sort();
+    if (!targets?.length || !expected.length || targets.some((target) => !/^\.\/dist\/.+\.[cm]?js$/.test(target))) {
+      throw new Error(`Missing public runtime entry: vespoli-ui/${name}`);
+    }
+    for (const target of new Set(targets)) {
+      const result = await bundle(`export * from ${JSON.stringify(target.replace(/^\.\/dist\//, "./"))};`, "js", plugin);
+      if (JSON.stringify(expected) !== JSON.stringify(result.exports.sort())) {
+        throw new Error(`Built runtime exports disagree with the UI source: vespoli-ui/${name}`);
+      }
+    }
+  }
 
+  const styleGraph = readStyleGraph(root, source, components);
+  const styleDependencies = new Map(styleGraph.components.map(({ name, cssDependencies }) => [name, cssDependencies]));
   const cssFiles = new Set<string>();
   for (const component of manifest.components) {
     const css = `css/${component.name}.css`;
@@ -247,6 +335,9 @@ export async function measurePerformance(root: string, revision: string, rustc: 
         !Array.isArray(component.cssDependencies) || !component.cssDependencies.includes(component.cssAsset) ||
         publishedSubpath?.some((target) => target !== `./dist/esm/subpaths/${component.name}.js`)) {
       throw new Error(`Inconsistent public component assets: ${component.name}`);
+    }
+    if (JSON.stringify(styleDependencies.get(component.name)) !== JSON.stringify(component.cssDependencies)) {
+      throw new Error(`Built stylesheet dependencies disagree with UI source: ${component.name}`);
     }
     for (const dependency of component.cssDependencies) readAsset(files, splitCssAsset(dependency));
     cssFiles.add(css);
@@ -268,9 +359,11 @@ export async function measurePerformance(root: string, revision: string, rustc: 
     record("aggregate:js", "aggregate", aggregate.content),
     record(`reference:${REFERENCE}`, "reference", fs.readFileSync(requirePath(root, REFERENCE, false)))
   ];
+  const componentScss = new Map(components.map((name) => [`scss/components/_${toKebab(name)}.scss`, name]));
   for (const [key, bytes] of files) {
-    if (key !== "styles.css" && !cssFiles.has(key) && /\.(?:css|[cm]?js|woff2)$/.test(key)) {
-      const component = /^esm\/[^/]+\/([^/]+)\.js$/.exec(key)?.[1];
+    if (key !== "asset-manifest.json" && key !== "styles.css" && !cssFiles.has(key)) {
+      const component = componentScss.get(key) ?? /^esm\/[^/]+\/([^/]+)\.js$/.exec(key)?.[1]
+        ?? /^manifests\/([^/]+)\.json$/.exec(key)?.[1];
       if (component && components.includes(component)) {
         assets.push(record(`component:${component}:asset:${key}`, "component", bytes));
       } else {
@@ -288,7 +381,7 @@ export async function measurePerformance(root: string, revision: string, rustc: 
     const fixture = WORKLOADS[workload];
     const names = extra ? [...fixture.components, extra] : fixture.components;
     if (names.some((name) => !components.includes(name))) throw new Error(`Incomplete ${workload} workload components`);
-    const cssEntry = resolveComponentStylesheets(names, { foundations: FOUNDATION_ORDER, manifest })
+    const cssEntry = resolveComponentStylesheets(names, { foundations: FOUNDATION_ORDER, manifest: styleGraph })
       .map((asset) => `@import "./${splitCssAsset(asset)}";`).join("\n");
     const extraExport = extra ? `\nexport { ${extra} as Extra } from "./${ROOT_ENTRY}";` : "";
     const [js, css] = await Promise.all([bundle(fixture.entry + extraExport, "js", plugin), bundle(cssEntry, "css", plugin)]);

@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { toKebab } from "../packages/styled-compiler/src/ast-pass.ts";
 
 export const PERFORMANCE_COMPRESSION = { algorithm: "gzip", level: 9 } as const;
 export const PERFORMANCE_BUNDLER = {
@@ -78,8 +79,6 @@ const FIXED_ASSETS: Readonly<Record<string, AssetMeasurement["kind"]>> = {
   "asset:css/motion.css": "shared",
   "asset:css/utilities.css": "shared",
   "asset:esm/index.js": "shared",
-  "asset:esm/a11y.js": "shared",
-  "asset:esm/transitions.js": "shared",
   "asset:fonts/vui-glyphs.woff2": "shared",
   "reference:packages/ui/REFERENCE.md": "reference",
   [`${REFERENCE_PREFIX}INDEX.md`]: "reference",
@@ -95,7 +94,7 @@ const FIXED_ASSETS: Readonly<Record<string, AssetMeasurement["kind"]>> = {
 
 const SAFE_ASSET_PATH = /^(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
 const COMPONENT_NAME = /^[A-Z][A-Za-z0-9_]*$/;
-const COMPONENT_ASSET = /^component:([A-Z][A-Za-z0-9_]*):asset:(esm\/.+\.js)$/;
+const COMPONENT_ASSET = /^component:([A-Z][A-Za-z0-9_]*):asset:(.+)$/;
 const REVISION = /^[a-f0-9]{40}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
 const CONFIGURATION_KEY = /^[A-Za-z][A-Za-z0-9]*$/;
@@ -157,6 +156,14 @@ function listExpectedAssets(components: Set<string>): Map<string, AssetMeasureme
   return expected;
 }
 
+function isComponentPath(name: string, path: string): boolean {
+  return SAFE_ASSET_PATH.test(path) && (
+    (path.startsWith("esm/") && path.endsWith(`/${name}.js`)) ||
+    path === `scss/components/_${toKebab(name)}.scss` ||
+    path === `manifests/${name}.json`
+  );
+}
+
 function readAsset(
   value: unknown,
   expected: ReadonlyMap<string, AssetMeasurement["kind"]>,
@@ -174,8 +181,7 @@ function readAsset(
     expectedKind = "reference";
   }
   const [, name, path] = COMPONENT_ASSET.exec(id) ?? [];
-  if (name && path && expected.has(`component:${name}:js`) &&
-      SAFE_ASSET_PATH.test(path) && path.endsWith(`/${name}.js`)) {
+  if (name && path && expected.has(`component:${name}:js`) && isComponentPath(name, path)) {
     expectedKind = "component";
   }
   if (expectedKind === undefined || kind !== expectedKind) {
@@ -236,11 +242,9 @@ function readMeasurement(value: unknown, revision: string, side: string) {
 }
 
 function compareSize(base: number | undefined, candidate: number | undefined): SizeDelta {
-  // The absent side of an observed addition/removal has no measured size.
+  // An observed removal accounts for the full cost of the old asset identity.
   const bytes = candidate === undefined ? -base! : base === undefined ? candidate : candidate - base;
-  const percent = base === undefined || base === 0 || candidate === undefined
-    ? null
-    : (bytes / base) * 100;
+  const percent = base === undefined || base === 0 ? null : (bytes / base) * 100;
   return { bytes: bytes === 0 ? 0 : bytes, percent };
 }
 

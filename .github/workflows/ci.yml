@@ -78,4 +78,11 @@ jobs:
           cd "$RUNNER_TEMP/vui-harness"
           node scripts/report-performance.ts "$GITHUB_WORKSPACE" "$BASE_SHA" "$CANDIDATE_SHA" \
             "$RUNNER_TEMP/vui-node" "$RUNNER_TEMP/vui-performance" "$VUI_HARNESS_SHA"
-          cat "$RUNNER_TEMP/vui-performance/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish measurement evidence
+        if: always()
+        run: |
+          summary="$RUNNER_TEMP/vui-performance/summary.md"
+          if test -f "$summary"; then
+            cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+          fi

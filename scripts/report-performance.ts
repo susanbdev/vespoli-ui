@@ -10,6 +10,8 @@ import "./require-node.mjs";
 const HARNESS_ROOT = path.resolve(import.meta.dirname, "..");
 const BUILD_IMAGE = "docker.io/library/rust@sha256:544d4010f765adba2f996d292a7c7e17ba6e980e9e55752568d861fa292bd601";
 const GENERATED_REFERENCE = "packages/ui/REFERENCE.md";
+const NO_PROXY_ENV = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "FTP_PROXY", "NO_PROXY"]
+  .flatMap((name) => ["--env", `${name}=`, "--env", `${name.toLowerCase()}=`]);
 
 function git(repo: string, args: string[]): string {
   return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
@@ -65,6 +67,7 @@ function buildRevision(repo: string, revision: string, nodeRoot: string, output:
       "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
       "--user", `${process.getuid!()}:${process.getgid!()}`, "--workdir", "/source",
       "--env", "HOME=/source", "--env", "CARGO_BUILD_JOBS=1",
+      ...NO_PROXY_ENV,
       "--mount", `type=bind,src=${source},dst=/source`,
       "--mount", `type=bind,src=${path.join(HARNESS_ROOT, "node_modules")},dst=/source/node_modules,readonly`,
       "--mount", `type=bind,src=${nodeRoot},dst=/opt/vui-node,readonly`,
@@ -94,6 +97,32 @@ function collectRevision(source: string, revision: string, rustc: string, cargo:
   }
 }
 
+function readLogExcerpt(log: string): string {
+  const fd = fs.openSync(log, "r");
+  try {
+    const size = fs.fstatSync(fd).size;
+    const excerpt = Buffer.alloc(Math.min(size, 8192));
+    const offset = size - excerpt.length;
+    fs.readSync(fd, excerpt, 0, excerpt.length, offset);
+    return (offset ? "[Earlier log output omitted]\n" : "") + excerpt.toString("utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function writeFailure(output: string, error: unknown): void {
+  const summary = ["## VUI relative performance", "", "Comparison incomplete.", ""];
+  const diagnostic = String(error).replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, " ");
+  summary.push(...diagnostic.split("\n").map((line) => `    ${line}`), "");
+  for (const name of ["base-build", "base-measurement", "candidate-build", "candidate-measurement"]) {
+    const log = path.join(output, `${name}.log`);
+    if (!fs.existsSync(log)) continue;
+    const excerpt = readLogExcerpt(log).replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, " ");
+    if (excerpt.trim()) summary.push(`### ${name}`, "", ...excerpt.split("\n").map((line) => `    ${line}`), "");
+  }
+  fs.writeFileSync(path.join(output, "summary.md"), summary.join("\n"));
+}
+
 const [repoArg, base, candidate, nodeArg, outputArg, harness, ...rest] = process.argv.slice(2);
 assert.ok(repoArg && base && candidate && nodeArg && outputArg && harness && rest.length === 0,
   "Usage: node scripts/report-performance.ts REPOSITORY BASE_SHA CANDIDATE_SHA NODE_ROOT OUTPUT_DIR HARNESS_SHA");
@@ -106,21 +135,27 @@ verifySource(HARNESS_ROOT, listSource(repo, harness));
 fs.mkdirSync(output);
 assert.equal(fs.realpathSync(output), output, "Use an output path without symlinks");
 
-const versions = execFileSync("docker", [
-  "run", "--rm", "--platform", "linux/amd64", "--network", "none", "--read-only",
-  "--cap-drop", "ALL", "--security-opt", "no-new-privileges", BUILD_IMAGE,
-  "sh", "-ec", "rustc --version; cargo --version"
-], { encoding: "utf8" }).trim().split("\n");
-const [rustc, cargo] = versions;
-assert.ok(rustc?.startsWith("rustc 1.100.1 ") && cargo?.startsWith("cargo 1.100.1 "), "Unexpected Rust toolchain");
+let report: ReturnType<typeof comparePerformance>;
+try {
+  const [rustc, cargo] = execFileSync("docker", [
+    "run", "--rm", "--platform", "linux/amd64", "--network", "none", "--read-only",
+    "--cap-drop", "ALL", "--security-opt", "no-new-privileges", BUILD_IMAGE,
+    "sh", "-ec", "rustc --version; cargo --version"
+  ], { encoding: "utf8" }).trim().split("\n");
+  assert.ok(rustc?.startsWith("rustc 1.100.1 ") && cargo?.startsWith("cargo 1.100.1 "), "Unexpected Rust toolchain");
 
-const baseSource = buildRevision(repo, base, nodeRoot, output, "base");
-const baseEvidence = collectRevision(baseSource, base, rustc, cargo, path.join(output, "base-measurement.log"));
-fs.writeFileSync(path.join(output, "base.json"), JSON.stringify(baseEvidence, null, 2) + "\n");
-const candidateSource = buildRevision(repo, candidate, nodeRoot, output, "candidate");
-const candidateEvidence = collectRevision(candidateSource, candidate, rustc, cargo, path.join(output, "candidate-measurement.log"));
-fs.writeFileSync(path.join(output, "candidate.json"), JSON.stringify(candidateEvidence, null, 2) + "\n");
-const report = comparePerformance(baseEvidence, candidateEvidence, { base, candidate });
+  const baseSource = buildRevision(repo, base, nodeRoot, output, "base");
+  const baseEvidence = collectRevision(baseSource, base, rustc, cargo, path.join(output, "base-measurement.log"));
+  fs.writeFileSync(path.join(output, "base.json"), JSON.stringify(baseEvidence, null, 2) + "\n");
+  const candidateSource = buildRevision(repo, candidate, nodeRoot, output, "candidate");
+  const candidateEvidence = collectRevision(candidateSource, candidate, rustc, cargo, path.join(output, "candidate-measurement.log"));
+  fs.writeFileSync(path.join(output, "candidate.json"), JSON.stringify(candidateEvidence, null, 2) + "\n");
+  report = comparePerformance(baseEvidence, candidateEvidence, { base, candidate });
+} catch (error) {
+  writeFailure(output, error);
+  console.error(`Performance comparison incomplete. See ${path.join(output, "summary.md")}.`);
+  process.exit(1);
+}
 fs.writeFileSync(path.join(output, "comparison.json"), JSON.stringify({ harness, buildImage: BUILD_IMAGE, ...report }, null, 2) + "\n");
 
 const summary = [
@@ -129,7 +164,6 @@ const summary = [
   `- Base: \`${base}\``,
   `- Candidate: \`${candidate}\``,
   `- Measurement harness: \`${harness}\``,
-  `- Node: \`${process.version}\`; Rust: \`${rustc}\`; Cargo: \`${cargo}\``,
   `- Build image: \`${BUILD_IMAGE}\``,
   `- Compared assets: ${report.assets.length}`,
   "",
@@ -139,16 +173,28 @@ const summary = [
 if (harness !== base) {
   summary.push("The selected measurement harness is outside the PR base and requires independent verification.", "");
 }
+function formatDelta(value: number): string {
+  return value > 0 ? `+${value}` : String(value);
+}
+
 summary.push(
-  `Gzip level ${report.configuration.compression.level}. Sizes and deltas are bytes.`,
+  "Sizes and deltas are bytes. Marginal costs use the corresponding consumer workload as the baseline.",
   `Assets flagged for review: ${report.assets.filter((asset) => asset.requiresReview).length}.`,
   "",
-  "| Asset | Status | Raw base | Raw candidate | Raw delta | Gzip base | Gzip candidate | Gzip delta | Gzip % | Marginal gzip base | Marginal gzip candidate | Review |",
-  "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
+  "```json",
+  JSON.stringify(report.configuration, null, 2),
+  "```",
+  "",
+  "| Asset | Status | Raw base | Raw candidate | Raw delta | Raw % | Gzip base | Gzip candidate | Gzip delta | Gzip % | Marginal gzip base | Marginal gzip candidate | Review |",
+  "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
 );
 for (const asset of report.assets) {
-  summary.push(`| ${asset.id} | ${asset.status} | ${asset.base?.bytes ?? ""} | ${asset.candidate?.bytes ?? ""} | ${asset.rawDelta.bytes} | ${asset.base?.gzipBytes ?? ""} | ${asset.candidate?.gzipBytes ?? ""} | ${asset.gzipDelta.bytes} | ${asset.gzipDelta.percent?.toFixed(2) ?? ""} | ${asset.marginalGzipBytes?.base ?? ""} | ${asset.marginalGzipBytes?.candidate ?? ""} | ${asset.requiresReview ? "Required" : ""} |`);
+  summary.push(`| ${asset.id} | ${asset.status} | ${asset.base?.bytes ?? ""} | ${asset.candidate?.bytes ?? ""} | ${formatDelta(asset.rawDelta.bytes)} | ${asset.rawDelta.percent?.toFixed(2) ?? ""} | ${asset.base?.gzipBytes ?? ""} | ${asset.candidate?.gzipBytes ?? ""} | ${formatDelta(asset.gzipDelta.bytes)} | ${asset.gzipDelta.percent?.toFixed(2) ?? ""} | ${asset.marginalGzipBytes?.base ?? ""} | ${asset.marginalGzipBytes?.candidate ?? ""} | ${asset.requiresReview ? "Required" : ""} |`);
 }
-summary.push("");
+summary.push("", "<details>", "<summary>Asset SHA-256 digests</summary>", "", "| Asset | Base | Candidate |", "| --- | --- | --- |");
+for (const asset of report.assets) {
+  summary.push(`| ${asset.id} | ${asset.base?.sha256 ?? ""} | ${asset.candidate?.sha256 ?? ""} |`);
+}
+summary.push("", "</details>", "");
 fs.writeFileSync(path.join(output, "summary.md"), summary.join("\n"));
 console.log(`Compared ${report.assets.length} assets. Evidence: ${output}`);

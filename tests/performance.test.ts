@@ -136,7 +136,8 @@ describe("relative performance measurements", () => {
       assert.ok(removed && added);
       assert.equal(removed.status, "removal");
       assert.equal(removed.candidate, null);
-      assert.deepEqual(removed.gzipDelta, { bytes: -500, percent: null });
+      assert.deepEqual(removed.rawDelta, { bytes: -1_000, percent: -100 });
+      assert.deepEqual(removed.gzipDelta, { bytes: -500, percent: -100 });
       assert.equal(added.status, "addition");
       assert.equal(added.base, null);
       assert.deepEqual(added.gzipDelta, { bytes: 500, percent: null });
@@ -194,6 +195,27 @@ describe("relative performance measurements", () => {
     ]);
   });
 
+  it("attributes generated partials and manifests to their owning component", () => {
+    const scss = "component:Card:asset:scss/components/_card.scss";
+    const metadata = "component:Card:asset:manifests/Card.json";
+    const previous = {
+      ...base,
+      assets: [...base.assets, createAsset(scss, "component", 100), createAsset(metadata, "component", 100)]
+    };
+    const next = {
+      ...candidate,
+      assets: [...candidate.assets, createAsset(scss, "component", 165), createAsset(metadata, "component", 165)]
+    };
+    const rows = comparePerformance(previous, next, REVISIONS).assets;
+    assert.deepEqual(rows.filter(({ requiresReview }) => requiresReview).map(({ id }) => id), [metadata, scss]);
+
+    const mislabeled = {
+      ...next,
+      assets: [...next.assets, createAsset("component:Card:asset:manifests/Button.json", "component", 200)]
+    };
+    assert.throws(() => comparePerformance(previous, mislabeled, REVISIONS), /asset identity or classification/);
+  });
+
   it("does not flag aggregate and documentation growth as a review threshold violation", () => {
     const changed = ["aggregate:css", "aggregate:js", REFERENCE, DOC].reduce(
       (result, id) => resizeAsset(result, id, 100_000), candidate
@@ -214,16 +236,36 @@ describe("relative performance measurements", () => {
     assert.equal(asset.requiresReview, true);
   });
 
-  it("reports a renamed path as one removal and one addition", () => {
-    const oldAsset = candidate.assets.find(({ id }) => id === "asset:css/theme.css");
-    assert.ok(oldAsset);
-    const newAsset = { ...oldAsset, id: "asset:css/theme-dark.css" };
-    const renamed = { ...candidate, assets: [...candidate.assets.filter((asset) => asset !== oldAsset), newAsset] };
-    const report = comparePerformance(base, renamed, REVISIONS);
-    const paths = report.assets.filter(({ id }) => id === oldAsset.id || id === newAsset.id);
-    assert.deepEqual(paths.map(({ id, status }) => [id, status]), [
-      [newAsset.id, "addition"], [oldAsset.id, "removal"]
+  it("reports renamed physical modules as paired removals and additions", () => {
+    const paths = new Map([
+      ["asset:esm/a11y.js", "asset:esm/accessibility.js"],
+      ["asset:esm/transitions.js", "asset:esm/motion.js"]
     ]);
+    const renamed = {
+      ...candidate,
+      assets: candidate.assets.map((asset) => ({ ...asset, id: paths.get(asset.id) ?? asset.id }))
+    };
+    const rows = new Map(comparePerformance(base, renamed, REVISIONS).assets.map((row) => [row.id, row]));
+    for (const [oldId, newId] of paths) {
+      const removed = rows.get(oldId);
+      const added = rows.get(newId);
+      assert.ok(removed && added);
+      assert.equal(removed.status, "removal");
+      assert.equal(removed.candidate, null);
+      assert.deepEqual(removed.gzipDelta, { bytes: -500, percent: -100 });
+      assert.equal(added.status, "addition");
+      assert.equal(added.base, null);
+      assert.deepEqual(added.gzipDelta, { bytes: 500, percent: null });
+    }
+  });
+
+  it("keeps percentage undefined when removing an observed zero-sized asset", () => {
+    const zero = resizeAsset(base, "asset:css/theme.css", 0);
+    const absent = { ...candidate, assets: candidate.assets.filter(({ id }) => id !== "asset:css/theme.css") };
+    const row = comparePerformance(zero, absent, REVISIONS).assets.find(({ id }) => id === "asset:css/theme.css");
+    assert.ok(row);
+    assert.equal(row.status, "removal");
+    assert.deepEqual(row.gzipDelta, { bytes: 0, percent: null });
   });
 
   it("rejects missing, incomplete, and wrongly attributed comparison evidence", () => {
