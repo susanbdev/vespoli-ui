@@ -16,11 +16,7 @@ const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "..");
 
 interface Budgets {
-  stylesCssGzipMaxBytes: number;
   glyphFontMaxBytes: number;
-  buttonJsGzipMaxBytes: number;
-  virtualSpacerCssMaxBytes: number;
-  agentMdMaxBytes: number;
   primitiveMountP95MaxMs: number;
   table500RowSelectionMaxRerenders: number;
   table500UnchangedRerenders: number;
@@ -42,19 +38,9 @@ export async function runBenchmarkSuite(): Promise<void> {
   const failures: string[] = [];
 
   // 1. Bundle Budgets
-  if (stats.stylesCssGzipBytes > budgets.stylesCssGzipMaxBytes) {
-    failures.push(
-      `styles.css gzip (${stats.stylesCssGzipBytes} B) > budget (${budgets.stylesCssGzipMaxBytes} B)`
-    );
-  }
   if (stats.woff2Bytes > budgets.glyphFontMaxBytes) {
     failures.push(
       `vui-glyphs.woff2 (${stats.woff2Bytes} B) > budget (${budgets.glyphFontMaxBytes} B)`
-    );
-  }
-  if (stats.buttonGzipBytes > budgets.buttonJsGzipMaxBytes) {
-    failures.push(
-      `Button.js gzip (${stats.buttonGzipBytes} B) > budget (${budgets.buttonJsGzipMaxBytes} B)`
     );
   }
 
@@ -238,7 +224,7 @@ export async function runBenchmarkSuite(): Promise<void> {
   }
 
   console.log(
-    `[bench] PASS | styles.css=${stats.stylesCssGzipBytes}B/${budgets.stylesCssGzipMaxBytes}B | woff2=${stats.woff2Bytes}B/${budgets.glyphFontMaxBytes}B | Button=${stats.buttonGzipBytes}B/${budgets.buttonJsGzipMaxBytes}B | mount_p95=${p95MountMs.toFixed(2)}ms | table500_rerenders=${rowRerenders} | canvas100k_commits=${commitsDuringTransition} (${effectiveFps}fps) | csp_violations=0 | a11y_violations=0`
+    `[bench] PASS | styles.css=${stats.stylesCssGzipBytes}B | woff2=${stats.woff2Bytes}B/${budgets.glyphFontMaxBytes}B | Button=${stats.buttonGzipBytes}B | mount_p95=${p95MountMs.toFixed(2)}ms | table500_rerenders=${rowRerenders} | canvas100k_commits=${commitsDuringTransition} (${effectiveFps}fps) | csp_violations=0 | a11y_violations=0`
   );
 }
 

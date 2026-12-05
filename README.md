@@ -37,7 +37,7 @@ The historical canvas throughput figure measures interpolation in a synthetic ha
 
 ### V1 size budget decision
 
-Effective 2026-12-04, the owner approved the following release ceilings. The executable values in `bench/budgets.json` already match the decision. All other release requirements continue to apply.
+Historical decision (2026-12-04): the following ceilings applied to V1 acceptance. Effective 2026-12-05, aggregate CSS and reference size, individual component CSS, Button JS and VirtualSpacer CSS are telemetry rather than fixed acceptance ceilings. Existing non-size verification gates, glyph font limits and consumer workload budgets remain in force. Review baseline-relative growth and justify material increases.
 
 | Metric | Acceptance candidate measurement | Approved ceiling | Original optimization target |
 | :--- | ---: | ---: | ---: |

@@ -35,3 +35,7 @@
 ## 3. Verification Gate
 
 Every change MUST pass `./scripts/check` (`make check`), enforcing pure 7-bit ASCII hygiene across all tracked files, Org Naming Law, `CARGO_BUILD_JOBS=1 cargo fmt --check`, `CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets -- -D warnings`, `CARGO_BUILD_JOBS=1 cargo test --workspace --offline`, `scripts/check-package.ts`, `scripts/check-scss.ts`, `npm test` (`tests/*.test.ts`), and `bench/run-bench.ts`.
+
+## 4. Size and Growth Policy
+
+Effective 2026-12-05, aggregate library CSS and generated reference size are telemetry, not acceptance ceilings. Individual component CSS, Button JS and VirtualSpacer CSS size are measured rather than subject to fixed absolute ceilings. New functionality must remain efficient; review baseline-relative size changes and justify material growth. No shared byte allowance may block legitimate capability expansion. Preserve all seven laws and existing non-size verification gates, including the glyph font constraint. Consumer workload budgets remain in force. Standalone compiler and delivery research is deferred.
