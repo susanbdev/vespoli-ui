@@ -126,6 +126,16 @@ const EXPECTED_TAGS: Readonly<Record<string, string>> = {
   VirtualTable: "table"
 };
 
+const COMPATIBLE_FUNCTIONS = [
+  "allocateTransitionSlot", "appendSamples", "beginAsyncOrigin", "blitScrollColumn",
+  "cancelActiveTransition", "clearOrigin", "computeVirtualRange", "connectCanvas",
+  "createRingBuffer", "decimateMinMax", "decomposeOffset", "delegateRovingKey",
+  "filterOptions", "interpolateColumns", "morphClose", "morphOpen", "moveFocus",
+  "readOrigin", "readWindow", "recordOrigin", "releaseTransitionSlot",
+  "resolveComboboxKey", "resolveNextIndex", "restoreOriginFocus", "runMotion",
+  "sanitizeHref", "settleAsyncOrigin", "trackOrigin", "transitionTo", "validateWorkerUrl"
+];
+
 interface Declaration {
   readonly module: string;
   readonly names: readonly string[];
@@ -147,10 +157,17 @@ function parseDeclarations(source: string): Declaration[] {
 const declarations = parseDeclarations(
   fs.readFileSync(path.join(SRC_DIR, "index.ts"), "utf8")
 );
+const sourceModules = fs.readdirSync(SRC_DIR)
+  .filter((file) => /\.tsx?$/.test(file))
+  .map((file) => file.replace(/\.tsx?$/, ""))
+  .sort();
 
 describe("index -- public surface", () => {
-  it("parses a non-trivial declaration set from src/index.ts", () => {
-    assert.equal(declarations.length, 14, "one value re-export block per non-index module");
+  it("parses one value re-export block per non-index source module", () => {
+    assert.deepEqual(
+      declarations.map(({ module }) => module).sort(),
+      sourceModules.filter((module) => module !== "index")
+    );
     assert.ok(declarations.every((d) => d.names.length > 0));
   });
 
@@ -176,11 +193,14 @@ describe("index -- public surface", () => {
     }
   });
 
-  it("exposes 104 PascalCase primitives and only camelCase functions otherwise", () => {
+  it("preserves the public functions and exposes primitives in PascalCase", () => {
     const names = Object.keys(ui);
     const components = names.filter((n) => /^[A-Z]/.test(n));
     const functions = names.filter((n) => /^[a-z]/.test(n));
-    assert.equal(components.length, 104);
+    assert.deepEqual(components.sort(), Object.keys(EXPECTED_TAGS).sort());
+    for (const name of COMPATIBLE_FUNCTIONS) {
+      assert.ok(functions.includes(name), `missing public function ${name}`);
+    }
     assert.equal(components.length + functions.length, names.length);
     for (const name of components) {
       const value = ui[name];
@@ -193,7 +213,7 @@ describe("index -- public surface", () => {
     }
   });
 
-  it("renders all 66 primitives via react-dom/server and client DOM with honest semantic tags, refs, zero style, and zero vector markup", () => {
+  it("renders every primitive via react-dom/server and client DOM with honest semantic tags, refs, zero style, and zero vector markup", () => {
     const needsProps: Record<string, Record<string, unknown>> = {
       IconButton: { "aria-label": "x" },
       FacetItem: { facetKey: "k" },
@@ -433,12 +453,7 @@ describe("index -- public surface", () => {
 
 describe("index -- behavioral test coverage", () => {
   it("has a dedicated behavioral test file for every packages/ui/src module", () => {
-    const modules = fs
-      .readdirSync(SRC_DIR)
-      .filter((f) => /\.tsx?$/.test(f))
-      .map((f) => f.replace(/\.tsx?$/, ""));
-    assert.equal(modules.length, 15);
-    for (const module of modules) {
+    for (const module of sourceModules) {
       const file = path.join(THIS_DIR, `${module}.test.ts`);
       assert.ok(fs.existsSync(file), `missing tests/${module}.test.ts`);
       const body = fs.readFileSync(file, "utf8");

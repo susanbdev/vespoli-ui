@@ -104,7 +104,7 @@ describe("F-01 -- Standalone CSP-safe contract validation parity & fail-closed i
     assert.equal(/\beval\s*\(/.test(artifact.code), false);
     assert.equal(/\bFunction\b/.test(artifact.code), false);
 
-    // 2. Execute in Node.js 22
+    // 2. Execute in Node.js
     const nodeRegistry = await compileStandaloneValidatorRegistry(
       PARITY_VALIDATOR_INPUTS
     );

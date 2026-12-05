@@ -13,7 +13,6 @@ import {
 } from "./dom-harness.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(THIS_DIR, "..");
 
 interface Budgets {
   glyphFontMaxBytes: number;
@@ -37,10 +36,10 @@ export async function runBenchmarkSuite(): Promise<void> {
 
   const failures: string[] = [];
 
-  // 1. Bundle Budgets
-  if (stats.woff2Bytes > budgets.glyphFontMaxBytes) {
+  // 1. Architectural glyph-font limit
+  if (stats.woff2Bytes >= budgets.glyphFontMaxBytes) {
     failures.push(
-      `vui-glyphs.woff2 (${stats.woff2Bytes} B) > budget (${budgets.glyphFontMaxBytes} B)`
+      `vui-glyphs.woff2 (${stats.woff2Bytes} B) must be below ${budgets.glyphFontMaxBytes} B`
     );
   }
 
@@ -224,7 +223,7 @@ export async function runBenchmarkSuite(): Promise<void> {
   }
 
   console.log(
-    `[bench] PASS | styles.css=${stats.stylesCssGzipBytes}B | woff2=${stats.woff2Bytes}B/${budgets.glyphFontMaxBytes}B | Button=${stats.buttonGzipBytes}B | mount_p95=${p95MountMs.toFixed(2)}ms | table500_rerenders=${rowRerenders} | canvas100k_commits=${commitsDuringTransition} (${effectiveFps}fps) | csp_violations=0 | a11y_violations=0`
+    `[bench] PASS | styles.css gzip=${stats.stylesCssGzipBytes}B | woff2=${stats.woff2Bytes}B (limit <${budgets.glyphFontMaxBytes}B) | Button.js gzip=${stats.buttonGzipBytes}B | mount_p95=${p95MountMs.toFixed(2)}ms | table500_rerenders=${rowRerenders} | canvas100k_commits=${commitsDuringTransition} (${effectiveFps}fps) | csp_violations=0 | a11y_violations=0`
   );
 }
 

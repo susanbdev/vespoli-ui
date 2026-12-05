@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+version=24.22.3
+checksum=4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb
+destination="${1:?Specify a destination for the pinned Node installation}"
+[ "$(uname -sm)" = 'Linux x86_64' ]
+mkdir "$destination"
+archive="$destination/node.tar.xz"
+curl --fail --show-error --silent --location --retry 3 \
+  "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" --output "$archive"
+printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check
+tar -xJf "$archive" --strip-components=1 -C "$destination"
+rm "$archive"
+test "$("$destination/bin/node" --version)" = "v$version"

@@ -35,9 +35,9 @@
 
 The historical canvas throughput figure measures interpolation in a synthetic harness. The rendered frame-rate requirement requires a real OffscreenCanvas transition.
 
-### V1 size budget decision
+### Historical V1 release limits
 
-Historical decision (2026-12-04): the following ceilings applied to V1 acceptance. Effective 2026-12-05, aggregate CSS and reference size, individual component CSS, Button JS and VirtualSpacer CSS are telemetry rather than fixed acceptance ceilings. Existing non-size verification gates, glyph font limits and consumer workload budgets remain in force. Review baseline-relative growth and justify material increases.
+These limits applied to the December 4, 2026 V1 acceptance decision.
 
 | Metric | Acceptance candidate measurement | Approved ceiling | Original optimization target |
 | :--- | ---: | ---: | ---: |
@@ -45,6 +45,31 @@ Historical decision (2026-12-04): the following ceilings applied to V1 acceptanc
 | Generated `packages/ui/REFERENCE.md` | 4,914 B | 8,192 B | 3,072 B |
 
 Approval records are in [SUS-8](https://linear.app/susanb/issue/SUS-8/independent-acceptance-of-vui-v1), [SUS-21](https://linear.app/susanb/issue/SUS-21/prepare-vui-v1-release-evidence), and the [VUI V1 project](https://linear.app/susanb/project/vui-v1-08610483b340).
+
+## Pull request size review
+
+Compare the exact pull request base and candidate with the same build and measurement settings. The report records raw bytes and gzip level-9 bytes for aggregate CSS and JavaScript, standalone component CSS and JavaScript, shared assets, generated reference documentation, and Button and Table consumer workloads. Standalone bundles externalize React. Marginal consumer cost is the difference between the same workload with and without a component, after tree shaking and compression. Compressed sizes of standalone bundles cannot be added to predict the cost of a combined bundle.
+
+The provisional thresholds flag growth of an existing component above both 10% and 64 compressed bytes, and shared foundation growth above both 5% and 128 compressed bytes. Reviewers evaluate a new component by its standalone and consumer costs. The glyph font limit and consumer workload budgets remain hard gates.
+
+Record material growth explanations and independent review of the exact candidate in the pull request. The independent reviewer verifies the base, measurement settings, coverage, and results, including when the measurement tooling itself changes. Missing baseline evidence must be resolved before accepting the comparison.
+
+CI selects the measurement harness from the PR base when available. The first comparison uses a candidate harness that requires independent verification. The hosted report is evidence for the PR review.
+
+To reproduce a report on Linux x86-64 with Docker, use a clean export of the independently reviewed harness commit. Set `REPOSITORY` to the local repository containing both commits. Use absolute paths for the new `HARNESS_DIR`, `NODE_ROOT`, and `OUTPUT_DIR` directories. Use full commit IDs for `BASE_SHA`, `CANDIDATE_SHA`, and `HARNESS_SHA`.
+
+```sh
+mkdir "$HARNESS_DIR"
+git -C "$REPOSITORY" archive "$HARNESS_SHA" | tar -xf - -C "$HARNESS_DIR"
+cd "$HARNESS_DIR"
+sh scripts/install-node "$NODE_ROOT"
+export PATH="$NODE_ROOT/bin:$PATH"
+npm ci --ignore-scripts --no-audit --no-fund
+node scripts/report-performance.ts "$REPOSITORY" "$BASE_SHA" "$CANDIDATE_SHA" \
+  "$NODE_ROOT" "$OUTPUT_DIR" "$HARNESS_SHA"
+```
+
+The runner measures each Git snapshot in a network-disabled build using the same pinned Rust 1.100.1 image, Node.js version, and lockfile dependencies. The output includes build logs, per-revision JSON evidence, and the comparison report.
 
 ---
 
@@ -158,15 +183,15 @@ Full prop, element, and SCSS variable signatures are cataloged in [`packages/ui/
 - `crates/compiler` -- `#![forbid(unsafe_code)]` pure-Rust SCSS compiler, CSS minifier, WOFF2 subset glyph generator, and source-law auditor (`vui-compile`).
 - `packages/styled` -- `@vespoli/styled` authoring tags (`styled`, `css`, `media`, `t`, `configure`) and 42 semantic design tokens.
 - `packages/styled-compiler` -- `@vespoli/styled-compiler` TypeScript AST extractor, SCSS partial emitter, CSS bundle builder, and Vite/esbuild plugins.
-- `packages/ui` -- `vespoli-ui` 66 stateless primitives, View Transition origin tracking, roving-focus keyboard navigation, and `OffscreenCanvas` workers.
-- `bench/` -- Bundle-budget, React `<Profiler>` row-isolation, strict CSP, and accessibility verification benchmarks.
+- `packages/ui` -- `vespoli-ui` stateless primitives, View Transition origin tracking, roving-focus keyboard navigation, and `OffscreenCanvas` workers.
+- `bench/` -- Bundle measurements, consumer workload budgets, React `<Profiler>` row-isolation, strict CSP, and accessibility verification benchmarks.
 - `scripts/` -- Deterministic build (`build.ts`), package/CSP gate (`check-package.ts`), SCSS partial gate (`check-scss.ts`), and end-to-end `./scripts/check`.
 
 ---
 
 ## Offline Verification
 
-Requires Node.js `>= 22.6.0` and a Rust toolchain:
+Use Node.js `>=24.0.0` and a Rust toolchain. Development builds and verification check the Node.js version.
 
 ```sh
 ./scripts/check

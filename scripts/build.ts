@@ -1,3 +1,4 @@
+import "./require-node.mjs";
 import fs from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";

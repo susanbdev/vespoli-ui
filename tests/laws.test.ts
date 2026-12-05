@@ -16,7 +16,8 @@ import {
   compileModule,
   compileScssInline,
   createEsbuildPlugin,
-  createVitePlugin
+  createVitePlugin,
+  type ManifestDoc
 } from "../packages/styled-compiler/src/index.ts";
 import {
   StrictMode,
@@ -169,8 +170,9 @@ describe("Law 2 -- 1 JSX Tag = 1 Honest Native HTML Element & Ontology", () => {
     ["HeatmapCanvas", "CANVAS"]
   ];
 
-  it("renders all 104 primitives as exact 1-tag-1-DOM semantic HTML elements", () => {
-    assert.equal(EXPECTED_TAGS.length, 104);
+  it("renders every public primitive as one semantic HTML element", () => {
+    const componentNames = Object.keys(ui).filter((name) => /^[A-Z]/.test(name));
+    assert.deepEqual(EXPECTED_TAGS.map(([name]) => name).sort(), componentNames.sort());
     for (const [compName, expectedTag, extraProps] of EXPECTED_TAGS) {
       const Comp = ui[compName];
       assert.ok(Comp, `Missing component export: ${compName}`);
@@ -642,8 +644,16 @@ describe("Law 7 & Accessibility -- Conservation of UI Matter, Dialog Morphs, & R
       path.join(REPO_ROOT, "packages", "ui", "REFERENCE.md"),
       "utf8"
     );
-    assert.ok(refText.includes(`## Primitives (`));
-    assert.ok(Buffer.byteLength(refText, "utf8") <= 8192);
+    const manifest = JSON.parse(fs.readFileSync(
+      path.join(REPO_ROOT, "dist", "manifest.json"),
+      "utf8"
+    )) as ManifestDoc;
+    const entries = refText.split(`\n## Primitives (${manifest.components.length})\n`)[1];
+    assert.ok(entries, "reference must report the generated component count");
+    assert.deepEqual(
+      entries.trim().split("; ").map((row) => row.match(/^[^[(]+/)?.[0]).sort(),
+      manifest.components.map(({ name, tag }) => `${name}:${tag}`).sort()
+    );
   });
 });
 
@@ -684,39 +694,25 @@ describe("Adversarial Security & Hardening Regressions", () => {
     }
   });
 
-  it("strips style and dangerouslySetInnerHTML at runtime across all 104 primitives", () => {
-    const ALL_104: ReadonlyArray<readonly [string, Record<string, unknown>?]> = [
-      ["Container"], ["Row"], ["Col"], ["Shell"], ["SplitView"], ["Card"],
-      ["Stack"], ["Toolbar"], ["Grid"], ["Divider"], ["Spacer"],
-      ["Heading"], ["Text"], ["Paragraph"], ["Link", { href: "/ok" }],
-      ["Quote"], ["Image", { src: "/x.png", alt: "x" }], ["Figure"], ["Caption"],
-      ["Avatar", { "aria-label": "U" }], ["Breadcrumbs"], ["Crumb", { href: "/ok" }],
-      ["Button"], ["IconButton", { "aria-label": "Close" }], ["ButtonGroup"],
-      ["Menu"], ["MenuItem"], ["Input"], ["Select"], ["Checkbox"], ["Label"],
-      ["Field"], ["FieldHint"], ["FieldError"], ["RangeField"],
-      ["Form"], ["Fieldset"], ["Legend"], ["Textarea"], ["Radio"], ["Switch"],
-      ["Range"], ["FileInput"], ["ErrorSummary"],
-      ["Combobox"], ["Listbox"], ["Option"], ["Autocomplete"], ["Typeahead"], ["MultiSelect"],
-      ["Segments"], ["Segment"], ["Tabs"], ["Tab"], ["TabPanel"], ["Pagination"],
-      ["FacetBar"], ["FacetGroup"], ["FacetList"], ["FacetItem"], ["ChipBar"], ["Chip"],
-      ["Table"], ["TableHead"], ["TableBody"], ["TableRow"], ["HeaderCell"], ["TableCell"],
-      ["VirtualTable"], ["VirtualSpacer", { bit: 0 }], ["TreeTable"], ["TreeRow", { level: 1 }],
-      ["DagRail"], ["DagLane", { edge: "straight", node: "commit" }],
-      ["Properties"], ["PropertyItem"], ["Disclosure"], ["Summary"], ["Code"], ["CodeBlock"],
-      ["JsonTree"], ["Empty"], ["List"], ["ListItem"],
-      ["Badge"], ["ProofBadge"], ["DigestChip"], ["Notice"], ["AlertBanner"],
-      ["Alert"], ["Progress"], ["Skeleton"], ["PendingSurface"], ["ErrorPanel"],
-      ["Metrics"], ["MetricItem"], ["Icon", { name: "shield" }],
-      ["Dialog", { open: false }], ["Inspector", { open: false }],
-      ["Popover"], ["Tooltip"],
-      ["CanvasStage"], ["RangeBar"], ["HeatmapCanvas"]
-    ];
-    assert.equal(ALL_104.length, 104);
-    for (const [name, baseProps] of ALL_104) {
+  it("strips style and dangerouslySetInnerHTML at runtime across every public primitive", () => {
+    const baseProps: Record<string, Record<string, unknown>> = {
+      Link: { href: "/ok" },
+      Image: { src: "/x.png", alt: "x" },
+      Avatar: { "aria-label": "U" },
+      Crumb: { href: "/ok" },
+      IconButton: { "aria-label": "Close" },
+      VirtualSpacer: { bit: 0 },
+      TreeRow: { level: 1 },
+      DagLane: { edge: "straight", node: "commit" },
+      Icon: { name: "shield" },
+      Dialog: { open: false },
+      Inspector: { open: false }
+    };
+    for (const name of Object.keys(ui).filter((name) => /^[A-Z]/.test(name))) {
       const root = createTestRoot();
       const el = root.render(
         createVNode(ui[name], {
-          ...(baseProps ?? {}),
+          ...baseProps[name],
           style: { color: "red" },
           dangerouslySetInnerHTML: { __html: "<img onerror=alert(1)>" }
         })

@@ -88,8 +88,11 @@ export async function verifyScssGate(): Promise<void> {
     }
 
     if (partial === "_virtual-spacer.scss") {
-      const compLayerOnly = cssA.split("@layer vui.components{")[1] ?? "";
-      console.log(`[size] VirtualSpacer component CSS=${Buffer.byteLength(compLayerOnly, "utf8")}B`);
+      const componentCss = cssA.split("@layer vui.components{")[1];
+      if (!componentCss?.includes('[data-bit="17"]{height:4718592px}')) {
+        throw new Error("[check-scss] Standalone VirtualSpacer compilation is missing its highest spacer bit");
+      }
+      console.log(`[size] VirtualSpacer component CSS=${Buffer.byteLength(componentCss, "utf8")}B`);
     }
   }
 

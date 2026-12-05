@@ -40,7 +40,7 @@ Every file in this repository **MUST** obey seven architectural laws:
   3. Zero-dependency ESM JavaScript (`dist/esm/`) containing **zero** runtime CSS parsers, **zero** `<style>` sheet mutations, **zero** runtime prop-filtering loops, and **zero** wrapper Fiber components.
 
 ### Law 4 -- Zero Inline `style` or Raw HTML Injection (Strict `style-src 'self'` CSP + Zero Object Churn)
-* Emitting JSX `style={{ ... }}`, DOM `style="..."`, or `dangerouslySetInnerHTML` attributes is **banned** across all 66 primitives; both `style` and `dangerouslySetInnerHTML` **MUST** be omitted from exported TypeScript prop types and destructured out before runtime `...props` spreads.
+* Emitting JSX `style={{ ... }}`, DOM `style="..."`, or `dangerouslySetInnerHTML` attributes is **banned** across all primitives. Both `style` and `dangerouslySetInnerHTML` **MUST** be omitted from exported TypeScript prop types and destructured out before runtime `...props` spreads.
 * Dynamic alignment, sizing, and state **MUST** map to typed props compiled into static classes or `data-*` attributes.
 * Applications consuming `vespoli-ui` **MUST** function without violation under:
   ```http
@@ -88,7 +88,7 @@ vespoli-ui/
 |   |       +-- esbuild.ts          # Optional esbuild plugin for Tier-3 consumer apps
 |   +-- ui/                         # vespoli-ui -- published zero-dependency component library
 |       |-- package.json
-|       |-- REFERENCE.md            # <= 8,192 B generated API reference (nested AGENT*.md banned)
+|       |-- REFERENCE.md            # Generated API reference (nested AGENT*.md banned)
 |       |-- assets/
 |       |   +-- vui-glyphs.woff2    # < 2 KB monochrome subset glyph font
 |       +-- src/
@@ -105,7 +105,7 @@ vespoli-ui/
 |           |-- transitions.ts      # Document WeakMap origin tracker, transitionTo(), aperture morph helpers
 |           +-- a11y.ts             # Pure stateless roving-tabindex & keyboard navigation functions
 |-- bench/
-|   |-- budgets.json                # Enforced byte, render-ms, re-render-count, a11y, CSP, and 0-SVG budgets
+|   |-- budgets.json                # Glyph font, render-ms, re-render-count, a11y, CSP, and 0-SVG budgets
 |   +-- run-bench.ts                # Playwright + Lighthouse + React <Profiler> verification harness
 +-- scripts/
     |-- check-package.ts            # Verifies 0 runtime style bytes, 0 inline styles, 0 <svg>, export integrity
@@ -226,7 +226,7 @@ export const Button = styled.button.attrs({ type: 'button' })<ButtonStyleProps>`
    * `@vespoli/styled-compiler` inspects the generic type parameter `<ButtonStyleProps>` via the TypeScript TypeChecker.
    * Every property declared on `<ButtonStyleProps>` (`variant`, `compact`, `loading`) MUST have a finite boolean or string/number literal union domain (`'primary' | 'secondary' | ...`, `1 | 2 | ... | 12`).
    * If an interpolation references an unbounded dynamic type (`number`, `string`) or runtime function call, compilation **MUST** fail with `VUI001` and an explicit fix suggestion.
-   * Extracted style props **plus** `style` and `dangerouslySetInnerHTML` **MUST** be stripped from both exported TypeScript component prop types (`Omit<..., 'style' | 'dangerouslySetInnerHTML'>`) and runtime `...props` spreads (`style: _style, dangerouslySetInnerHTML: _html, ...props`) across all 66 primitives so style props, inline `style` attributes, and raw HTML injection **never** forward onto the underlying DOM element.
+   * Extracted style props **plus** `style` and `dangerouslySetInnerHTML` **MUST** be stripped from both exported TypeScript component prop types (`Omit<..., 'style' | 'dangerouslySetInnerHTML'>`) and runtime `...props` spreads (`style: _style, dangerouslySetInnerHTML: _html, ...props`) across all primitives so style props, inline `style` attributes, and raw HTML injection **never** forward onto the underlying DOM element.
    * Every generated finite-union class lookup map **MUST** be emitted as a null-prototype object literal (`{ __proto__: null, ... }`) so prototype property names (`"__proto__"`, `"constructor"`, `"toString"`, `"valueOf"`) passed at runtime evaluate to `undefined` rather than leaking `Object.prototype` functions into `className`.
 2. **Auto-Minted `$ComponentProperty: ... !default` SCSS Variables**:
    * For every exported `const <ComponentName> = styled.<tag>...`, root-level box declarations (`padding` $\to$ `$<ComponentName>PaddingY` / `$<ComponentName>PaddingX`, `min-height` $\to$ `$<ComponentName>MinHeight`, `border-radius` $\to$ `$<ComponentName>Radius`, `gap` $\to$ `$<ComponentName>Gap`) are automatically hoisted as `!default` SCSS variables at the top of `dist/scss/components/_<kebab-name>.scss`.
@@ -365,7 +365,7 @@ export const Button = styled.button.attrs({ type: 'button' })<ButtonStyleProps>`
 
 ## 8. Complete v1.0 Component Specification
 
-Every component across all 66 primitives forwards safe native HTML attributes and `ref` (React 19 `ref` prop) directly to its underlying element while stripping `dangerouslySetInnerHTML` and `style` from both exported TypeScript prop types (`Omit<..., 'style' | 'dangerouslySetInnerHTML'>`) and runtime `...props` spreads (`style: _style, dangerouslySetInnerHTML: _html, ...props`). `<Crumb href>` and any link-rendering primitive **MUST** sanitize `href` at runtime by stripping all ASCII control and whitespace bytes (`0x00..0x20`, `0x7F`) before scheme parsing and allowing **ONLY** `https:`, `http:`, `mailto:`, or relative paths starting with `/` (excluding protocol-relative `//`), `#`, or `?` -- rejecting `javascript:`, `data:`, `vbscript:`, and all other schemes:
+Every primitive forwards safe native HTML attributes and `ref` (React 19 `ref` prop) directly to its underlying element while stripping `dangerouslySetInnerHTML` and `style` from both exported TypeScript prop types (`Omit<..., 'style' | 'dangerouslySetInnerHTML'>`) and runtime `...props` spreads (`style: _style, dangerouslySetInnerHTML: _html, ...props`). `<Crumb href>` and any link-rendering primitive **MUST** sanitize `href` at runtime by stripping all ASCII control and whitespace bytes (`0x00..0x20`, `0x7F`) before scheme parsing and allowing **ONLY** `https:`, `http:`, `mailto:`, or relative paths starting with `/` (excluding protocol-relative `//`), `#`, or `?` -- rejecting `javascript:`, `data:`, `vbscript:`, and all other schemes:
 
 | Component | Exact HTML Tag | Style / Behavior Props (Compiled & Stripped) | Notes & Performance Contract |
 | :--- | :--- | :--- | :--- |
@@ -393,7 +393,7 @@ Every component across all 66 primitives forwards safe native HTML attributes an
 | `FacetBar` / `FacetGroup` / `FacetList` | `<aside>` or `<div>` / `<fieldset>` / `<ul role="listbox">` | `selectedKeys`, `excludedKeys`, `onToggleKey` | Delegated event handling + live facet count badges |
 | `ChipBar` / `Chip` | `<div role="region">` / `<button>` | `operator?: 'in' \| 'not'`, `onRemove` | Active filter predicate chips |
 | `Table` / `TableHead` / `TableBody` / `TableRow` / `HeaderCell` / `TableCell` | `<table>` / `<thead>` / `<tbody>` / `<tr>` / `<th>` / `<td>` | `align?: 'left' \| 'center' \| 'right'`, `width?: 'xs' \| 'sm' \| 'md' \| 'lg' \| 'auto'`, `selected?: boolean`, `onRowActivate` | Single delegated listener on `<tbody>`; `React.memo` row isolation; `tabular-nums` on right-aligned cells |
-| `VirtualTable` / `VirtualSpacer` | `<table>` / `<tr aria-hidden="true">` | `bit: 0..17` (18 static power-of-two spacer classes `data-bit="0..17"`, heights `$RowHeight * 2^0` .. `$RowHeight * 2^17`) | Decomposes any integer row offset `0..262,143` (`~9.4M px` at `36px`/row) into `<= 18` binary `<VirtualSpacer bit={b} />` rows for `1`-row-exact windowing on `100k+` rows at `60 fps` in `< 600 B` of static CSS (`0` inline `style`, `0` `VUI001` dynamic interpolations) |
+| `VirtualTable` / `VirtualSpacer` | `<table>` / `<tr aria-hidden="true">` | `bit: 0..17` (18 static power-of-two spacer classes `data-bit="0..17"`, heights `$RowHeight * 2^0` .. `$RowHeight * 2^17`) | Decomposes any integer row offset `0..262,143` (`~9.4M px` at `36px`/row) into `<= 18` binary `<VirtualSpacer bit={b} />` rows for `1`-row-exact windowing on `100k+` rows at `60 fps` using static CSS (`0` inline `style`, `0` `VUI001` dynamic interpolations) |
 | `TreeTable` / `TreeRow` | `<table role="treegrid">` / `<tr role="row">` | `level: 1..8`, `expanded?: boolean` | Hierarchical manifest/file browser (`aria-level`, `aria-expanded`) |
 | `DagRail` / `DagLane` | `<div>` / `<span>` | `edge: 'straight' \| 'fork-right' \| 'merge-left' \| 'ghost'`, `node?: 'commit' \| 'merge' \| 'head' \| 'ghost'` | Zero-SVG pure CSS box/arc commit & force-push lineage cell |
 | `Properties` / `PropertyItem` | `<dl>` / `<div>` | `mono?: boolean` | Compact key-value metadata definition list |
@@ -423,28 +423,31 @@ Every component across all 66 primitives forwards safe native HTML attributes an
    * `VUI002`: Disallowed stateful hook or Context import in `packages/ui/src`.
    * `VUI003`: Disallowed `style` prop, `dangerouslySetInnerHTML` prop, or `<svg>` element detected.
    * `VUI004`: Missing required `'aria-label'` on `<IconButton>` or unassociated form control.
-5. **Shipped `packages/ui/REFERENCE.md` (<= 8,192 B) & `dist/manifest.json`**:
-   * Generated automatically from TypeScript AST + SCSS emitter output during `npm run build` into `packages/ui/REFERENCE.md` (so exclusively root depth-0 `<repo_root>/AGENTS.md` uses an `AGENT*.md` filename) and `dist/manifest.json` so documentation can **never** drift from code. Lists every component, its exact HTML tag, its stripped style props, and its `$ComponentProperty` SCSS variables in `< 800` tokens.
+5. **Shipped `packages/ui/REFERENCE.md` & `dist/manifest.json`**:
+   * `npm run build` generates both files from TypeScript AST and SCSS emitter output. They list every component, its HTML tags, its stripped style props, and its `$ComponentProperty` SCSS variables. The reference uses a compact format and grows with the API. Only root depth-0 `<repo_root>/AGENTS.md` uses an `AGENT*.md` filename.
 
 ---
 
 ## 10. Accessibility, Performance & CI Verification Gates
 
-Every pull request and `main` build **MUST** pass all automated gates before publish/merge:
+Every pull request and `main` build **MUST** pass all automated gates before publish or merge. Development and CI use Node.js `>=24.0.0` and verify the running version.
 
 1. **Static Package & Security Gate (`scripts/check-package.ts`)**:
    * `style_runtime_bytes == 0` across `dist/esm/**`, with `__proto__: null` enforced on every generated union class lookup map.
-   * `inline_style_attr_count == 0` and `dangerously_set_inner_html_count == 0` across `packages/ui/src/**`, exported `.d.ts` prop types, and `dist/esm/**` (verifying `style` and `dangerouslySetInnerHTML` are stripped across all 66 primitives).
+   * `inline_style_attr_count == 0` and `dangerously_set_inner_html_count == 0` across `packages/ui/src/**`, exported `.d.ts` prop types, and `dist/esm/**` (verifying `style` and `dangerouslySetInnerHTML` are stripped across all primitives).
    * `svg_count == 0` (zero `<svg`, `<path`, `.svg`, or `image/svg+xml` tokens across `packages/**`, `bench/**`, `scripts/**`, and `dist/**`), and zero nested `AGENT*.md` files outside root `<repo_root>/AGENTS.md` (`packages/ui/REFERENCE.md` verified).
    * `stateful_hook_count == 0` (`useState`, `useReducer`, `useContext`, `createContext` absent from `packages/ui/src/**`; `WeakMap` DOM handoff/origin maps in `canvas.tsx` and `transitions.ts` are the sole allowed module-level bindings), plus runtime unit vectors verifying `<Crumb href>` scheme sanitization (rejecting control/whitespace-padded `javascript:`, `data:`, `vbscript:`), `<CanvasStage>`/`<HeatmapCanvas>` same-origin `http:`/`https:` `workerUrl` validation + unmount `worker.terminate()` + `Number.isFinite`/upper-bound buffer checks.
 2. **Standalone SCSS Confinement & Determinism Gate (`scripts/check-scss.ts`)**:
    * Compiles `dist/scss/index.scss` (both default and with `@use ... with (...)` variable overrides) and every `dist/scss/components/_*.scss` partial individually via Grass while enforcing `base_dir` confinement on `@use`/`@forward` (rejecting `..`, absolute paths, and symlinks) and bounded `$var` expansion limits.
    * Verifies byte-for-byte deterministic compilation across runs.
 3. **Playwright + Lighthouse + React `<Profiler>` Benchmark Gate (`bench/budgets.json`)**:
-   * **Bundle Budgets**: Aggregate `styles.css` gzipped `<= 16,384 B`; `vui-glyphs.woff2` `<= 2.0 KB`; single `Button` tree-shaken JS gzipped `<= 0.6 KB`.
-   * **Owner-approved amendment (2026-12-04)**: The aggregate gzip CSS ceiling is 16,384 bytes and the generated API reference ceiling is 8,192 bytes. The former limits of 6,144 and 3,072 bytes remain optimization targets, respectively. All other requirements apply unchanged. See [SUS-8](https://linear.app/susanb/issue/SUS-8/independent-acceptance-of-vui-v1), [SUS-21](https://linear.app/susanb/issue/SUS-21/prepare-vui-v1-release-evidence), and the [VUI V1 project](https://linear.app/susanb/project/vui-v1-08610483b340).
+   * **Hard Asset and Workload Budgets**: `vui-glyphs.woff2` remains below 2,048 bytes. Representative consumer workload budgets remain in force.
    * **Render & Re-Render Budgets**: Primitive mount `p95 <= 1.5 ms`; `500`-row `Table` single-row selection change re-renders **at most 2 rows** (`rerender_unchanged_row_count == 0`); `100,000`-point `CanvasStage` `120ms` transition triggers **`0` React commits** and maintains `>= 60 fps`.
    * **Strict CSP Gate**: Playwright runs all component and transition suites under the locked `style-src 'self'; script-src 'self'` header with `0` `securitypolicyviolation` events.
    * **Accessibility Gate**: Lighthouse `accessibility == 100`, `axe-core` `0` violations in dark, light, and `@media (forced-colors: active)` modes, `200%` zoom reflow pass, and reduced-motion verification.
 4. **Provenance & Supply-Chain Gate**:
    * Enforces `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm audit --prod`, reproducible tarball digest verification, and keyless GitHub Actions OIDC **`npm publish --provenance`** (`0` static `NPM_TOKEN` secrets).
+5. **Baseline-Relative Size Review**:
+   * Measure aggregate CSS and JavaScript, standalone component CSS and JavaScript, shared assets, generated API references, and representative consumer bundles at the exact pull request base and candidate. Both builds use the same measurement configuration, including compression and React externals. Report additions, removals and signed deltas, with missing or incompatible evidence identified explicitly.
+   * Flag an existing component for review when growth exceeds both 10% and 64 compressed bytes. Flag shared foundation growth when it exceeds both 5% and 128 compressed bytes. These provisional thresholds require independent review and an explanation in the pull request. Evaluate a new component by its standalone and consumer costs. Standalone compressed costs are non-additive.
+   * The pull request reviewer independently checks coverage, configuration, results, and changes to the measurement tooling against the exact candidate. Candidate-authored exceptions cannot substitute for review. Library and reference artifacts have no absolute growth ceiling. Historical V1 limits are recorded in the README.

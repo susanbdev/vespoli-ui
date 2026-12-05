@@ -3,40 +3,58 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import type { GeneratedDocsSummary } from "../../packages/docs/src/generator.ts";
+import type {
+  AgentComponentRecord,
+  ManifestDoc,
+  TokenManifestDoc
+} from "../../packages/styled-compiler/src/manifests.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "..", "..");
 const DOCS_DIST = path.join(REPO_ROOT, "packages", "docs", "dist");
 const SITE_DIST = path.join(DOCS_DIST, "site");
 
+function readJson<T>(...segments: string[]): T {
+  return JSON.parse(fs.readFileSync(path.join(...segments), "utf8")) as T;
+}
+
 describe("checkpoint 5 -- self-generating documentation, manifests, examples, and 4-theme showcase", () => {
-  it("generates enriched AgentComponentRecord manifests and Markdown references for all 104 components", () => {
-    const docsManifestPath = path.join(DOCS_DIST, "docs-manifest.json");
-    assert.equal(fs.existsSync(docsManifestPath), true, "docs-manifest.json must exist");
+  it("generates enriched manifests and Markdown references for every component", () => {
+    const summary = readJson<GeneratedDocsSummary>(DOCS_DIST, "docs-manifest.json");
+    const manifest = readJson<ManifestDoc>(REPO_ROOT, "dist", "manifest.json");
+    const tokens = readJson<TokenManifestDoc>(REPO_ROOT, "dist", "tokens-manifest.json");
+    const lifecycle = readJson<{ hooks: unknown[] }>(
+      REPO_ROOT, "packages", "lifecycle", "dist", "manifest.json"
+    );
+    const contracts = readJson<{ referenceContract: { operations: unknown[] } }>(
+      REPO_ROOT, "packages", "contracts", "dist", "manifest.json"
+    );
+    assert.equal(summary.componentCount, manifest.components.length);
+    assert.equal(summary.tokenCount, tokens.tokens.length);
+    assert.equal(summary.lifecycleHookCount, lifecycle.hooks.length);
+    assert.equal(summary.contractOperationCount, contracts.referenceContract.operations.length);
 
-    const summary = JSON.parse(fs.readFileSync(docsManifestPath, "utf8")) as {
-      componentCount: number;
-      tokenCount: number;
-      lifecycleHookCount: number;
-      contractOperationCount: number;
-      exampleCount: number;
-    };
-    assert.equal(summary.componentCount, 104);
-    assert.equal(summary.tokenCount, 126);
-    assert.equal(summary.lifecycleHookCount, 4);
-    assert.equal(summary.contractOperationCount, 5);
-    assert.equal(summary.exampleCount, 6);
+    const references = manifest.components.map(({ name }) => `reference/components/${name}.md`);
+    assert.deepEqual(
+      summary.generatedFiles.filter((file) => file.startsWith("reference/components/")).sort(),
+      references.sort()
+    );
+    for (const { name, tag, namespace, importPath } of manifest.components) {
+      const rootRecord = readJson<AgentComponentRecord>(REPO_ROOT, "dist", "manifests", `${name}.json`);
+      const docsRecord = readJson<AgentComponentRecord>(DOCS_DIST, "manifests", `${name}.json`);
+      assert.deepEqual(docsRecord, rootRecord, name);
+      assert.equal(docsRecord.component, name);
+      assert.equal(docsRecord.element, tag.replace(/^<|>$/g, ""));
+      assert.equal(docsRecord.styles.rootClass, namespace);
+      assert.equal(docsRecord.import, importPath);
+      assert.equal(docsRecord.styles.runtimeGeneration, false);
+      const markdown = fs.readFileSync(path.join(DOCS_DIST, `reference/components/${name}.md`), "utf8");
+      assert.ok(markdown.startsWith(`# ${name}\n`), name);
+      assert.ok(markdown.includes(importPath), name);
+    }
 
-    const buttonRecord = JSON.parse(
-      fs.readFileSync(path.join(REPO_ROOT, "dist", "manifests", "Button.json"), "utf8")
-    ) as {
-      component: string;
-      category: string;
-      element: string;
-      refType: string;
-      accessibility: { role?: string; nativeSemantics: string };
-      styles: { rootClass: string; modifiers: string[]; runtimeGeneration: boolean };
-    };
+    const buttonRecord = readJson<AgentComponentRecord>(REPO_ROOT, "dist", "manifests", "Button.json");
     assert.equal(buttonRecord.component, "Button");
     assert.equal(buttonRecord.category, "actions");
     assert.equal(buttonRecord.element, "button");
@@ -45,16 +63,6 @@ describe("checkpoint 5 -- self-generating documentation, manifests, examples, an
     assert.equal(buttonRecord.styles.rootClass, "vui-button");
     assert.equal(buttonRecord.styles.runtimeGeneration, false);
     assert.equal(buttonRecord.styles.modifiers.includes("vui-button--primary"), true);
-
-    // Compact REFERENCE.md stays strictly within approved 8192-byte ceiling
-    const refMdBytes = fs.statSync(
-      path.join(REPO_ROOT, "packages", "ui", "REFERENCE.md")
-    ).size;
-    assert.equal(
-      refMdBytes <= 8192,
-      true,
-      `REFERENCE.md (${refMdBytes}B) must remain <= 8192B`
-    );
   });
 
   it("renders all 4 showcase themes (verdant, editorial, expressive, dense) via SSR with zero inline styles and strict CSP", async () => {
@@ -93,7 +101,7 @@ describe("checkpoint 5 -- self-generating documentation, manifests, examples, an
     );
   });
 
-  it("renders all 6 executable typed examples to honest semantic HTML with zero inline styles", async () => {
+  it("renders every documented typed example to honest semantic HTML with zero inline styles", async () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const examplesMod = (await import(
       pathToFileURL(path.join(DOCS_DIST, "examples-bundle.js")).href
@@ -105,7 +113,14 @@ describe("checkpoint 5 -- self-generating documentation, manifests, examples, an
       }>;
     };
 
-    assert.equal(examplesMod.EXAMPLE_REGISTRY.length, 6);
+    const summary = readJson<GeneratedDocsSummary>(DOCS_DIST, "docs-manifest.json");
+    const index = fs.readFileSync(path.join(DOCS_DIST, "reference", "INDEX.md"), "utf8");
+    const exampleIds = examplesMod.EXAMPLE_REGISTRY.map(({ id }) => id);
+    const documentedIds = [...index.matchAll(/^- `([^`]+)` \(`packages\/docs\/src\/examples\.tsx`\)$/gm)]
+      .map((match) => match[1]);
+    assert.equal(summary.exampleCount, exampleIds.length);
+    assert.equal(new Set(exampleIds).size, exampleIds.length);
+    assert.deepEqual(documentedIds.sort(), exampleIds.sort());
     for (const ex of examplesMod.EXAMPLE_REGISTRY) {
       const markup = renderToStaticMarkup(ex.render());
       assert.equal(markup.length > 40, true, `Example ${ex.id} must render non-empty HTML`);

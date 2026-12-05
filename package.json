@@ -14,18 +14,18 @@
   ],
   "scripts": {
     "build": "node --experimental-strip-types scripts/build.ts",
-    "fonts:import": "node --experimental-strip-types scripts/vui-fonts.ts",
-    "contracts:check": "node --experimental-strip-types scripts/check-contracts.ts",
-    "docs:build": "node --experimental-strip-types scripts/build-docs.ts",
-    "check:package": "node --experimental-strip-types scripts/check-package.ts",
-    "check:scss": "node --experimental-strip-types scripts/check-scss.ts",
-    "test:unit": "node --experimental-strip-types --import ./bench/register-react.ts --test tests/*.test.ts",
-    "test:runtime": "node --experimental-strip-types --test tests/runtime/*.test.ts",
-    "test:browser": "node --experimental-strip-types tests/browser/run-browser-tests.ts",
+    "fonts:import": "node --import ./scripts/require-node.mjs --experimental-strip-types scripts/vui-fonts.ts",
+    "contracts:check": "node --import ./scripts/require-node.mjs --experimental-strip-types scripts/check-contracts.ts",
+    "docs:build": "node --import ./scripts/require-node.mjs --experimental-strip-types scripts/build-docs.ts",
+    "check:package": "node --import ./scripts/require-node.mjs --experimental-strip-types scripts/check-package.ts",
+    "check:scss": "node --import ./scripts/require-node.mjs --experimental-strip-types scripts/check-scss.ts",
+    "test:unit": "node --import ./scripts/require-node.mjs --experimental-strip-types --import ./bench/register-react.ts --test tests/*.test.ts",
+    "test:runtime": "node --import ./scripts/require-node.mjs --experimental-strip-types --test tests/runtime/*.test.ts",
+    "test:browser": "node --import ./scripts/require-node.mjs --experimental-strip-types tests/browser/run-browser-tests.ts",
     "test": "node --experimental-strip-types scripts/build.ts && node --experimental-strip-types --import ./bench/register-react.ts --test tests/*.test.ts && node --experimental-strip-types --test tests/runtime/*.test.ts",
-    "bench": "node --experimental-strip-types bench/run-bench.ts",
-    "bench:competitive": "node --experimental-strip-types bench/competitive/run-competitive.ts",
-    "bench:agent-dx": "node --experimental-strip-types bench/agent-dx/run-agent-dx.ts",
+    "bench": "node --import ./scripts/require-node.mjs --experimental-strip-types bench/run-bench.ts",
+    "bench:competitive": "node --import ./scripts/require-node.mjs --experimental-strip-types bench/competitive/run-competitive.ts",
+    "bench:agent-dx": "node --import ./scripts/require-node.mjs --experimental-strip-types bench/agent-dx/run-agent-dx.ts",
     "check": "./scripts/check"
   },
   "devDependencies": {
@@ -49,6 +49,6 @@
     "workerd": "1.20261202.1"
   },
   "engines": {
-    "node": ">=22.6.0"
+    "node": ">=24.0.0"
   }
 }

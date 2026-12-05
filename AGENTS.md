@@ -36,6 +36,12 @@
 
 Every change MUST pass `./scripts/check` (`make check`), enforcing pure 7-bit ASCII hygiene across all tracked files, Org Naming Law, `CARGO_BUILD_JOBS=1 cargo fmt --check`, `CARGO_BUILD_JOBS=1 cargo clippy --workspace --all-targets -- -D warnings`, `CARGO_BUILD_JOBS=1 cargo test --workspace --offline`, `scripts/check-package.ts`, `scripts/check-scss.ts`, `npm test` (`tests/*.test.ts`), and `bench/run-bench.ts`.
 
+The development and build toolchain requires Node.js `>=24.0.0`. Local verification and CI MUST check the running version. Published component and browser asset compatibility follows their existing targets.
+
 ## 4. Size and Growth Policy
 
-Effective 2026-12-05, aggregate library CSS and generated reference size are telemetry, not acceptance ceilings. Individual component CSS, Button JS and VirtualSpacer CSS size are measured rather than subject to fixed absolute ceilings. New functionality must remain efficient; review baseline-relative size changes and justify material growth. No shared byte allowance may block legitimate capability expansion. Preserve all seven laws and existing non-size verification gates, including the glyph font constraint. Consumer workload budgets remain in force. Standalone compiler and delivery research is deferred.
+Compare the exact pull request base and candidate using the same measurement tooling, build conditions, bundler externals, and compression settings. Record signed changes for aggregate CSS and JavaScript, standalone component CSS and JavaScript, shared assets, generated reference documentation, and representative consumer bundles. Retain additions and removals as distinct entries. Review a new component's standalone and consumer costs on their own merits.
+
+Review growth of an existing component when it exceeds both 10% and 64 compressed bytes. Review shared foundation growth when it exceeds both 5% and 128 compressed bytes. These provisional thresholds require an explanation and independent review before acceptance. Library and documentation growth has no fixed byte ceiling. The glyph font constraint, consumer workload budgets, and all seven architectural laws remain in force.
+
+The reviewer MUST be independent of the author and record the reviewed base and exact candidate SHA in the repository's pull request review. Reviewers must independently verify the comparison and inspect changes to measurement inputs and tooling for omissions or tampering. This applies to the initial introduction of the tooling as well. Candidate files and CI output cannot furnish their own approval. Missing or incompatible evidence must be resolved before acceptance. Standalone compiler and delivery research remain deferred.
