@@ -15,13 +15,19 @@ before running the command from a clean, approved checkout:
 npm run benchmarks:refresh
 ```
 
-This builds VUI, runs the existing competitive harness, pairs the completed
-report with the exact checkout and build fingerprint, and renders the docs.
-It does not create a Git ref, CI run, or deployment. The normal docs build
-always measures the available compiled stylesheet, API reference, and glyph
-assets. It only selects a refresh report with a matching clean checkout and
-asset fingerprint. Otherwise, the measured V1 snapshot remains labeled
-historical. `npm run docs:build -- --check` verifies the emitted files.
+Run refresh in an owner-controlled checkout with its approved toolchain and
+installed dependencies. Refresh verifies tracked files against the Git
+commit, builds VUI, and checks the compiled asset manifest against the files
+used by the harness. The harness returns its report directly to the docs
+builder. Refresh checks the rendered output and saves the report with its
+revision and build fingerprint to `packages/docs/dist/benchmarks-live.json`
+for inspection.
+
+Ordinary docs builds always measure the available compiled stylesheet, API
+reference, and glyph assets. The comparison uses the hash-pinned historical
+snapshot. Ordinary builds never import the saved refresh report.
+`npm run docs:build -- --check` verifies an ordinary docs build. Refresh runs
+its own drift check with the same in-memory measurements it rendered.
 
 The retained component comparison, browser, edge, and agent evidence is
 from V1 at `621deeff1f827636ccae0a2be6a75c0ae4a78bd8`. The emitted

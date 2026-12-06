@@ -5,7 +5,7 @@ import {
   Stack, Table, TableBody, TableCell, TableHead, TableRow, Toolbar
 } from "vespoli-ui";
 import { FrameworkComparison } from "./framework.mjs";
-import { evidenceUrl, snapshotRevision } from "./report.mjs";
+import { evidenceUrl, relativeEvidenceUrl, snapshotRevision } from "./report.mjs";
 
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
 const bytes = (value) => value === undefined ? null : `${number.format(value)} B`;
@@ -140,7 +140,7 @@ export function renderBenchmarks(model) {
                 h(DataTable, { caption: "Gzip build evidence from the exact PR base and candidate.",
                   columns: ["Artifact", `Base ${model.relative.base.slice(0, 12)}`, `Candidate ${model.relative.candidate.slice(0, 12)}`],
                   rows: model.relative.gzipRows.map(([name, from, to]) => [name, bytes(from), bytes(to)]) }),
-                h(Link, { href: model.relative.source }, "Open exact revision evidence")),
+                h(Link, { href: relativeEvidenceUrl }, "Open exact revision evidence")),
               h(Section, { id: "coverage", title: "Comparison coverage still open" },
                 ...coverage.map((value) => h(Paragraph, { key: value }, value)),
                 h(Paragraph, null, "Fresh comparisons require the same fixture, build settings, browser, and hardware. These entries have no verified same-workload result in this dashboard."))

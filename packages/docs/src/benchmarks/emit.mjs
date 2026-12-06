@@ -1,23 +1,24 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { checkedPath, writeOutput } from "./io.mjs";
 import { renderBenchmarks } from "./page.mjs";
 import { loadBenchmarks } from "./report.mjs";
 
-export function writeBenchmarks(repository, docsOutput, siteOutput, checkOnly) {
-  const directory = join(siteOutput, "benchmarks");
+export function writeBenchmarks(repository, checkOnly, liveRun) {
   const files = [
-    ["index.html", renderBenchmarks(loadBenchmarks(repository, docsOutput))],
-    ["dashboard.css", readFileSync(new URL("./dashboard.css", import.meta.url), "utf8")],
-    ["controls.mjs", readFileSync(new URL("./controls.mjs", import.meta.url), "utf8")]
+    ["index.html", renderBenchmarks(loadBenchmarks(repository, liveRun))]
   ];
-  if (!checkOnly) mkdirSync(directory, { recursive: true });
+  for (const name of ["dashboard.css", "controls.mjs"]) {
+    const source = checkedPath(repository, `packages/docs/src/benchmarks/${name}`, "file");
+    files.push([name, readFileSync(source, "utf8")]);
+  }
   for (const [name, content] of files) {
-    const output = join(directory, name);
+    const relative = `packages/docs/dist/site/benchmarks/${name}`;
     if (checkOnly) {
+      const output = checkedPath(repository, relative, "file");
       assert.equal(readFileSync(output, "utf8"), content, `Benchmark dashboard drift: ${name}. Run npm run docs:build.`);
     } else {
-      writeFileSync(output, content, "utf8");
+      writeOutput(repository, relative, content);
     }
   }
 }

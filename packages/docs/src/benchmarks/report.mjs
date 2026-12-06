@@ -2,36 +2,58 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
-
-const inputPaths = [
-  "Cargo.toml", "Cargo.lock", "crates", "package.json", "package-lock.json",
-  "packages/ui", "packages/styled", "packages/styled-compiler", "scripts", "bench"
-];
+import { checkedPath } from "./io.mjs";
 
 export const snapshotRevision = "621deeff1f827636ccae0a2be6a75c0ae4a78bd8";
 export const evidenceUrl = "https://github.com/susanbdev/dotagent-recovery/tree/chore/vui/evidence";
+export const relativeEvidenceUrl = "https://github.com/susanbdev/vespoli-ui/pull/7";
 const evidenceHashes = {
   "competitive.json": "13985dcb8b3fc982f29528bfda5f808e8c52a5722392c6582d9ea3f53bd999ec",
   "browser.json": "460213550312a6741794c2a4745c475887de96a7216c3d68cb442030ca6c9830",
   "edge.json": "5d7469133a983276fb42c62984d7c59df8327abbfc078b1df13bc9cf188c52ae",
   "agent-dx.json": "707c7bf39690439f5bd926c4a793daf6268989f410405a730f6c3267e7fd387a",
-  "frameworks.json": "0e7a35843929693a97d5da08c4e9410b4782f9c27e1a95317fd06d6ab568e142"
+  "frameworks.json": "0e7a35843929693a97d5da08c4e9410b4782f9c27e1a95317fd06d6ab568e142",
+  "pr-7.json": "e2664dbdef80207254221d1d963486e8a866cda8f8cda4acfcdcfc9d2a6704bf"
 };
 
+const exactRevision = /^[0-9a-f]{40}$/;
+const generatedPaths = [
+  "/dist/", "/packages/*/dist/", "/target/", "/node_modules/", "/bench/competitive/node_modules/"
+];
+
 export function identifySource(directory) {
-  const git = (...args) => execFileSync("git", ["-C", directory, ...args], {
-    encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" }
-  }).trim();
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+  Object.assign(env, {
+    GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_NO_REPLACE_OBJECTS: "1", GIT_OPTIONAL_LOCKS: "0"
+  });
+  const git = (...args) => execFileSync("git", ["-C", directory, "-c", "core.fsmonitor=false", ...args], {
+    encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env
+  });
+  let revision = null;
   try {
-    const top = git("rev-parse", "--show-toplevel");
-    if (top !== realpathSync(directory)) return { revision: null, clean: false };
-    const revision = git("rev-parse", "--verify", "HEAD");
-    const clean = git("status", "--porcelain=v1", "--untracked-files=normal", "--", ...inputPaths) === "";
-    return { revision, clean };
+    if (git("rev-parse", "--show-toplevel").trim() !== realpathSync(directory)) return { revision, clean: false };
+    const head = git("rev-parse", "--verify", "HEAD").trim();
+    if (!exactRevision.test(head)) return { revision, clean: false };
+    revision = head;
+    git("diff-index", "--cached", "--quiet", revision, "--");
+    const generated = generatedPaths.map((pattern) => `--exclude=${pattern}`);
+    if (git("ls-files", "--others", "-z", ...generated)) return { revision, clean: false };
+
+    // Read the committed bytes directly, including files marked assume-unchanged.
+    const records = git("ls-tree", "-rz", revision).split("\0").filter(Boolean);
+    const clean = records.every((record) => {
+      const entry = /^100(?:644|755) blob ([0-9a-f]{40})\t(.+)$/s.exec(record);
+      if (!entry) return false;
+      const bytes = readFileSync(checkedPath(directory, entry[2], "file"));
+      const blob = createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+      return blob === entry[1];
+    });
+    return { revision, clean: records.length > 0 && clean };
   } catch {
-    return { revision: null, clean: false };
+    return { revision, clean: false };
   }
 }
 
@@ -41,7 +63,7 @@ export function measureBuild(directory) {
     ["API reference", "packages/ui/REFERENCE.md"],
     ["Glyph subset", "dist/fonts/vui-glyphs.woff2"]
   ].map(([label, path]) => {
-    const data = readFileSync(join(directory, path));
+    const data = readFileSync(checkedPath(directory, path, "file"));
     return {
       label, path, raw: data.byteLength, gzip: gzipSync(data, { level: 9 }).byteLength,
       brotli: brotliCompressSync(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).byteLength,
@@ -55,63 +77,82 @@ function digest(value) {
 }
 
 export function fingerprintBuild(directory) {
-  // The compiled manifest must be present for a run to replace the historical snapshot.
-  const manifest = readFileSync(join(directory, "dist", "asset-manifest.json"));
-  return digest(JSON.stringify([digest(manifest), ...measureBuild(directory).map((value) => value.sha256)]));
-}
-
-export function validateCompetitive(report) {
-  assert.ok(report?.schemaVersion === 1 && Array.isArray(report.competitors));
-  assert.ok(typeof report.environment?.nodeVersion === "string" && Number.isFinite(Date.parse(report.timestamp)));
-  assert.ok(report.methodology?.reactExternalized === true);
-  const ids = new Set();
-  for (const row of report.competitors) {
-    assert.ok(typeof row.id === "string" && !ids.has(row.id));
-    assert.ok(typeof row.label === "string" && typeof row.version === "string");
-    ids.add(row.id);
-    for (const fixture of [row.singleButton, row.multiSurface]) {
-      for (const key of ["jsGzipBytes", "cssGzipBytes", "totalGzipBytes", "jsBrotliBytes", "cssBrotliBytes", "runtimeStyleEngineGzipBytes"]) {
-        assert.ok(Number.isSafeInteger(fixture?.[key]) && fixture[key] >= 0, `${row.id}: ${key}`);
-      }
-      assert.equal(fixture.totalGzipBytes, fixture.jsGzipBytes + fixture.cssGzipBytes);
-    }
-    for (const timing of [row.ssrRender200Rows, row.domMount100Rows, row.domSingleRowUpdate].filter(Boolean)) {
-      assert.ok(Number.isFinite(timing.medianMs) && timing.medianMs >= 0);
-      assert.ok(Number.isFinite(timing.p95Ms) && timing.p95Ms >= timing.medianMs);
+  const manifest = readFileSync(checkedPath(directory, "dist/asset-manifest.json", "file"));
+  const { assets, totalAssets } = JSON.parse(manifest);
+  assert.ok(Array.isArray(assets) && assets.length === totalAssets && assets.length > 0);
+  for (const { path, sha256 } of assets) {
+    for (const output of ["dist", "packages/ui/dist"]) {
+      const bytes = readFileSync(checkedPath(directory, `${output}/${path}`, "file"));
+      assert.equal(digest(bytes), sha256, `Asset digest: ${output}/${path}`);
     }
   }
-  assert.ok(ids.has("vespoli-ui") && ids.has("raw-html-css"), "Missing required benchmark baselines");
+  return digest(JSON.stringify([digest(manifest), ...measureBuild(directory).map((asset) => asset.sha256)]));
+}
+
+const validText = (value, limit) =>
+  typeof value === "string" && value.length > 0 && value.length <= limit && !/[\x00-\x1f\x7f]/.test(value);
+const validCount = (value) => Number.isSafeInteger(value) && value >= 0;
+const sizeKeys = [
+  "jsMinBytes", "jsGzipBytes", "jsBrotliBytes", "cssMinBytes", "cssGzipBytes", "cssBrotliBytes",
+  "totalGzipBytes", "runtimeStyleEngineGzipBytes"
+];
+const timingKeys = ["ssrRender200Rows", "domMount100Rows", "domSingleRowUpdate"];
+
+export function validateCompetitive(report, reference = readSeed("competitive.json")) {
+  assert.ok(report?.schemaVersion === 1 && Array.isArray(report.competitors));
+  assert.ok(validText(report.timestamp, 24) && Number.isFinite(Date.parse(report.timestamp)));
+  assert.equal(new Date(report.timestamp).toISOString(), report.timestamp);
+  for (const key of ["nodeVersion", "reactVersion", "bundler", "cpuModel"]) {
+    assert.ok(validText(report.environment?.[key], 128), `Invalid benchmark environment: ${key}`);
+  }
+  assert.equal(report.methodology?.reactExternalized, true);
+  assert.equal(report.competitors.length, reference.competitors.length);
+
+  for (const [index, row] of report.competitors.entries()) {
+    const expected = reference.competitors[index];
+    for (const key of ["id", "category", "workloadParity", "cssScope"]) assert.equal(row?.[key], expected[key]);
+    assert.ok(validText(row.version, 32) && validText(row.workloadDisclosure, 512), `Invalid benchmark labels: ${row.id}`);
+    for (const fixture of [row.singleButton, row.multiSurface]) {
+      for (const key of sizeKeys) assert.ok(validCount(fixture?.[key]), `${row.id}: ${key}`);
+      assert.equal(fixture.totalGzipBytes, fixture.jsGzipBytes + fixture.cssGzipBytes);
+      assert.ok(validCount(fixture.jsBrotliBytes + fixture.cssBrotliBytes));
+    }
+    assert.equal(Object.hasOwn(row, "fullAggregateCssGzipBytes"), Object.hasOwn(expected, "fullAggregateCssGzipBytes"));
+    if (Object.hasOwn(expected, "fullAggregateCssGzipBytes")) assert.ok(validCount(row.fullAggregateCssGzipBytes));
+    for (const key of timingKeys) {
+      assert.equal(Object.hasOwn(row, key), Object.hasOwn(expected, key), `${row.id}: ${key}`);
+      if (!Object.hasOwn(expected, key)) continue;
+      const timing = row[key];
+      for (const field of ["medianMs", "p95Ms", "meanMs", "stddevMs"]) {
+        assert.ok(Number.isFinite(timing?.[field]) && timing[field] >= 0, `${row.id}: ${key}.${field}`);
+      }
+      assert.ok(timing.p95Ms >= timing.medianMs);
+      if (key.startsWith("dom")) assert.equal(timing.syntheticDomHarness, true);
+    }
+  }
   return report;
 }
 
 function readSeed(name) {
-  const bytes = readFileSync(new URL(`./evidence/${name}`, import.meta.url));
-  if (Object.hasOwn(evidenceHashes, name)) assert.equal(digest(bytes), evidenceHashes[name], `Evidence digest: ${name}`);
+  assert.ok(Object.hasOwn(evidenceHashes, name), `Missing evidence digest: ${name}`);
+  const directory = fileURLToPath(new URL("./", import.meta.url));
+  const bytes = readFileSync(checkedPath(directory, `evidence/${name}`, "file"));
+  assert.equal(digest(bytes), evidenceHashes[name], `Evidence digest: ${name}`);
   return JSON.parse(bytes);
 }
 
-function readLive(directory, docsOutput, source) {
-  if (!source.clean || !source.revision) return null;
-  let text;
-  try {
-    text = readFileSync(join(docsOutput, "benchmarks-live.json"), "utf8");
-  } catch (error) {
-    if (error.code === "ENOENT") return null;
-    throw error;
-  }
-
-  const envelope = JSON.parse(text);
-  if (envelope.revision !== source.revision || envelope.buildFingerprint !== fingerprintBuild(directory)) return null;
-  return validateCompetitive(envelope.report);
-}
-
-export function loadBenchmarks(directory, docsOutput) {
+export function loadBenchmarks(directory, liveRun) {
   const checkout = identifySource(directory);
-  const reference = validateCompetitive(readSeed("competitive.json"));
-  const current = readLive(directory, docsOutput, checkout);
+  const reference = readSeed("competitive.json");
+  if (liveRun !== undefined) {
+    assert.ok(checkout.clean && checkout.revision === liveRun.revision, "Benchmark revision changed.");
+    assert.equal(fingerprintBuild(directory), liveRun.buildFingerprint, "Benchmark build changed.");
+  }
+  const fresh = liveRun !== undefined;
   return {
-    checkout, build: measureBuild(directory), competitive: current ?? reference, fresh: current !== null,
-    revision: current ? checkout.revision : snapshotRevision,
+    checkout, build: measureBuild(directory), fresh,
+    competitive: validateCompetitive(fresh ? liveRun.report : reference, reference),
+    revision: fresh ? checkout.revision : snapshotRevision,
     framework: readSeed("frameworks.json"), relative: readSeed("pr-7.json"),
     browser: readSeed("browser.json"), edge: readSeed("edge.json"), agentDx: readSeed("agent-dx.json")
   };
