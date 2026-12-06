@@ -1,0 +1,23 @@
+.benchmark-main {
+  padding-block: var(--vui-space-lg) var(--vui-space-xl);
+}
+.benchmark-main h1, .benchmark-main h2 {
+  overflow-wrap: anywhere;
+}
+.benchmark-scroll {
+  max-inline-size: 100%;
+  overflow: auto;
+  border: 1px solid var(--vui-color-border);
+  border-radius: var(--vui-radius-md);
+}
+.benchmark-scroll [hidden] { display: none; }
+.benchmark-caption {
+  text-align: start;
+  color: var(--vui-color-text-muted);
+  padding: var(--vui-space-sm);
+}
+.benchmark-scroll td, .benchmark-scroll th {
+  vertical-align: top;
+}
+.benchmark-scroll code { overflow-wrap: anywhere; }
+#frameworks #all-implementations { margin-block-start: var(--vui-space-lg); }

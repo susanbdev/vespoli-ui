@@ -346,6 +346,7 @@ export function ShowcaseApp({
                   <Crumb href="#forms">Forms</Crumb>
                   <Crumb href="#data-plane">Data Plane</Crumb>
                   <Crumb href="#motion-overlays">Motion</Crumb>
+                  <a className="vui-crumb" href="benchmarks/">Benchmarks</a>
                 </Breadcrumbs>
 
                 <Button

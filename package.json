@@ -25,6 +25,7 @@
     "test": "node --experimental-strip-types scripts/build.ts && node --experimental-strip-types --import ./bench/register-react.ts --test tests/*.test.ts && node --experimental-strip-types --test tests/runtime/*.test.ts",
     "bench": "node --import ./scripts/require-node.mjs --experimental-strip-types bench/run-bench.ts",
     "bench:competitive": "node --import ./scripts/require-node.mjs --experimental-strip-types bench/competitive/run-competitive.ts",
+    "benchmarks:refresh": "node --import ./scripts/require-node.mjs scripts/refresh-benchmarks.mjs",
     "bench:agent-dx": "node --import ./scripts/require-node.mjs --experimental-strip-types bench/agent-dx/run-agent-dx.ts",
     "check": "./scripts/check"
   },

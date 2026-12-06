@@ -304,6 +304,13 @@ function measureDomMountAndUpdate(
 }
 
 async function main(): Promise<void> {
+  const [reportFlag, reportArgument, ...extra] = process.argv.slice(2);
+  if (reportFlag !== undefined && (reportFlag !== "--report" || !reportArgument || extra.length > 0)) {
+    throw new Error("Usage: run-competitive.ts [--report PATH]");
+  }
+  const reportPath = reportArgument
+    ? path.resolve(reportArgument)
+    : path.join(DOCS_DIST, "competitive-report.json");
   const compPkg = JSON.parse(
     fs.readFileSync(path.join(COMP_DIR, "package.json"), "utf8")
   ) as { devDependencies: Record<string, string> };
@@ -823,9 +830,9 @@ async function main(): Promise<void> {
     competitors
   };
 
-  fs.mkdirSync(DOCS_DIST, { recursive: true });
+  fs.mkdirSync(path.dirname(reportPath), { recursive: true });
   fs.writeFileSync(
-    path.join(DOCS_DIST, "competitive-report.json"),
+    reportPath,
     JSON.stringify(report, null, 2) + "\n",
     "utf8"
   );

@@ -1,0 +1,353 @@
+{
+  "schemaVersion": 1,
+  "timestamp": "2026-12-04T05:50:56.217Z",
+  "environment": {
+    "platform": "linux",
+    "release": "6.18.65",
+    "arch": "x64",
+    "cpuModel": "Intel(R) Xeon(R) CPU @ 2.30GHz",
+    "cpuLogicalCores": 2,
+    "nodeVersion": "v22.23.5",
+    "reactVersion": "19.3.1",
+    "bundler": "esbuild@0.28.2"
+  },
+  "methodology": {
+    "reactExternalized": true,
+    "excludedSharedPeerDependencies": [
+      "react",
+      "react-dom",
+      "react/jsx-runtime",
+      "react-dom/client"
+    ],
+    "compression": "gzip level 9 and Brotli quality 11",
+    "ssrIterations": "5 warmup + 30 measured (Node V8 renderToString; 200-row table for component libraries, 200 Tabs.Trigger items for Radix)",
+    "domIterations": "4 warmup + 20 measured in synthetic in-process Node dom-harness.ts (SimDocument/SimElement, NOT a real browser layout/paint engine)"
+  },
+  "scopeDisclaimers": {
+    "equivalentComponentLibraries": [
+      "vespoli-ui",
+      "mui",
+      "antd",
+      "raw-html-css"
+    ],
+    "nonEquivalentInteractionPrimitives": [
+      "radix-ui"
+    ],
+    "monolithicCssFrameworks": [
+      "bootstrap"
+    ],
+    "stylingToolsOnly": [
+      "vanilla-extract",
+      "stylex"
+    ],
+    "domHarnessNote": "domMount100Rows and domSingleRowUpdate run inside bench/dom-harness.ts (synthetic Node SimElement tree) to isolate JS reconciliation overhead; real browser DOM/CSS/axe-core verification runs separately in tests/browser/run-browser-tests.ts across Chromium, Firefox, and WebKit.",
+    "edgeSsrNote": "Cloudflare workerd SSR TTFB measurements in ssr-edge-report.json reflect local loopback V8 isolate execution only, not geographically distributed WAN/CDN edge latency.",
+    "agentDxNote": "Agent DX scores in agent-dx-report.json evaluate deterministic offline reference fixtures and negative law-violation controls (zero live LLM API calls), not live comparative coding-agent trials."
+  },
+  "competitors": [
+    {
+      "id": "vespoli-ui",
+      "label": "Vespoli UI V1 (Granular Component JS + CSS)",
+      "version": "1.0.0",
+      "category": "ui-component-library",
+      "workloadParity": "equivalent-component-workload",
+      "cssScope": "granular-component-css",
+      "workloadDisclosure": "Equivalent Button, Multi-Surface (Field/Input/Tabs/Table/Dialog), and 200-row <table> + <Button> SSR workloads using granular component JS + CSS (full 104-component aggregate styles.css reported separately in fullAggregateCssGzipBytes).",
+      "stylingModel": "Static JS->SCSS/CSS extraction (0 B runtime engine)",
+      "singleButton": {
+        "jsMinBytes": 684,
+        "jsGzipBytes": 398,
+        "jsBrotliBytes": 323,
+        "cssMinBytes": 1606,
+        "cssGzipBytes": 548,
+        "cssBrotliBytes": 428,
+        "totalGzipBytes": 946,
+        "runtimeStyleEngineGzipBytes": 0
+      },
+      "multiSurface": {
+        "jsMinBytes": 7879,
+        "jsGzipBytes": 2322,
+        "jsBrotliBytes": 2036,
+        "cssMinBytes": 11987,
+        "cssGzipBytes": 2823,
+        "cssBrotliBytes": 2307,
+        "totalGzipBytes": 5145,
+        "runtimeStyleEngineGzipBytes": 0
+      },
+      "fullAggregateCssGzipBytes": 10981,
+      "ssrRender200Rows": {
+        "medianMs": 1.883,
+        "p95Ms": 5.155,
+        "meanMs": 2.59,
+        "stddevMs": 2.262
+      },
+      "domMount100Rows": {
+        "medianMs": 5.805,
+        "p95Ms": 35.614,
+        "meanMs": 11.897,
+        "stddevMs": 9.493,
+        "syntheticDomHarness": true,
+        "domNodeCount": 803,
+        "elementNodeCount": 503
+      },
+      "domSingleRowUpdate": {
+        "medianMs": 7.826,
+        "p95Ms": 33.661,
+        "meanMs": 12.084,
+        "stddevMs": 8.396,
+        "syntheticDomHarness": true
+      }
+    },
+    {
+      "id": "raw-html-css",
+      "label": "Raw HTML + Static CSS Baseline",
+      "version": "baseline",
+      "category": "raw-html-baseline",
+      "workloadParity": "equivalent-component-workload",
+      "cssScope": "granular-component-css",
+      "workloadDisclosure": "Lower-bound reference using hand-authored native HTML elements and minimal static CSS rules without reusable component abstractions.",
+      "stylingModel": "Hand-written HTML tags + static CSS",
+      "singleButton": {
+        "jsMinBytes": 136,
+        "jsGzipBytes": 136,
+        "jsBrotliBytes": 105,
+        "cssMinBytes": 185,
+        "cssGzipBytes": 165,
+        "cssBrotliBytes": 117,
+        "totalGzipBytes": 301,
+        "runtimeStyleEngineGzipBytes": 0
+      },
+      "multiSurface": {
+        "jsMinBytes": 552,
+        "jsGzipBytes": 278,
+        "jsBrotliBytes": 233,
+        "cssMinBytes": 344,
+        "cssGzipBytes": 230,
+        "cssBrotliBytes": 159,
+        "totalGzipBytes": 508,
+        "runtimeStyleEngineGzipBytes": 0
+      },
+      "ssrRender200Rows": {
+        "medianMs": 0.79,
+        "p95Ms": 2.684,
+        "meanMs": 1.094,
+        "stddevMs": 1.018
+      },
+      "domMount100Rows": {
+        "medianMs": 2.385,
+        "p95Ms": 4.168,
+        "meanMs": 2.539,
+        "stddevMs": 0.556,
+        "syntheticDomHarness": true,
+        "domNodeCount": 803,
+        "elementNodeCount": 503
+      },
+      "domSingleRowUpdate": {
+        "medianMs": 2.499,
+        "p95Ms": 5.542,
+        "meanMs": 2.957,
+        "stddevMs": 0.954,
+        "syntheticDomHarness": true
+      }
+    },
+    {
+      "id": "mui",
+      "label": "Material UI (@mui/material + Emotion)",
+      "version": "7.3.11",
+      "category": "ui-component-library",
+      "workloadParity": "equivalent-component-workload",
+      "cssScope": "runtime-css-in-js",
+      "workloadDisclosure": "Equivalent Button, Multi-Surface (TextField/Tabs/Table/Dialog), and 200-row <table> + <Button> SSR workloads; styles generated at runtime via @emotion/react.",
+      "stylingModel": "Runtime CSS-in-JS (@emotion/react + @emotion/styled)",
+      "singleButton": {
+        "jsMinBytes": 106177,
+        "jsGzipBytes": 36246,
+        "jsBrotliBytes": 32135,
+        "cssMinBytes": 0,
+        "cssGzipBytes": 0,
+        "cssBrotliBytes": 0,
+        "totalGzipBytes": 36246,
+        "runtimeStyleEngineGzipBytes": 11271
+      },
+      "multiSurface": {
+        "jsMinBytes": 216523,
+        "jsGzipBytes": 68101,
+        "jsBrotliBytes": 59243,
+        "cssMinBytes": 0,
+        "cssGzipBytes": 0,
+        "cssBrotliBytes": 0,
+        "totalGzipBytes": 68101,
+        "runtimeStyleEngineGzipBytes": 11271
+      },
+      "ssrRender200Rows": {
+        "medianMs": 19.152,
+        "p95Ms": 26.891,
+        "meanMs": 20.343,
+        "stddevMs": 3.433
+      }
+    },
+    {
+      "id": "antd",
+      "label": "Ant Design (antd + @ant-design/cssinjs)",
+      "version": "6.7.2",
+      "category": "ui-component-library",
+      "workloadParity": "equivalent-component-workload",
+      "cssScope": "runtime-css-in-js",
+      "workloadDisclosure": "Equivalent Button, Multi-Surface (Input/Tabs/Table/Modal), and 200-row <table> + <Button> SSR workloads; styles registered at runtime via @ant-design/cssinjs.",
+      "stylingModel": "Runtime CSS-in-JS (@ant-design/cssinjs)",
+      "singleButton": {
+        "jsMinBytes": 200450,
+        "jsGzipBytes": 72378,
+        "jsBrotliBytes": 62483,
+        "cssMinBytes": 0,
+        "cssGzipBytes": 0,
+        "cssBrotliBytes": 0,
+        "totalGzipBytes": 72378,
+        "runtimeStyleEngineGzipBytes": 8585
+      },
+      "multiSurface": {
+        "jsMinBytes": 712554,
+        "jsGzipBytes": 233176,
+        "jsBrotliBytes": 194224,
+        "cssMinBytes": 0,
+        "cssGzipBytes": 0,
+        "cssBrotliBytes": 0,
+        "totalGzipBytes": 233176,
+        "runtimeStyleEngineGzipBytes": 8585
+      },
+      "ssrRender200Rows": {
+        "medianMs": 24.606,
+        "p95Ms": 40.619,
+        "meanMs": 25.714,
+        "stddevMs": 5.274
+      }
+    },
+    {
+      "id": "bootstrap",
+      "label": "Bootstrap CSS (Full Monolithic Stylesheet)",
+      "version": "5.3.9",
+      "category": "monolithic-css-framework",
+      "workloadParity": "monolithic-global-css-vs-granular-css",
+      "cssScope": "monolithic-global-css",
+      "workloadDisclosure": "Includes full aggregate bootstrap.min.css (~30.5 KB gzip) rather than per-component CSS; compare CSS size against Vespoli UI fullAggregateCssGzipBytes (10,981 B gzip) when evaluating full-library stylesheets rather than granular single-component CSS.",
+      "stylingModel": "Monolithic global stylesheet (bootstrap.min.css)",
+      "singleButton": {
+        "jsMinBytes": 144,
+        "jsGzipBytes": 140,
+        "jsBrotliBytes": 101,
+        "cssMinBytes": 231957,
+        "cssGzipBytes": 30481,
+        "cssBrotliBytes": 22767,
+        "totalGzipBytes": 30621,
+        "runtimeStyleEngineGzipBytes": 0
+      },
+      "multiSurface": {
+        "jsMinBytes": 634,
+        "jsGzipBytes": 298,
+        "jsBrotliBytes": 250,
+        "cssMinBytes": 231957,
+        "cssGzipBytes": 30481,
+        "cssBrotliBytes": 22767,
+        "totalGzipBytes": 30779,
+        "runtimeStyleEngineGzipBytes": 0
+      },
+      "fullAggregateCssGzipBytes": 30481
+    },
+    {
+      "id": "radix-ui",
+      "label": "Radix Primitives (Tabs.Trigger / Dialog Interaction Workload)",
+      "version": "1.3.1",
+      "category": "headless-interaction-primitives",
+      "workloadParity": "non-equivalent-radix-tabs-interaction-workload",
+      "cssScope": "granular-component-css",
+      "workloadDisclosure": "Non-equivalent interaction workload: Radix Primitives does not ship stateless <Button> or <Table>; singleControl measures stateful Tabs.Root/Tabs.List/Tabs.Trigger context + roving-focus machinery and SSR renders 200 Tabs.Trigger items.",
+      "stylingModel": "Headless behavioral context wrappers + external CSS",
+      "singleButton": {
+        "jsMinBytes": 24550,
+        "jsGzipBytes": 8715,
+        "jsBrotliBytes": 7778,
+        "cssMinBytes": 185,
+        "cssGzipBytes": 165,
+        "cssBrotliBytes": 117,
+        "totalGzipBytes": 8880,
+        "runtimeStyleEngineGzipBytes": 0
+      },
+      "multiSurface": {
+        "jsMinBytes": 56235,
+        "jsGzipBytes": 18946,
+        "jsBrotliBytes": 16928,
+        "cssMinBytes": 344,
+        "cssGzipBytes": 230,
+        "cssBrotliBytes": 159,
+        "totalGzipBytes": 19176,
+        "runtimeStyleEngineGzipBytes": 0
+      },
+      "ssrRender200Rows": {
+        "medianMs": 7.9,
+        "p95Ms": 16.081,
+        "meanMs": 8.621,
+        "stddevMs": 3.693
+      }
+    },
+    {
+      "id": "vanilla-extract",
+      "label": "vanilla-extract (Static CSS Authoring Tool Only)",
+      "version": "1.21.3",
+      "category": "css-authoring-tool-only",
+      "workloadParity": "styling-engine-only-no-ui-components",
+      "cssScope": "atomic-or-static-authoring-css",
+      "workloadDisclosure": "Build-time CSS authoring engine only (not a UI component library); ships zero accessible Dialog, Combobox, Table, or form primitives.",
+      "stylingModel": "Build-time .css.ts static extraction (0 B runtime)",
+      "singleButton": {
+        "jsMinBytes": 144,
+        "jsGzipBytes": 144,
+        "jsBrotliBytes": 108,
+        "cssMinBytes": 185,
+        "cssGzipBytes": 165,
+        "cssBrotliBytes": 117,
+        "totalGzipBytes": 309,
+        "runtimeStyleEngineGzipBytes": 0
+      },
+      "multiSurface": {
+        "jsMinBytes": 459,
+        "jsGzipBytes": 259,
+        "jsBrotliBytes": 226,
+        "cssMinBytes": 344,
+        "cssGzipBytes": 230,
+        "cssBrotliBytes": 159,
+        "totalGzipBytes": 489,
+        "runtimeStyleEngineGzipBytes": 0
+      }
+    },
+    {
+      "id": "stylex",
+      "label": "StyleX (@stylexjs/stylex Styling Tool Only)",
+      "version": "0.19.2",
+      "category": "css-authoring-tool-only",
+      "workloadParity": "styling-engine-only-no-ui-components",
+      "cssScope": "atomic-or-static-authoring-css",
+      "workloadDisclosure": "Atomic CSS compiler + stylex.props() runtime merger only (not a UI component library); ships zero accessible UI primitives.",
+      "stylingModel": "Atomic CSS compiler + stylex.props() runtime merger",
+      "singleButton": {
+        "jsMinBytes": 1679,
+        "jsGzipBytes": 957,
+        "jsBrotliBytes": 851,
+        "cssMinBytes": 57,
+        "cssGzipBytes": 77,
+        "cssBrotliBytes": 47,
+        "totalGzipBytes": 1034,
+        "runtimeStyleEngineGzipBytes": 1762
+      },
+      "multiSurface": {
+        "jsMinBytes": 1791,
+        "jsGzipBytes": 986,
+        "jsBrotliBytes": 880,
+        "cssMinBytes": 78,
+        "cssGzipBytes": 89,
+        "cssBrotliBytes": 67,
+        "totalGzipBytes": 1075,
+        "runtimeStyleEngineGzipBytes": 1762
+      }
+    }
+  ]
+}

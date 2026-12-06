@@ -1,0 +1,12 @@
+{
+  "runtime": "Cloudflare workerd (1.20261202.1)",
+  "workerBundleBytes": 413454,
+  "coldTtfbMs": 38.993,
+  "coldTotalMs": 39.938,
+  "medianWarmTtfbMs": 5.031,
+  "p95WarmTtfbMs": 13.229,
+  "medianWarmTotalMs": 5.488,
+  "rssDeltaBytes": 16515072,
+  "concurrentTenantsIsolated": 6,
+  "inlineStylesCount": 0
+}

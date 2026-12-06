@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "timestamp": "2026-12-04T05:50:45.575Z",
+  "executionMode": "offline-deterministic (zero external LLM API calls)",
+  "taskCount": 5,
+  "referencePassRate": "5/5",
+  "negativeControlsRejected": "3/3 (hallucinated-prop, inline-style, unlabeled-input)",
+  "tasks": [
+    {
+      "taskId": "task-01-accessible-form",
+      "passed": true,
+      "score": 100,
+      "tsErrors": [],
+      "lawViolations": [],
+      "a11yViolations": [],
+      "missingSemanticTags": [],
+      "useStateCount": 0,
+      "useEffectCount": 0,
+      "domElementCount": 26,
+      "jsGzipBytes": 2301
+    },
+    {
+      "taskId": "task-02-editorial-article",
+      "passed": true,
+      "score": 100,
+      "tsErrors": [],
+      "lawViolations": [],
+      "a11yViolations": [],
+      "missingSemanticTags": [],
+      "useStateCount": 0,
+      "useEffectCount": 0,
+      "domElementCount": 14,
+      "jsGzipBytes": 2454
+    },
+    {
+      "taskId": "task-03-dense-virtual-table",
+      "passed": true,
+      "score": 100,
+      "tsErrors": [],
+      "lawViolations": [],
+      "a11yViolations": [],
+      "missingSemanticTags": [],
+      "useStateCount": 0,
+      "useEffectCount": 0,
+      "domElementCount": 56,
+      "jsGzipBytes": 2310
+    },
+    {
+      "taskId": "task-04-custom-theme-surface",
+      "passed": true,
+      "score": 100,
+      "tsErrors": [],
+      "lawViolations": [],
+      "a11yViolations": [],
+      "missingSemanticTags": [],
+      "useStateCount": 0,
+      "useEffectCount": 0,
+      "domElementCount": 5,
+      "jsGzipBytes": 1108
+    },
+    {
+      "taskId": "task-05-async-spatial-motion",
+      "passed": true,
+      "score": 100,
+      "tsErrors": [],
+      "lawViolations": [],
+      "a11yViolations": [],
+      "missingSemanticTags": [],
+      "useStateCount": 0,
+      "useEffectCount": 0,
+      "domElementCount": 13,
+      "jsGzipBytes": 3191
+    }
+  ]
+}

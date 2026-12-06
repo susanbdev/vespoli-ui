@@ -6,6 +6,7 @@ import * as esbuild from "esbuild";
 import ts from "typescript";
 import { validateWoff2Binary } from "../packages/styled-compiler/src/fonts.ts";
 import { generateAllDocumentation } from "../packages/docs/src/generator.ts";
+import { writeBenchmarks } from "../packages/docs/src/benchmarks/emit.mjs";
 import {
   emitShowcaseThemeCss,
   type HostedVariableFontSpec
@@ -238,6 +239,7 @@ async function main(): Promise<void> {
         throw new Error(`Missing generated documentation file: ${rel}`);
       }
     }
+    writeBenchmarks(REPO_ROOT, DOCS_DIST, SITE_DIST, true);
     console.log(
       `[docs:check] PASS | components=${refreshed.componentCount} | examples=${refreshed.exampleCount} | digest=${refreshed.sourceDigest.slice(0, 19)}`
     );
@@ -247,6 +249,7 @@ async function main(): Promise<void> {
   const summary = generateAllDocumentation(REPO_ROOT, EXAMPLE_IDS);
   const hostedFonts = stageApprovedFonts(path.join(SITE_DIST, "fonts"));
   const siteStats = await buildShowcaseSite(hostedFonts);
+  writeBenchmarks(REPO_ROOT, DOCS_DIST, SITE_DIST, false);
 
   console.log(
     `[docs:build] PASS | components=${summary.componentCount} | tokens=${summary.tokenCount} | examples=${summary.exampleCount} | clientJs=${siteStats.clientJsBytes}B | edgeWorker=${siteStats.edgeWorkerBytes}B`

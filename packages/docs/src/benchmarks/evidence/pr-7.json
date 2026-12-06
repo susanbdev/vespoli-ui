@@ -1,0 +1,59 @@
+{
+  "base": "abe90b3913bf37d0ca115a372134ee00640c9187",
+  "candidate": "37354b2813a9e89cdbca8028710274ac23b2de7a",
+  "merged": "db416c07884b4935120cba54103d3f71788dfe90",
+  "source": "https://github.com/susanbdev/vespoli-ui/pull/7",
+  "recordCount": 969,
+  "gzipRows": [
+    [
+      "Aggregate CSS",
+      10981,
+      10981
+    ],
+    [
+      "Aggregate JavaScript",
+      12872,
+      12872
+    ],
+    [
+      "API reference",
+      2040,
+      2040
+    ],
+    [
+      "Button standalone CSS",
+      548,
+      548
+    ],
+    [
+      "Button standalone JS",
+      368,
+      368
+    ],
+    [
+      "VirtualSpacer standalone CSS",
+      221,
+      221
+    ],
+    [
+      "Button consumer CSS",
+      5042,
+      5042
+    ],
+    [
+      "Button consumer JS",
+      407,
+      407
+    ],
+    [
+      "Table consumer CSS",
+      4886,
+      4886
+    ],
+    [
+      "Table consumer JS",
+      715,
+      715
+    ]
+  ]
+}
