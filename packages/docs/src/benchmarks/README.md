@@ -48,3 +48,33 @@ workloads. Add peers to the harness with equivalent Button, multi-surface,
 and 200-row SSR fixtures to expand this same-run comparison. Browser and
 app framework comparisons need separately matched fixtures. The page
 shows coverage gaps instead of estimates.
+
+## Build the static documentation site
+
+Run `npm run docs:site` from the clean checkout with both lockfile installs.
+It refreshes measurements, runs the existing documentation generator, and
+writes a standalone artifact under `packages/docs/dist/pages-*/`. Host the
+artifact root to serve the documentation at `/docs/` and benchmarks at
+`/docs/benchmarks/`. Pages and styles use relative URLs. The artifact
+includes the rendered component catalog, generated Markdown references,
+and compiled dashboard assets. It excludes the server build and the local
+benchmark run archive.
+
+### Private GitHub Pages
+
+Select GitHub Actions as the Pages source and set visibility to Private.
+Pages grants access to repository readers. For owner-only access, verify the
+repository's effective read grants first.
+
+Set the `VUI_DOCS_PAGES_URL` Actions variable to the exact HTTPS `html_url`
+from the authenticated repository Pages API. Set `VUI_DOCS_BUILD_RUNNER` and
+`VUI_DOCS_DEPLOY_RUNNER` to labels on separate, restricted self-hosted Linux
+x64 runner pools with ephemeral workers and the GitHub CLI. The build pool
+also requires Node 24 and Rust 1.100.1. Restrict the `github-pages`
+environment to `main`.
+
+With all three variables present, verified pushes to `main` build and publish the
+artifact. The build and deploy jobs each require a private Pages site at
+the configured URL. Deployment also requires the run to match current
+`main`. The deployment environment links to `/docs/`. GitHub retains the
+deployment artifact for one day.
