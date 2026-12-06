@@ -283,6 +283,38 @@ function readPublication(root: string, files: Map<string, Buffer>): Map<string, 
   return exports;
 }
 
+async function verifyPublishedPaths(root: string, entries: ReadonlyMap<string, readonly string[]>): Promise<void> {
+  const resolveDir = path.resolve(root, "packages/ui");
+  const { bundle, format, platform } = PERFORMANCE_BUNDLER;
+  await build({
+    bundle, format, platform,
+    tsconfigRaw: { compilerOptions: {} },
+    stdin: { contents: "" },
+    logLevel: "silent",
+    write: false,
+    plugins: [{
+      name: "published-paths",
+      setup(bundler) {
+        bundler.onStart(async () => {
+          const errors = await Promise.all([...entries].map(async ([name, targets]) => {
+            const specifier = `vespoli-ui${name.slice(1)}`;
+            const expected = new Set(targets.map((target) => path.resolve(resolveDir, target)));
+            const kinds = targets[0]?.endsWith(".css")
+              ? ["import-statement", "import-rule"] as const
+              : ["import-statement"] as const;
+            const results = await Promise.all(kinds.map((kind) => bundler.resolve(specifier, { resolveDir, kind })));
+            if (results.every((result) => !result.external && !result.errors.length && expected.has(result.path))) {
+              return [];
+            }
+            return [{ text: `Measurement entry point disagrees with package export: ${name}` }];
+          }));
+          return { errors: errors.flat() };
+        });
+      }
+    }]
+  });
+}
+
 function verifyComponentSubpath(files: Map<string, Buffer>, name: string, sourceFile: string): void {
   const file = `esm/subpaths/${name}.js`;
   const syntax = ts.createSourceFile(file, readAsset(files, file).toString("utf8"), ts.ScriptTarget.Latest);
@@ -332,6 +364,10 @@ export async function measurePerformance(root: string, revision: string, rustc: 
       JSON.stringify(subpaths) !== JSON.stringify(components.map((name) => `esm/subpaths/${name}.js`))) {
     throw new Error("Component inventory disagrees with emitted package exports");
   }
+  const publicPaths = new Map<string, readonly string[]>([
+    [".", [`./dist/${ROOT_ENTRY}`]],
+    ["./styles.css", ["./dist/styles.css"]]
+  ]);
   for (const [name, sourceFile] of Object.entries(PUBLIC_SUBPATHS)) {
     const targets = exports.get(`./${name}`);
     const expected = [...source.values()].filter(({ file }) => file === sourceFile).map(({ identifier }) => identifier).sort();
@@ -344,7 +380,19 @@ export async function measurePerformance(root: string, revision: string, rustc: 
         throw new Error(`Built runtime exports disagree with the UI source: vespoli-ui/${name}`);
       }
     }
+    publicPaths.set(`./${name}`, targets);
   }
+  for (const name of components) {
+    publicPaths.set(`./${name}`, [`./dist/esm/subpaths/${name}.js`]);
+  }
+  for (const file of files.keys()) {
+    if (file.startsWith("css/") && file.endsWith(".css")) {
+      const targets = [`./dist/${file}`];
+      publicPaths.set(`./${file}`, targets);
+      publicPaths.set(`./${file.slice(0, -4)}`, targets);
+    }
+  }
+  await verifyPublishedPaths(root, publicPaths);
 
   const styleGraph = readStyleGraph(root, source, components);
   const styleDependencies = new Map(styleGraph.components.map(({ name, cssDependencies }) => [name, cssDependencies]));
@@ -383,7 +431,7 @@ export async function measurePerformance(root: string, revision: string, rustc: 
   ];
   const componentScss = new Map(components.map((name) => [`scss/components/_${toKebab(name)}.scss`, name]));
   for (const [key, bytes] of files) {
-    if (key !== "asset-manifest.json" && key !== "styles.css" && !cssFiles.has(key)) {
+    if (key !== "styles.css" && !cssFiles.has(key)) {
       const component = componentScss.get(key) ?? /^esm\/[^/]+\/([^/]+)\.js$/.exec(key)?.[1]
         ?? /^manifests\/([^/]+)\.json$/.exec(key)?.[1];
       if (component && components.includes(component)) {

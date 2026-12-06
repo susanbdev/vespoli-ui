@@ -54,12 +54,12 @@ jobs:
           CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           harness_sha="$BASE_SHA"
-          if ! git cat-file -e "$BASE_SHA:scripts/report-performance.ts"; then
+          if ! git --no-replace-objects cat-file -e "$BASE_SHA:scripts/report-performance.ts"; then
             harness_sha="$CANDIDATE_SHA"
             echo 'Bootstrap measurement requires independent review of the selected harness.'
           fi
           mkdir "$RUNNER_TEMP/vui-harness"
-          git archive "$harness_sha" | tar -xf - -C "$RUNNER_TEMP/vui-harness"
+          git --no-replace-objects archive "$harness_sha" | tar -xf - -C "$RUNNER_TEMP/vui-harness"
           sh "$RUNNER_TEMP/vui-harness/scripts/install-node" "$RUNNER_TEMP/vui-node"
           echo "$RUNNER_TEMP/vui-node/bin" >> "$GITHUB_PATH"
           echo "VUI_HARNESS_SHA=$harness_sha" >> "$GITHUB_ENV"

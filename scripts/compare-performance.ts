@@ -72,6 +72,7 @@ const ASSET_PREFIX = "asset:";
 const FIXED_ASSETS: Readonly<Record<string, AssetMeasurement["kind"]>> = {
   "aggregate:css": "aggregate",
   "aggregate:js": "aggregate",
+  "asset:asset-manifest.json": "shared",
   "asset:css/reset.css": "shared",
   "asset:css/tokens.css": "shared",
   "asset:css/typography.css": "shared",

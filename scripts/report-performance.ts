@@ -14,7 +14,7 @@ const NO_PROXY_ENV = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "FTP_PROXY", "NO
   .flatMap((name) => ["--env", `${name}=`, "--env", `${name.toLowerCase()}=`]);
 
 function git(repo: string, args: string[]): string {
-  return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+  return execFileSync("git", ["--no-replace-objects", "-C", repo, ...args], { encoding: "utf8" });
 }
 
 function listSource(repo: string, revision: string): Array<{ file: string; digest: string }> {

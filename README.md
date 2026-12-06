@@ -60,7 +60,7 @@ To reproduce a report on Linux x86-64 with Docker, use a clean export of the ind
 
 ```sh
 mkdir "$HARNESS_DIR"
-git -C "$REPOSITORY" archive "$HARNESS_SHA" | tar -xf - -C "$HARNESS_DIR"
+git --no-replace-objects -C "$REPOSITORY" archive "$HARNESS_SHA" | tar -xf - -C "$HARNESS_DIR"
 cd "$HARNESS_DIR"
 sh scripts/install-node "$NODE_ROOT"
 export PATH="$NODE_ROOT/bin:$PATH"

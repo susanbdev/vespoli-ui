@@ -50,7 +50,13 @@ it("measures actual shipped bytes and identifies separate standalone and consume
     assert.ok(records.has(`component:${name}:js`), name);
     assert.ok(records.has(`component:${name}:asset:esm/subpaths/${name}.js`), name);
   }
-  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "dist/asset-manifest.json"), "utf8"));
+  const manifestBytes = fs.readFileSync(path.join(ROOT, "dist/asset-manifest.json"));
+  const assetManifest = records.get("asset:asset-manifest.json");
+  assert.ok(assetManifest);
+  assert.equal(assetManifest.kind, "shared");
+  assert.equal(assetManifest.bytes, manifestBytes.length);
+  assert.equal(assetManifest.gzipBytes, gzipSync(manifestBytes, { level: 9 }).length);
+  const manifest = JSON.parse(manifestBytes.toString("utf8"));
   for (const { path: file } of manifest.assets as { path: string }[]) {
     const componentCss = /^css\/([A-Z][A-Za-z0-9]*)\.css$/.exec(file)?.[1];
     assert.ok(file === "styles.css" || records.has(`asset:${file}`) ||
@@ -97,6 +103,23 @@ it("requires an explicit public a11y subpath even when the JS file remains", asy
   delete metadata.exports["./a11y"];
   fs.writeFileSync(file, JSON.stringify(metadata));
   await assert.rejects(measureFixture(fixture), /Missing public runtime entry: vespoli-ui\/a11y/);
+});
+
+it("rejects masked or redirected package exports for measured components and styles", async (test) => {
+  const fixture = copyFixture(test);
+  const file = path.join(fixture, "packages/ui/package.json");
+  const metadata = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (const [name, target] of [
+    ["./Button", null],
+    ["./Button", { types: "./src/controls.tsx" }],
+    ["./Button", { require: "./dist/esm/subpaths/Button.js" }],
+    ["./css/Button.css", "./dist/css/Card.css"],
+    ["./css/Button", { browser: "./dist/css/Card.css", default: "./dist/css/Button.css" }],
+    ["./css/B*.css", "./dist/css/*.css"]
+  ] as const) {
+    fs.writeFileSync(file, JSON.stringify({ ...metadata, exports: { ...metadata.exports, [name]: target } }));
+    await assert.rejects(measureFixture(fixture), /Measurement entry point disagrees with package export/, name);
+  }
 });
 
 it("rejects symlinks in the build evidence before reading their target", async (test) => {

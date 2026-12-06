@@ -66,7 +66,7 @@ function createMeasurement(
     assets.push(createAsset(`${DOCS}/${file}`, "reference", 5_000));
   }
   for (const file of [
-    "css/reset.css", "css/typography.css", "css/grid.css", "css/theme.css",
+    "asset-manifest.json", "css/reset.css", "css/typography.css", "css/grid.css", "css/theme.css",
     "esm/index.js", "esm/a11y.js", "esm/transitions.js", "fonts/vui-glyphs.woff2"
   ]) {
     assets.push(createAsset(`asset:${file}`, "shared", 500));
@@ -273,7 +273,7 @@ describe("relative performance measurements", () => {
     assert.throws(() => comparePerformance(candidate, candidate, REVISIONS), /does not match revision/);
     assert.throws(() => comparePerformance(base, candidate, { ...REVISIONS, base: "main" }), /full Git revisions/);
     for (const id of [
-      "aggregate:js", "component:Card:js", "consumer:marginal:Card:css",
+      "aggregate:js", "asset:asset-manifest.json", "component:Card:js", "consumer:marginal:Card:css",
       "component:Card:asset:esm/subpaths/Card.js", "asset:css/tokens.css", DOC, `${DOCS}/components/Card.md`
     ]) {
       const incomplete = { ...base, assets: base.assets.filter((asset) => asset.id !== id) };
