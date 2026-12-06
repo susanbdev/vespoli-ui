@@ -674,7 +674,7 @@ async function main(): Promise<void> {
       workloadParity: "equivalent-component-workload",
       cssScope: "granular-component-css",
       workloadDisclosure:
-        "Equivalent Button, Multi-Surface (Field/Input/Tabs/Table/Dialog), and 200-row <table> + <Button> SSR workloads using granular component JS + CSS (full 104-component aggregate styles.css reported separately in fullAggregateCssGzipBytes).",
+        "Equivalent Button, Multi-Surface (Field/Input/Tabs/Table/Dialog), and 200-row <table> + <Button> SSR workloads using granular component JS + CSS. The aggregate styles.css is reported separately in fullAggregateCssGzipBytes.",
       stylingModel: "Static JS->SCSS/CSS extraction (0 B runtime engine)",
       singleButton: vuiSingle,
       multiSurface: vuiMulti,
@@ -735,7 +735,7 @@ async function main(): Promise<void> {
       workloadParity: "monolithic-global-css-vs-granular-css",
       cssScope: "monolithic-global-css",
       workloadDisclosure:
-        "Includes full aggregate bootstrap.min.css (~30.5 KB gzip) rather than per-component CSS; compare CSS size against Vespoli UI fullAggregateCssGzipBytes (10,981 B gzip) when evaluating full-library stylesheets rather than granular single-component CSS.",
+        "Includes the full bootstrap.min.css stylesheet. Use Vespoli UI fullAggregateCssGzipBytes for the full-library stylesheet comparison.",
       stylingModel: "Monolithic global stylesheet (bootstrap.min.css)",
       singleButton: bootstrapSingle,
       multiSurface: bootstrapMulti,

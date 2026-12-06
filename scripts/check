@@ -2,6 +2,7 @@
 set -eu
 
 REPO_ROOT="$(python3 -c 'import os, sys; print(os.path.abspath(os.path.join(os.path.dirname(sys.argv[1]), "..")))' "$0")"
+node "$REPO_ROOT/scripts/require-node.mjs"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-1}"
 
 echo "==> [1/10] Pure 7-bit ASCII & forbidden-path hygiene across git-tracked files"

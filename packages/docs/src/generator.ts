@@ -644,7 +644,7 @@ export function generateAllDocumentation(
     "Beautiful interfaces. Boring implementation. Built for agents. Designed for humans. Compiled for the browser.",
     "",
     "## Workspace Packages",
-    "- `vespoli-ui`: 104 stateless `1-In -> 1-Out` semantic HTML primitives (`0 B` runtime style engine)",
+    `- \`vespoli-ui\`: ${records.length} stateless \`1-In -> 1-Out\` semantic HTML primitives (\`0 B\` runtime style engine)`,
     "- `@vespoli/styled`: TypeScript-authored static CSS/SCSS & semantic token schema",
     "- `@vespoli/styled-compiler`: AST style extractor, SCSS/CSS emitter, Vite/esbuild plugins, WOFF2 pipeline",
     "- `@vespoli/lifecycle`: Opt-in `usePaint`, `useRender`, `useMotion`, `useOperation` hooks",
@@ -654,7 +654,7 @@ export function generateAllDocumentation(
     "## Executable Typed Examples",
     ...exampleNames.map((ex) => `- \`${ex}\` (\`packages/docs/src/examples.tsx\`)`),
     "",
-    "## Component Reference (`104` Primitives)",
+    `## Component Reference (\`${records.length}\` Primitives)`,
     ...records.map(
       (r) =>
         `- [${r.component}](./components/${r.component}.md) -- \`<${r.element}>\` (\`.${r.styles.rootClass}\`, category: \`${r.category}\`)`

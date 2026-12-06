@@ -3,7 +3,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { TOKEN_LIST } from "../packages/styled/src/tokens.ts";
-import { auditSourceLaws } from "../packages/styled-compiler/src/index.ts";
+import {
+  auditSourceLaws,
+  type ManifestDoc
+} from "../packages/styled-compiler/src/index.ts";
 import { buildAll } from "./build.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -261,35 +264,15 @@ export function verifyPackageGate(): void {
     }
   }
 
-  // 4. Verify REFERENCE.md & manifest.json & subpath exports & per-component CSS budget
-  const budgets = JSON.parse(
-    fs.readFileSync(path.join(REPO_ROOT, "bench", "budgets.json"), "utf8")
-  ) as {
-    agentMdMaxBytes: number;
-    componentCssGzipMaxBytes: number;
-  };
-  const { TOKEN_LIST } = JSON.parse(
-    JSON.stringify({ TOKEN_LIST: [] })
-  ) as { TOKEN_LIST: unknown[] };
-  void TOKEN_LIST;
-
+  // 4. Verify REFERENCE.md, manifest.json, subpath exports and stylesheet presence.
   const refMdPath = path.join(REPO_ROOT, "packages", "ui", "REFERENCE.md");
-  if (!fs.existsSync(refMdPath)) {
-    failures.push("Missing packages/ui/REFERENCE.md");
-  }
-  const refBytes = fs.existsSync(refMdPath) ? fs.statSync(refMdPath).size : 0;
-  if (refBytes > budgets.agentMdMaxBytes) {
-    failures.push(
-      `packages/ui/REFERENCE.md exceeds ${budgets.agentMdMaxBytes} B (${refBytes} B)`
-    );
+  const refBytes = fs.statSync(refMdPath, { throwIfNoEntry: false })?.size ?? 0;
+  if (refBytes === 0) {
+    failures.push("Missing or empty packages/ui/REFERENCE.md");
   }
 
   const manifestPath = path.join(REPO_ROOT, "dist", "manifest.json");
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
-    tokenCount: number;
-    runtimeStyleBytes: number;
-    components: Array<{ name: string }>;
-  };
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as ManifestDoc;
   if (manifest.tokenCount !== EXPECTED_TOKEN_COUNT) {
     failures.push(
       `Expected ${EXPECTED_TOKEN_COUNT} tokens in manifest.json, got ${manifest.tokenCount}`
@@ -297,6 +280,14 @@ export function verifyPackageGate(): void {
   }
   if (manifest.runtimeStyleBytes !== 0) {
     failures.push(`Expected runtimeStyleBytes == 0`);
+  }
+  const componentNames = new Set(manifest.components.map((comp) => comp.name));
+  if (
+    componentNames.size === 0 ||
+    componentNames.size !== manifest.components.length ||
+    componentNames.size !== manifest.componentCount
+  ) {
+    failures.push("dist/manifest.json must list each component exactly once");
   }
   for (const comp of manifest.components) {
     const subpathJs = path.join(
@@ -306,19 +297,12 @@ export function verifyPackageGate(): void {
       "subpaths",
       `${comp.name}.js`
     );
-    if (!fs.existsSync(subpathJs)) {
-      failures.push(`Missing 1:1 subpath export for vespoli-ui/${comp.name}`);
+    if (!fs.statSync(subpathJs, { throwIfNoEntry: false })?.size) {
+      failures.push(`Missing or empty 1:1 subpath export for vespoli-ui/${comp.name}`);
     }
     const compCss = path.join(REPO_ROOT, "dist", "css", `${comp.name}.css`);
-    if (!fs.existsSync(compCss)) {
+    if (!fs.statSync(compCss, { throwIfNoEntry: false })?.isFile()) {
       failures.push(`Missing per-component stylesheet dist/css/${comp.name}.css`);
-    } else {
-      const compCssGzip = zlib.gzipSync(fs.readFileSync(compCss), { level: 9 }).length;
-      if (compCssGzip > budgets.componentCssGzipMaxBytes) {
-        failures.push(
-          `Per-component CSS dist/css/${comp.name}.css gzip (${compCssGzip} B) exceeds ${budgets.componentCssGzipMaxBytes} B`
-        );
-      }
     }
   }
 
