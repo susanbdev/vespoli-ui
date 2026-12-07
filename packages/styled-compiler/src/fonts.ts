@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import https from "node:https";
-import { createRequire } from "node:module";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fontFace } from "../../styled/src/index.ts";
@@ -353,9 +352,15 @@ const PROSE_FONTS = [
   }
 ] as const;
 
+export type ProseFonts = Readonly<Record<"instrument-sans" | "fraunces", {
+  readonly bytes: Buffer;
+  readonly notice: string;
+}>>;
+
 export function emitOptionalFontsArtifacts(
   distDir: string,
-  glyphWoff2: Buffer
+  glyphWoff2: Buffer,
+  proseFonts?: ProseFonts
 ): FontManifestDoc {
   const fontsDir = path.join(distDir, "fonts");
   const cssDir = path.join(distDir, "css");
@@ -390,57 +395,54 @@ export function emitOptionalFontsArtifacts(
     }
   ];
 
-  const requireFont = createRequire(import.meta.url);
-  for (const entry of PROSE_FONTS) {
-    const packageName = `@fontsource-variable/${entry.name}`;
-    const packageDir = path.dirname(requireFont.resolve(`${packageName}/package.json`));
-    const bytes = fs.readFileSync(
-      requireFont.resolve(`${packageName}/files/${entry.name}-latin-wght-normal.woff2`)
-    );
-    const info = validateWoff2Binary(bytes, entry.sha256);
-    const notice = fs.readFileSync(path.join(packageDir, "LICENSE"), "utf8").trimEnd();
-    const spec: FontImportSpec = {
-      id: `${entry.name}-latin`,
-      family: entry.family,
-      expectedSha256: entry.sha256,
-      version: "5.3.0",
-      weight: "400 700",
-      style: "normal",
-      subset: "latin",
-      unicodeRange: PROSE_RANGE,
-      license: "OFL-1.1",
-      copyrightHolder: notice.split("\n", 1)[0]!,
-      reservedFontName: entry.family,
-      preloadRecommended: entry.preloadRecommended,
-      fallbackMetrics: entry.fallbackMetrics
-    };
-    verifyFontLicense(spec);
+  if (proseFonts) {
+    for (const entry of PROSE_FONTS) {
+      const { bytes, notice: sourceNotice } = proseFonts[entry.name];
+      const info = validateWoff2Binary(bytes, entry.sha256);
+      const notice = sourceNotice.trimEnd();
+      const spec: FontImportSpec = {
+        id: `${entry.name}-latin`,
+        family: entry.family,
+        expectedSha256: entry.sha256,
+        version: "5.3.0",
+        weight: "400 700",
+        style: "normal",
+        subset: "latin",
+        unicodeRange: PROSE_RANGE,
+        license: "OFL-1.1",
+        copyrightHolder: notice.split("\n", 1)[0]!,
+        reservedFontName: entry.family,
+        preloadRecommended: entry.preloadRecommended,
+        fallbackMetrics: entry.fallbackMetrics
+      };
+      verifyFontLicense(spec);
 
-    const fileName = `${spec.id}-${info.sha256.slice(0, 8)}.woff2`;
-    fs.writeFileSync(path.join(fontsDir, fileName), bytes);
-    fs.writeFileSync(
-      path.join(cssDir, `fonts-${entry.name}.css`),
-      emitSelfHostedFontCss(spec, fileName),
-      "utf8"
-    );
-    notices.push("", entry.family, notice);
-    records.push({
-      id: spec.id,
-      family: spec.family,
-      fileName,
-      format: "woff2",
-      weight: spec.weight,
-      style: spec.style,
-      subset: spec.subset,
-      unicodeRange: spec.unicodeRange,
-      bytes: info.bytes,
-      sha256: info.sha256,
-      license: spec.license,
-      licenseNoticeFile,
-      optional: true,
-      preloadRecommended: spec.preloadRecommended,
-      fallbackMetrics: spec.fallbackMetrics
-    });
+      const fileName = `${spec.id}-${info.sha256.slice(0, 8)}.woff2`;
+      fs.writeFileSync(path.join(fontsDir, fileName), bytes);
+      fs.writeFileSync(
+        path.join(cssDir, `fonts-${entry.name}.css`),
+        emitSelfHostedFontCss(spec, fileName),
+        "utf8"
+      );
+      notices.push("", entry.family, notice);
+      records.push({
+        id: spec.id,
+        family: spec.family,
+        fileName,
+        format: "woff2",
+        weight: spec.weight,
+        style: spec.style,
+        subset: spec.subset,
+        unicodeRange: spec.unicodeRange,
+        bytes: info.bytes,
+        sha256: info.sha256,
+        license: spec.license,
+        licenseNoticeFile,
+        optional: true,
+        preloadRecommended: spec.preloadRecommended,
+        fallbackMetrics: spec.fallbackMetrics
+      });
+    }
   }
 
   const manifest: FontManifestDoc = {

@@ -10,6 +10,7 @@ import {
   compileModule,
   compileModuleCached,
   emitComponentScss,
+  emitOptionalFontsArtifacts,
   parseUntrustedGoogleFontsCss,
   validateApprovedFontUrl,
   validateWoff2Binary,
@@ -207,6 +208,19 @@ describe("checkpoint 2 -- static compiler, lexical BEM scope, fonts, and tree sh
         }),
       /VUI_FONT_012/
     );
+  });
+
+  it("can emit glyph metadata without the workspace prose font inputs", () => {
+    const out = fs.mkdtempSync(path.join(REPO_ROOT, "dist", "glyph-assets-"));
+    try {
+      const glyph = fs.readFileSync(path.join(REPO_ROOT, "dist", "fonts", "vui-glyphs.woff2"));
+      const { fonts } = emitOptionalFontsArtifacts(out, glyph);
+      assert.deepEqual(fonts.map(({ id }) => id), ["vui-glyphs"]);
+      assert.deepEqual(fs.readdirSync(path.join(out, "css")), []);
+      assert.ok(fs.readFileSync(path.join(out, "fonts", "COPYRIGHT.txt"), "utf8").includes("vui-glyphs.woff2"));
+    } finally {
+      fs.rmSync(out, { recursive: true, force: true });
+    }
   });
 
   it("proves JS and CSS tree shaking in real esbuild and Vite production consumer bundles", async () => {

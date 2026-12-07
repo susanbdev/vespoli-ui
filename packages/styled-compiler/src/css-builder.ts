@@ -7,7 +7,7 @@ import zlib from "node:zlib";
 import { THEME_PRESETS, TOKEN_LIST } from "../../styled/src/tokens.ts";
 import type { ComponentAst } from "./ast-pass.ts";
 import { toKebab } from "./ast-pass.ts";
-import { emitOptionalFontsArtifacts } from "./fonts.ts";
+import { emitOptionalFontsArtifacts, type ProseFonts } from "./fonts.ts";
 import { GRID_COMPONENTS } from "./style-retention.ts";
 import type {
   AssetEntry,
@@ -125,7 +125,8 @@ export function createDeterministicSourceMap(
 export function buildCssArtifacts(
   scssDir: string,
   distDir: string,
-  components: readonly ComponentAst[]
+  components: readonly ComponentAst[],
+  proseFonts?: ProseFonts
 ): {
   stylesCss: string;
   fontBytes: Buffer;
@@ -185,7 +186,7 @@ export function buildCssArtifacts(
 
   const fontOut = path.join(distDir, "fonts", "vui-glyphs.woff2");
   const fontBytes = emitGlyphFont(fontOut);
-  const fontManifest = emitOptionalFontsArtifacts(distDir, fontBytes);
+  const fontManifest = emitOptionalFontsArtifacts(distDir, fontBytes, proseFonts);
 
   return { stylesCss, fontBytes, fontManifest };
 }

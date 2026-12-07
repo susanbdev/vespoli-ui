@@ -61,7 +61,7 @@ export {
   validateWoff2Binary,
   verifyFontLicense
 } from "./fonts.ts";
-export type { FontImportSpec, ValidatedWoff2Info } from "./fonts.ts";
+export type { FontImportSpec, ProseFonts, ValidatedWoff2Info } from "./fonts.ts";
 export {
   FOUNDATION_ORDER,
   VIRTUAL_LAYERS_CSS_ID,
