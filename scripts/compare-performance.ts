@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { toKebab } from "../packages/styled-compiler/src/ast-pass.ts";
+import { GRID_COMPONENTS } from "../packages/styled-compiler/src/style-retention.ts";
 
 export const PERFORMANCE_COMPRESSION = { algorithm: "gzip", level: 9 } as const;
 export const PERFORMANCE_BUNDLER = {
@@ -16,6 +17,26 @@ export const PERFORMANCE_BUNDLER = {
   fontLoader: "file",
   sideEffects: "css-and-scss-only"
 } as const;
+
+export const PERFORMANCE_WORKLOADS = {
+  button: ["Button"],
+  table: ["Table", "TableBody", "TableRow", "TableCell"]
+} as const;
+
+export type ConsumerWorkload = keyof typeof PERFORMANCE_WORKLOADS;
+
+export function findMissingWorkloadComponents(components: ReadonlySet<string>) {
+  return {
+    button: PERFORMANCE_WORKLOADS.button.filter((name) => !components.has(name)),
+    table: PERFORMANCE_WORKLOADS.table.filter((name) => !components.has(name))
+  };
+}
+
+export function selectMarginalWorkload(name: string): ConsumerWorkload {
+  return name === "Button" ? "table" : "button";
+}
+
+type MissingWorkloadComponents = ReturnType<typeof findMissingWorkloadComponents>;
 
 export interface MeasurementConfiguration {
   readonly compression: typeof PERFORMANCE_COMPRESSION;
@@ -52,44 +73,46 @@ interface SizeDelta {
 interface AssetComparison {
   readonly id: string;
   readonly kind: AssetMeasurement["kind"];
-  readonly status: "addition" | "modification" | "removal" | "unchanged";
+  readonly status: "addition" | "modification" | "removal" | "unchanged" | "unavailable";
   readonly base: AssetMeasurement | null;
   readonly candidate: AssetMeasurement | null;
-  readonly rawDelta: SizeDelta;
-  readonly gzipDelta: SizeDelta;
+  readonly rawDelta: SizeDelta | null;
+  readonly gzipDelta: SizeDelta | null;
   readonly marginalGzipBytes?: { readonly base: number | null; readonly candidate: number | null };
+  readonly sharedSource?: string;
   readonly requiresReview: boolean;
 }
 
 interface PerformanceReport {
   readonly revisions: PerformanceRevisions;
   readonly configuration: MeasurementConfiguration;
+  readonly missingWorkloadComponents: { readonly base: MissingWorkloadComponents; readonly candidate: MissingWorkloadComponents };
   readonly assets: readonly AssetComparison[];
 }
 
 const REFERENCE_PREFIX = "reference:packages/docs/dist/reference/";
 const ASSET_PREFIX = "asset:";
+const GRID_ASSET = "asset:css/grid.css";
+const GRID_ALIASES = new Set(GRID_COMPONENTS.map((name) => `component:${name}:css`));
 const FIXED_ASSETS: Readonly<Record<string, AssetMeasurement["kind"]>> = {
   "aggregate:css": "aggregate",
   "aggregate:js": "aggregate",
+  "asset:asset-manifest.json": "shared",
   "asset:css/reset.css": "shared",
   "asset:css/tokens.css": "shared",
   "asset:css/typography.css": "shared",
-  "asset:css/grid.css": "shared",
+  [GRID_ASSET]: "shared",
   "asset:css/motion.css": "shared",
   "asset:css/utilities.css": "shared",
   "asset:esm/index.js": "shared",
   "asset:fonts/vui-glyphs.woff2": "shared",
+  "asset:package/package.json": "shared",
   "reference:packages/ui/REFERENCE.md": "reference",
   [`${REFERENCE_PREFIX}INDEX.md`]: "reference",
   [`${REFERENCE_PREFIX}lifecycle.md`]: "reference",
   [`${REFERENCE_PREFIX}contracts.md`]: "reference",
   [`${REFERENCE_PREFIX}data.md`]: "reference",
-  [`${REFERENCE_PREFIX}tokens.md`]: "reference",
-  "consumer:button:css": "consumer",
-  "consumer:button:js": "consumer",
-  "consumer:table:css": "consumer",
-  "consumer:table:js": "consumer"
+  [`${REFERENCE_PREFIX}tokens.md`]: "reference"
 };
 
 const SAFE_ASSET_PATH = /^(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
@@ -99,7 +122,7 @@ const REVISION = /^[a-f0-9]{40}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
 const CONFIGURATION_KEY = /^[A-Za-z][A-Za-z0-9]*$/;
 const CONFIGURATION_TEXT = /^[!-~](?:[ -~]*[!-~])?$/;
-const TOOLCHAIN = ["node", "zlib", "esbuild", "rustc", "cargo", "sass", "typescript"] as const;
+const TOOLCHAIN = ["node", "npm", "zlib", "esbuild", "rustc", "cargo", "sass", "typescript"] as const;
 const REVIEW_THRESHOLDS = {
   component: { percent: 10, bytes: 64 },
   shared: { percent: 5, bytes: 128 }
@@ -107,6 +130,28 @@ const REVIEW_THRESHOLDS = {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function normalizeBuildLock(lock: unknown): unknown {
+  if (!isRecord(lock) || !isRecord(lock.packages) || !isRecord(lock.packages[""])) {
+    throw new Error("Invalid workspace package lock");
+  }
+  const { version: _version, packages, ...metadata } = lock;
+  const { version: _rootVersion, engines: _rootEngines, ...workspace } = lock.packages[""];
+  const normalized: Record<string, unknown> = { ...packages, "": workspace };
+  // Workspace versions describe built source, while registry dependency versions
+  // and integrity hashes identify the actual shared build inputs.
+  if (Array.isArray(workspace.workspaces)) {
+    for (const location of workspace.workspaces) {
+      if (typeof location !== "string" || !location.startsWith("packages/")) continue;
+      const entry = normalized[location];
+      if (isRecord(entry)) {
+        const { version: _workspaceVersion, ...dependencies } = entry;
+        normalized[location] = dependencies;
+      }
+    }
+  }
+  return { ...metadata, packages: normalized };
 }
 
 function isConfigurationText(value: unknown): value is string {
@@ -143,14 +188,24 @@ function isSize(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-function listExpectedAssets(components: Set<string>): Map<string, AssetMeasurement["kind"]> {
+function listExpectedAssets(
+  components: ReadonlySet<string>, missing: MissingWorkloadComponents
+): Map<string, AssetMeasurement["kind"]> {
   const expected = new Map(Object.entries(FIXED_ASSETS));
+  for (const [workload, absent] of Object.entries(missing)) {
+    if (!absent.length) {
+      expected.set(`consumer:${workload}:css`, "consumer");
+      expected.set(`consumer:${workload}:js`, "consumer");
+    }
+  }
   for (const name of components) {
     expected.set(`${REFERENCE_PREFIX}components/${name}.md`, "reference");
     expected.set(`component:${name}:asset:esm/subpaths/${name}.js`, "component");
     for (const format of ["css", "js"]) {
       expected.set(`component:${name}:${format}`, "component");
-      expected.set(`consumer:marginal:${name}:${format}`, "consumer");
+      if (!missing[selectMarginalWorkload(name)].length) {
+        expected.set(`consumer:marginal:${name}:${format}`, "consumer");
+      }
     }
   }
   return expected;
@@ -193,7 +248,7 @@ function readAsset(
   }
   if (id.startsWith("consumer:marginal:")) {
     const [, , name, format] = id.split(":");
-    const workload = name === "Button" ? "table" : "button";
+    const workload = selectMarginalWorkload(name!);
     const expectedBaseline = `consumer:${workload}:${format}`;
     if (consumerBaselineId !== expectedBaseline) {
       throw new Error(`Invalid ${side} marginal consumer baseline for ${id}`);
@@ -224,7 +279,8 @@ function readMeasurement(value: unknown, revision: string, side: string) {
     }
     components.add(name);
   }
-  const expected = listExpectedAssets(components);
+  const missing = findMissingWorkloadComponents(components);
+  const expected = listExpectedAssets(components, missing);
   const assets = new Map<string, AssetMeasurement>();
   for (const input of value.assets) {
     const asset = readAsset(input, expected, side);
@@ -238,7 +294,7 @@ function readMeasurement(value: unknown, revision: string, side: string) {
       throw new Error(`Missing ${side} asset measurement for ${id}`);
     }
   }
-  return { configuration, assets };
+  return { configuration, assets, missing };
 }
 
 function compareSize(base: number | undefined, candidate: number | undefined): SizeDelta {
@@ -269,6 +325,11 @@ function computeMarginalCost(
     : asset.gzipBytes - assets.get(asset.consumerBaselineId)!.gzipBytes;
 }
 
+function matchesGrid(asset: AssetMeasurement | undefined, assets: ReadonlyMap<string, AssetMeasurement>): boolean {
+  const grid = assets.get(GRID_ASSET);
+  return Boolean(asset && grid && asset.sha256 === grid.sha256 && asset.bytes === grid.bytes && asset.gzipBytes === grid.gzipBytes);
+}
+
 export function comparePerformance(
   baseEvidence: unknown,
   candidateEvidence: unknown,
@@ -287,13 +348,17 @@ export function comparePerformance(
     const previous = base.assets.get(id);
     const next = candidate.assets.get(id);
     const kind = (previous ?? next!).kind;
+    const baseline = previous?.consumerBaselineId ?? next?.consumerBaselineId ?? id;
+    const workload = /^consumer:(button|table):/.exec(baseline)?.[1] as ConsumerWorkload | undefined;
+    const unavailable = workload && (base.missing[workload].length || candidate.missing[workload].length);
+    const gridAlias = GRID_ALIASES.has(id) && matchesGrid(previous, base.assets) && matchesGrid(next, candidate.assets);
     const sameContent = previous?.sha256 === next?.sha256;
     const rawDelta = compareSize(previous?.bytes, next?.bytes);
     const gzipDelta = compareSize(previous?.gzipBytes, next?.gzipBytes);
     if (sameContent && (rawDelta.bytes !== 0 || gzipDelta.bytes !== 0)) {
       throw new Error(`Inconsistent sizes for identical content in ${id}`);
     }
-    const status = !previous ? "addition" : !next ? "removal" : sameContent ? "unchanged" : "modification";
+    const status = unavailable ? "unavailable" : !previous ? "addition" : !next ? "removal" : sameContent ? "unchanged" : "modification";
     const hasMarginalCost = Boolean(previous?.consumerBaselineId || next?.consumerBaselineId);
     return {
       id,
@@ -301,16 +366,22 @@ export function comparePerformance(
       status,
       base: previous ?? null,
       candidate: next ?? null,
-      rawDelta,
-      gzipDelta,
+      rawDelta: unavailable ? null : rawDelta,
+      gzipDelta: unavailable ? null : gzipDelta,
       ...(hasMarginalCost ? {
         marginalGzipBytes: {
           base: computeMarginalCost(previous, base.assets),
           candidate: computeMarginalCost(next, candidate.assets)
         }
       } : {}),
-      requiresReview: Boolean(previous && next && exceedsThreshold(kind, previous.gzipBytes, gzipDelta.bytes))
+      ...(gridAlias ? { sharedSource: GRID_ASSET } : {}),
+      requiresReview: Boolean(!gridAlias && previous && next && exceedsThreshold(kind, previous.gzipBytes, gzipDelta.bytes))
     };
   });
-  return { revisions: { base: revisions.base, candidate: revisions.candidate }, configuration: base.configuration, assets };
+  return {
+    revisions: { base: revisions.base, candidate: revisions.candidate },
+    configuration: base.configuration,
+    missingWorkloadComponents: { base: base.missing, candidate: candidate.missing },
+    assets
+  };
 }

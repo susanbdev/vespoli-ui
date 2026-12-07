@@ -18,6 +18,8 @@ export const FOUNDATION_ORDER = [
 
 export type FoundationId = (typeof FOUNDATION_ORDER)[number];
 
+export const GRID_COMPONENTS = ["Container", "Row", "Col"] as const;
+
 export const VIRTUAL_LAYERS_CSS_ID = "virtual:vui-layers.css";
 
 const FOUNDATION_SET = new Set<string>(FOUNDATION_ORDER);
