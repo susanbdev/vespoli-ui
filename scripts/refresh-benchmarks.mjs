@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { checkDocsOutput, checkedPath, writeOutput } from "../packages/docs/src/benchmarks/io.mjs";
 import { fingerprintBuild, identifySource, validateCompetitive } from "../packages/docs/src/benchmarks/report.mjs";
@@ -20,7 +20,10 @@ assert.equal(result.status, 0, "Vespoli UI build failed.");
 const buildFingerprint = fingerprintBuild(root);
 const { runCompetitive } = await import("../bench/competitive/run-competitive.ts");
 const report = validateCompetitive(await runCompetitive());
-const liveRun = { revision: source.revision, buildFingerprint, report };
+const version = (binary) => execFileSync(binary, ["--version"], { encoding: "utf8", cwd: root }).trim();
+const { measurePerformance } = await import("./measure-performance.ts");
+const consumer = await measurePerformance(root, source.revision, version("rustc"), version("cargo"));
+const liveRun = { revision: source.revision, buildFingerprint, report, consumer };
 const { buildDocs } = await import("./build-docs.ts");
 await buildDocs({ liveRun });
 await buildDocs({ checkOnly: true, liveRun });

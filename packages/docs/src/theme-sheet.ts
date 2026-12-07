@@ -119,3 +119,35 @@ export function emitShowcaseThemeCss(
 export function findThemePreset(id: string): ThemePreset {
   return THEME_PRESETS.find((p) => p.id === id) ?? THEME_PRESETS[0]!;
 }
+
+export function emitDocumentationCss(): string {
+  return `
+.docs-header { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; padding-block: 1rem; }
+.docs-header nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.docs-header nav [aria-current] { font-weight: 700; text-decoration: underline; text-underline-offset: .25em; }
+.docs-skip:not(:focus) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.docs-main { padding-block: 1rem 3rem; }
+.docs-main pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.docs-main code { overflow-wrap: anywhere; }
+.docs-preview { overflow: auto; padding: .25rem; }
+.docs-catalog { columns: 13rem; }
+.docs-catalog li { break-inside: avoid; }
+.benchmark-scroll {
+  max-inline-size: 100%;
+  overflow: auto;
+  border: 1px solid var(--vui-color-border);
+  border-radius: var(--vui-radius-md);
+}
+.benchmark-scroll [hidden] { display: none; }
+.benchmark-caption {
+  text-align: start;
+  color: var(--vui-color-text-muted);
+  padding: var(--vui-space-sm);
+}
+.benchmark-scroll td, .benchmark-scroll th {
+  vertical-align: top;
+}
+.benchmark-scroll code { overflow-wrap: anywhere; }
+#frameworks #all-implementations { margin-block-start: var(--vui-space-lg); }
+`;
+}

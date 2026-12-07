@@ -9,6 +9,7 @@ import { validateWoff2Binary } from "../packages/styled-compiler/src/fonts.ts";
 import { generateAllDocumentation } from "../packages/docs/src/generator.ts";
 import { checkDocsOutput, checkedPath, writeOutput } from "../packages/docs/src/benchmarks/io.mjs";
 import {
+  emitDocumentationCss,
   emitShowcaseThemeCss,
   type HostedVariableFontSpec
 } from "../packages/docs/src/theme-sheet.ts";
@@ -135,7 +136,7 @@ async function buildShowcaseSite(
 ): Promise<{ clientJsBytes: number; edgeWorkerBytes: number; stylesCssBytes: number }> {
   const baseCss = fs.readFileSync(checkedPath(REPO_ROOT, "dist/styles.css", "file"), "utf8");
   const themeCss = emitShowcaseThemeCss(hostedFonts);
-  const fullCss = `${baseCss}\n${themeCss}`;
+  const fullCss = `${baseCss}\n${themeCss}\n${emitDocumentationCss()}`;
   writeOutput(REPO_ROOT, "packages/docs/dist/site/styles.css", fullCss);
 
   const externalVendors = [

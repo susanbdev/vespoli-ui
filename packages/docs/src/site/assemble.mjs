@@ -11,7 +11,7 @@ const dist = "packages/docs/dist";
 const assets = [
   "styles.css", "fonts/vui-glyphs.woff2", "fonts/instrument-sans-latin-wght-normal.woff2",
   "fonts/fraunces-latin-wght-normal.woff2", "benchmarks/index.html",
-  "benchmarks/controls.mjs", "benchmarks/dashboard.css"
+  "benchmarks/controls.mjs"
 ];
 const componentReference = /^reference\/components\/([A-Z][A-Za-z0-9]*)\.md$/;
 const link = (href, label) => h(Link, { href }, label);
@@ -66,11 +66,10 @@ export function assembleSite(root, write) {
     write(path + "index.html", renderPage({ title, prefix: "../".repeat(path.split("/").length - 1), section, children }));
 
   for (const asset of assets) write(asset, docsRead(`site/${asset}`));
-  write("site.css", read("packages/docs/src/site/site.css"));
   for (const name of references) write(`reference/${name}.md`, docsRead(`reference/${name}.md`));
   page("", "Build interfaces with Vespoli UI", "", [
     paragraph("Compose stateless React primitives with semantic HTML, static styles, and a strict content security policy."),
-    heading("Get started"), block('import { Button } from "vespoli-ui/button";\nimport "vespoli-ui/styles/button.css";'),
+    heading("Get started"), block('import { Button } from "vespoli-ui/Button";\nimport "vespoli-ui/css/Button.css";'),
     paragraph(link("components/", `Browse all ${names.length} components`)),
     paragraph(link("cookbook/", "Explore working recipes"))
   ]);
@@ -108,12 +107,12 @@ export function assembleSite(root, write) {
     assert.equal(record.component, name);
     write(`reference/components/${name}.md`, docsRead(`reference/components/${name}.md`));
     const related = examples.filter(({ tags }) => tags.has(name));
-    const css = sizes.get(record.styles.cssAsset);
+    const css = sizes.get(record.styles.cssAsset.replace(/^vespoli-ui\//, ""));
     const children = [
       h(Badge, { tone: "neutral" }, record.category),
       paragraph(code(`<${record.element}>`)),
-      block(`import { ${name} } from "${record.import}";\nimport "vespoli-ui/${record.styles.cssAsset}";`),
-      css && paragraph(`Stylesheet size: ${css.rawBytes} bytes`),
+      block(`import { ${name} } from "${record.import}";\n${record.styles.cssDependencies.map((asset) => `import "${asset}";`).join("\n")}`),
+      css && paragraph(`Stylesheet size: ${css.bytes} bytes`),
       heading("Props"),
       list([code(record.inheritedAttributes), ...record.props.map((prop) =>
         h("span", null, code(prop.name), " ", code(prop.type), prop.required ? " (required)" : ""))]),

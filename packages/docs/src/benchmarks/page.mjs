@@ -96,6 +96,33 @@ function RuntimeEvidence({ model }) {
   );
 }
 
+function ConsumerEvidence({ record }) {
+  if (!record) return null;
+  const assets = new Map(record.assets.map((asset) => [asset.id, asset]));
+  return h(Section, { id: "consumer", title: "Consumer bundle costs" },
+    h(Paragraph, null, `Exact revision ${record.revision}. Lockfile toolchain and bundler settings are in the evidence record. Sizes use one build per workload.`),
+    h(DataTable, {
+      caption: "Aggregate and representative consumer workloads",
+      columns: ["Asset", "Raw", "Gzip"],
+      rows: record.assets.filter(({ id }) => /^(aggregate:|consumer:(button|table):)/.test(id))
+        .map(({ id, bytes: raw, gzipBytes }) => [id, bytes(raw), bytes(gzipBytes)])
+    }),
+    h(DataTable, {
+      caption: "Component costs and added gzip bytes against the recorded workload",
+      columns: ["Component", "Standalone JS gzip", "Standalone CSS gzip", "JS delta", "CSS delta"],
+      rows: record.components.map((name) => {
+        const delta = (kind) => {
+          const asset = assets.get(`consumer:marginal:${name}:${kind}`);
+          const baseline = assets.get(asset?.consumerBaselineId);
+          return asset && baseline ? bytes(asset.gzipBytes - baseline.gzipBytes) : undefined;
+        };
+        return [name, bytes(assets.get(`component:${name}:js`)?.gzipBytes),
+          bytes(assets.get(`component:${name}:css`)?.gzipBytes), delta("js"), delta("css")];
+      })
+    }),
+    h(Link, { href: "evidence.json" }, "Download measurement evidence"));
+}
+
 export function renderBenchmarks(model) {
   const revision = model.checkout.revision;
   const status = !revision ? "Source revision unavailable in this exported build"
@@ -109,13 +136,14 @@ export function renderBenchmarks(model) {
   ];
   return renderPage({
     title: "Performance benchmarks", prefix: "../", section: "benchmarks/",
-    styles: ["dashboard.css"], scripts: ["controls.mjs"],
+    scripts: ["controls.mjs"],
     children: h(Stack, { gap: 5 },
       h(Paragraph, null, `${historical ? "Historical comparison" : "Current source comparison"}. Checkout ${status}. Competitive run ${model.revision.slice(0, 12)} from ${model.competitive.timestamp.slice(0, 10)}.`),
       h(Section, { id: "build", title: "Current VUI build" },
         h(DataTable, { caption: "Measured directly from the assets used by this docs build.",
           columns: ["Artifact", "Raw", "Gzip", "Brotli", "SHA-256"],
           rows: model.build.map((row) => [row.label, bytes(row.raw), bytes(row.gzip), bytes(row.brotli), h("code", null, row.sha256)]) })),
+      h(ConsumerEvidence, { record: model.consumer }),
       h(Competition, { report: model.competitive, historical }),
       h(RuntimeEvidence, { model }),
       h(FrameworkComparison, { framework: model.framework }),

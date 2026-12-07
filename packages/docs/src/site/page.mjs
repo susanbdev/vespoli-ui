@@ -7,7 +7,7 @@ const sections = [
   ["cookbook/", "Cookbook"], ["benchmarks/", "Benchmarks"], ["architecture/", "Architecture"]
 ];
 
-export function renderPage({ title, prefix, section, styles = [], scripts = [], children }) {
+export function renderPage({ title, prefix, section, scripts = [], children }) {
   const csp = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'";
   const navigation = h("header", { className: "docs-header" },
     h(Link, { href: "#main", className: "docs-skip" }, "Skip to content"),
@@ -25,7 +25,7 @@ export function renderPage({ title, prefix, section, styles = [], scripts = [], 
       h("meta", { name: "robots", content: "noindex, nofollow" }),
       h("meta", { httpEquiv: "Content-Security-Policy", content: csp }),
       h("title", null, `${title} | Vespoli UI`),
-      ...[`${prefix}styles.css`, `${prefix}site.css`, ...styles].map((href) => h("link", { key: href, rel: "stylesheet", href })),
+      ...[`${prefix}styles.css`].map((href) => h("link", { key: href, rel: "stylesheet", href })),
       ...scripts.map((src) => h("script", { key: src, type: "module", src }))),
     h("body", null, shell)));
 }
