@@ -1,8 +1,8 @@
 import { createElement as h } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderPage } from "../site/page.mjs";
 import {
-  Badge, Card, Col, Container, HeaderCell, Heading, Link, Paragraph, Row, Shell,
-  Stack, Table, TableBody, TableCell, TableHead, TableRow, Toolbar
+  Card, HeaderCell, Heading, Link, Paragraph,
+  Stack, Table, TableBody, TableCell, TableHead, TableRow
 } from "vespoli-ui";
 import { FrameworkComparison } from "./framework.mjs";
 import { evidenceUrl, relativeEvidenceUrl, snapshotRevision } from "./report.mjs";
@@ -107,48 +107,27 @@ export function renderBenchmarks(model) {
     "Tailwind CSS, daisyUI, Foundation, AG Grid, TanStack Table",
     "Next.js, Remix, Nuxt, SvelteKit, and Astro need an equivalent SSR and hydration workload."
   ];
-  const document = h("html", { lang: "en" },
-    h("head", null,
-      h("meta", { charSet: "utf-8" }),
-      h("meta", { name: "viewport", content: "width=device-width, initial-scale=1" }),
-      h("meta", { name: "robots", content: "noindex, nofollow" }),
-      h("meta", { httpEquiv: "Content-Security-Policy", content: "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'" }),
-      h("title", null, "Performance benchmarks | Vespoli UI"),
-      h("link", { rel: "stylesheet", href: "../styles.css" }),
-      h("link", { rel: "stylesheet", href: "dashboard.css" }),
-      h("script", { type: "module", src: "controls.mjs" })),
-    h("body", null,
-      h(Shell, { className: "benchmark-shell", "data-vui-theme": "verdant", "data-theme": "dark" },
-        h(Container, null, h(Row, null, h(Col, { xs: 12 },
-          h("main", { className: "benchmark-main" },
-            h(Stack, { gap: 5 },
-              h(Toolbar, { justify: "between" },
-                h("a", { className: "vui-link", href: "../" }, "Vespoli UI docs"),
-                h(Badge, { tone: "accent" }, historical ? "Historical comparison" : "Current source comparison")),
-              h("header", null,
-                h(Heading, { level: 1, size: "xl" }, "Performance benchmarks"),
-                h(Paragraph, null, `Checkout ${status}. Competitive run ${model.revision.slice(0, 12)} from ${model.competitive.timestamp.slice(0, 10)}.`)),
-              h(Section, { id: "build", title: "Current VUI build" },
-                h(DataTable, { caption: "Measured directly from the assets used by this docs build.",
-                  columns: ["Artifact", "Raw", "Gzip", "Brotli", "SHA-256"],
-                  rows: model.build.map((row) => [row.label, bytes(row.raw), bytes(row.gzip), bytes(row.brotli), h("code", null, row.sha256)]) })),
-              h(Competition, { report: model.competitive, historical }),
-              h(RuntimeEvidence, { model }),
-              h(FrameworkComparison, { framework: model.framework }),
-              h(Section, { id: "relative", title: "Repository performance review" },
-                h(Paragraph, null, `${model.relative.recordCount} asset records were identical in PR #7 under Node 24. This is the historical budget-policy transition audit.`),
-                h(DataTable, { caption: "Gzip build evidence from the exact PR base and candidate.",
-                  columns: ["Artifact", `Base ${model.relative.base.slice(0, 12)}`, `Candidate ${model.relative.candidate.slice(0, 12)}`],
-                  rows: model.relative.gzipRows.map(([name, from, to]) => [name, bytes(from), bytes(to)]) }),
-                h(Link, { href: relativeEvidenceUrl }, "Open exact revision evidence")),
-              h(Section, { id: "coverage", title: "Comparison coverage still open" },
-                ...coverage.map((value) => h(Paragraph, { key: value }, value)),
-                h(Paragraph, null, "Fresh comparisons require the same fixture, build settings, browser, and hardware. These entries have no verified same-workload result in this dashboard."))
-            )
-          )
-        )))
-      )
+  return renderPage({
+    title: "Performance benchmarks", prefix: "../", section: "benchmarks/",
+    styles: ["dashboard.css"], scripts: ["controls.mjs"],
+    children: h(Stack, { gap: 5 },
+      h(Paragraph, null, `${historical ? "Historical comparison" : "Current source comparison"}. Checkout ${status}. Competitive run ${model.revision.slice(0, 12)} from ${model.competitive.timestamp.slice(0, 10)}.`),
+      h(Section, { id: "build", title: "Current VUI build" },
+        h(DataTable, { caption: "Measured directly from the assets used by this docs build.",
+          columns: ["Artifact", "Raw", "Gzip", "Brotli", "SHA-256"],
+          rows: model.build.map((row) => [row.label, bytes(row.raw), bytes(row.gzip), bytes(row.brotli), h("code", null, row.sha256)]) })),
+      h(Competition, { report: model.competitive, historical }),
+      h(RuntimeEvidence, { model }),
+      h(FrameworkComparison, { framework: model.framework }),
+      h(Section, { id: "relative", title: "Repository performance review" },
+        h(Paragraph, null, `${model.relative.recordCount} asset records were identical in PR #7 under Node 24. This is the historical budget-policy transition audit.`),
+        h(DataTable, { caption: "Gzip build evidence from the exact PR base and candidate.",
+          columns: ["Artifact", `Base ${model.relative.base.slice(0, 12)}`, `Candidate ${model.relative.candidate.slice(0, 12)}`],
+          rows: model.relative.gzipRows.map(([name, from, to]) => [name, bytes(from), bytes(to)]) }),
+        h(Link, { href: relativeEvidenceUrl }, "Open exact revision evidence")),
+      h(Section, { id: "coverage", title: "Comparison coverage still open" },
+        ...coverage.map((value) => h(Paragraph, { key: value }, value)),
+        h(Paragraph, null, "Fresh comparisons require the same fixture, build settings, browser, and hardware. These entries have no verified same-workload result in this dashboard."))
     )
-  );
-  return `<!doctype html>\n${renderToStaticMarkup(document)}\n`;
+  });
 }
