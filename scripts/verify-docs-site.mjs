@@ -8,11 +8,11 @@ import { checkedPath } from "../packages/docs/src/benchmarks/io.mjs";
 
 const media = new Map([
   ["html", "text/html; charset=utf-8"], ["css", "text/css"], ["woff2", "font/woff2"],
-  ["md", "text/plain"], ["tsx", "text/plain"], ["mjs", "text/javascript"], ["json", "application/json"]
+  ["md", "text/plain"], ["tsx", "text/plain"], ["mjs", "text/javascript"], ["js", "text/javascript"], ["json", "application/json"]
 ]);
 
 async function auditAccessibility() {
-  const result = await window.axe.run({ runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] });
+  const result = await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] });
   return result.violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)]);
 }
 
@@ -22,9 +22,11 @@ export async function verifySite(directory) {
       const path = relative(directory, join(entry.parentPath, entry.name));
       return [`/${path}`, readFileSync(checkedPath(directory, path, "file"))];
     }));
+  const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"));
+  const axePath = "/__vui_test__/axe.js";
   const server = createServer((request, response) => {
     const path = new URL(request.url, "http://localhost").pathname.replace(/\/$/, "/index.html");
-    const content = files.get(path);
+    const content = path === axePath ? axe : files.get(path);
     response.writeHead(content ? 200 : 404, {
       "Content-Type": media.get(path.split(".").at(-1)) ?? "application/octet-stream",
       "X-Content-Type-Options": "nosniff"
@@ -52,7 +54,6 @@ export async function verifySite(directory) {
     page.on("console", (message) => {
       if (message.type() === "error") errors.push(message.text());
     });
-    const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
     const routes = [...files.keys()].filter((path) => path.endsWith(".html"));
     for (const path of routes) {
       errors = [];
@@ -83,7 +84,7 @@ export async function verifySite(directory) {
         if (url.pathname === path && url.hash) assert.ok(result.ids.includes(decodeURIComponent(url.hash.slice(1))), path);
       }
       if (!path.startsWith("/docs/reference/") || path === "/docs/reference/Button.html") {
-        await page.evaluate((source) => { (0, eval)(source); }, axe);
+        await page.addScriptTag({ url: origin + axePath });
         const violations = await page.evaluate(auditAccessibility);
         assert.deepEqual(violations, [], `Accessibility violations: ${path}`);
         await page.emulateMedia({ forcedColors: "active" });
@@ -114,6 +115,9 @@ export async function verifySite(directory) {
     await page.locator("#account-consent").check();
     await page.getByRole("button", { name: "Save changes" }).click();
     assert.match(await page.locator("#account-status").textContent(), /sharing enabled/);
+    await page.goto(origin + "/docs/benchmarks/");
+    await page.locator("#framework-query").fill("vui-no-matching-implementation");
+    assert.match(await page.locator("#framework-count").textContent(), /^0 of [0-9]+ implementations$/);
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const path of ["/docs/", "/docs/components/", "/docs/foundations/", "/docs/cookbook/", "/docs/benchmarks/", "/docs/architecture/"]) {
       await page.goto(origin + path);

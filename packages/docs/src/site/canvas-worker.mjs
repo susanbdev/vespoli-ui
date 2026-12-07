@@ -6,14 +6,15 @@ self.addEventListener("message", ({ data }) => {
     color = data.palette.accent;
     return;
   }
-  if (data.type !== "data" || !canvas) return;
+  if (data.type !== "data" || !canvas || !data.samples.length) return;
   const context = canvas.getContext("2d");
   if (!context) return;
   const { width, height } = canvas;
   context.clearRect(0, 0, width, height);
   context.strokeStyle = color;
   context.beginPath();
-  for (let column = 0; column < width; column += 1) {
+  context.moveTo(0, height * (1 - data.samples[0] / 100));
+  for (let column = 1; column < width; column += 1) {
     const sample = data.samples[Math.floor(column * data.samples.length / width)];
     context.lineTo(column, height * (1 - sample / 100));
   }

@@ -346,7 +346,6 @@ export function ShowcaseApp({
                   <Crumb href="#forms">Forms</Crumb>
                   <Crumb href="#data-plane">Data Plane</Crumb>
                   <Crumb href="#motion-overlays">Motion</Crumb>
-                  <a className="vui-crumb" href="benchmarks/">Benchmarks</a>
                 </Breadcrumbs>
 
                 <Button
@@ -966,7 +965,7 @@ export function ShowcaseApp({
                                 Deterministic Bundle Verification
                               </Heading>
                               <Paragraph>
-                                Button.js = 443 B gzip | vui-glyphs.woff2 = 1,370 B |
+                                Button.js = 443 B gzip | vui-glyphs.woff2 = 1,372 B |
                                 Runtime CSS engine = 0 B.
                               </Paragraph>
                             </Stack>

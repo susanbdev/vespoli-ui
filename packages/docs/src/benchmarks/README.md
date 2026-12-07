@@ -73,8 +73,12 @@ x64 runner pools with ephemeral workers and the GitHub CLI. The build pool
 also requires Node 24 and Rust 1.100.1. Restrict the `github-pages`
 environment to `main`.
 
-With all three variables present, verified pushes to `main` build and publish the
-artifact. The build and deploy jobs each require a private Pages site at
-the configured URL. Deployment also requires the run to match current
+A push to `main` runs verification. For promotion, a maintainer must verify the
+private site and destination, effective reader grants (including inherited team
+and organization access), and runner isolation. Record the verification by
+manually dispatching the CI workflow from `main` with the reviewed full commit
+SHA and the access verification checkbox selected. The dispatch records the
+operator and inputs. The build and deploy jobs each require a private Pages
+site at the configured URL. Deployment also requires the run to match current
 `main`. The deployment environment links to `/docs/`. GitHub retains the
 deployment artifact for one day.

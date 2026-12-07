@@ -4,6 +4,17 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      pages_reviewed_sha:
+        description: Main SHA whose Pages destination, reader grants, and runner isolation were verified
+        required: true
+        type: string
+      pages_access_verified:
+        description: I verified the private Pages destination, effective reader grants, and runner isolation
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -136,7 +147,8 @@ jobs:
 
   docs_build:
     if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.pages_access_verified && inputs.pages_reviewed_sha == github.sha &&
       github.repository == 'susanbdev/vespoli-ui' &&
       vars.VUI_DOCS_PAGES_URL != '' &&
       vars.VUI_DOCS_BUILD_RUNNER != '' && vars.VUI_DOCS_DEPLOY_RUNNER != '' &&
