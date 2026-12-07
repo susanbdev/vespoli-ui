@@ -126,10 +126,12 @@ export function emitDocumentationCss(): string {
 .docs-header nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
 .docs-header nav [aria-current] { font-weight: 700; text-decoration: underline; text-underline-offset: .25em; }
 .docs-skip:not(:focus) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.docs-header, .docs-main { color: var(--vui-color-text); }
 .docs-main { padding-block: 1rem 3rem; }
 .docs-main pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .docs-main code { overflow-wrap: anywhere; }
 .docs-preview { overflow: auto; padding: .25rem; }
+.docs-preview [hidden] { display: none; }
 .docs-catalog { columns: 13rem; }
 .docs-catalog li { break-inside: avoid; }
 .benchmark-scroll {

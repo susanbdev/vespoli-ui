@@ -28,6 +28,7 @@ import {
 } from "../packages/contracts/src/codegen.ts";
 import { REFERENCE_API_CONTRACT } from "../packages/contracts/src/conformance.ts";
 import { EdgeDeploymentsListSchema } from "../packages/docs/src/edge-contract.ts";
+import { parseExamples } from "../packages/docs/src/site/examples.mjs";
 import { generateAllDocumentation } from "../packages/docs/src/generator.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -450,14 +451,8 @@ export function buildAll(): {
   buildContractsDist();
   buildDataDist();
 
-  generateAllDocumentation(REPO_ROOT, [
-    "account-settings-form",
-    "selection-and-filtering",
-    "dense-virtual-table",
-    "overlay-and-inspector",
-    "editorial-typography",
-    "async-lifecycle-status"
-  ]);
+  const examples = fs.readFileSync(path.join(REPO_ROOT, "packages/docs/src/examples.tsx"), "utf8");
+  generateAllDocumentation(REPO_ROOT, parseExamples(examples).map(({ id }) => id));
 
   fs.writeFileSync(
     path.join(ROOT_DIST, "asset-manifest.json"),

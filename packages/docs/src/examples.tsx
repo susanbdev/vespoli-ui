@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Caption,
+  CanvasStage,
   Card,
   Checkbox,
   Chip,
@@ -359,6 +360,60 @@ export function AsyncLifecycleStatusExample() {
   );
 }
 
+export function OperationsDashboardExample() {
+  const deployments = [
+    ["API", "Healthy"], ["Jobs", "Healthy"], ["Search", "Unavailable"],
+    ["Auth", "Healthy"], ["Analytics", "Pending"], ["Cache", "Healthy"]
+  ];
+  return (
+    <Container>
+      <Row>
+        <Col xs={12} md={4}>
+          <Stack gap={2}>
+            <Heading level={3}>Fleet status</Heading>
+            <Paragraph>Four healthy services across six deployments.</Paragraph>
+            <Alert severity="info">Search telemetry is unavailable.</Alert>
+          </Stack>
+        </Col>
+        <Col xs={12} md={8}>
+          <Stack gap={3}>
+            <Field hidden data-dashboard-controls>
+              <Label htmlFor="dashboard-filter">Filter deployments</Label>
+              <Input id="dashboard-filter" type="search" />
+            </Field>
+            <Table aria-label="Deployments" id="dashboard-table">
+              <TableHead>
+                <TableRow><HeaderCell scope="col">Service</HeaderCell><HeaderCell scope="col">Status</HeaderCell></TableRow>
+              </TableHead>
+              <TableBody>
+                {deployments.map(([service, status]) => (
+                  <TableRow key={service}><HeaderCell scope="row">{service}</HeaderCell><TableCell>{status}</TableCell></TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <Paragraph id="dashboard-status" role="status" />
+            <Pagination aria-label="Deployment pages" hidden data-dashboard-controls>
+              <Button id="dashboard-back" type="button">Previous</Button>
+              <Button id="dashboard-next" type="button">Next</Button>
+            </Pagination>
+          </Stack>
+        </Col>
+      </Row>
+    </Container>
+  );
+}
+
+export function TelemetryCanvasExample() {
+  return (
+    <Figure>
+      <CanvasStage id="telemetry-canvas" width={768} height={144} role="img" aria-labelledby="telemetry-caption">
+        Synthetic utilization rises and falls in a repeating cycle.
+      </CanvasStage>
+      <Caption id="telemetry-caption">Synthetic utilization across 100,000 samples.</Caption>
+    </Figure>
+  );
+}
+
 export interface ExampleDescriptor {
   readonly id: string;
   readonly title: string;
@@ -402,5 +457,17 @@ export const EXAMPLE_REGISTRY: readonly ExampleDescriptor[] = [
     title: "Spatial Pending Continuum and Recovery Surfaces",
     category: "feedback",
     render: () => <AsyncLifecycleStatusExample />
+  },
+  {
+    id: "operations-dashboard",
+    title: "Operational Dashboard with Filtering and Pagination",
+    category: "data",
+    render: () => <OperationsDashboardExample />
+  },
+  {
+    id: "telemetry-canvas",
+    title: "OffscreenCanvas Telemetry",
+    category: "data",
+    render: () => <TelemetryCanvasExample />
   }
 ] as const;

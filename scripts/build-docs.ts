@@ -1,3 +1,4 @@
+import { parseExamples } from "../packages/docs/src/site/examples.mjs";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -19,15 +20,6 @@ const REPO_ROOT = path.resolve(THIS_DIR, "..");
 const DOCS_SRC = path.join(REPO_ROOT, "packages", "docs", "src");
 const DOCS_DIST = path.join(REPO_ROOT, "packages", "docs", "dist");
 const requireFromHere = createRequire(import.meta.url);
-
-const EXAMPLE_IDS = [
-  "account-settings-form",
-  "selection-and-filtering",
-  "dense-virtual-table",
-  "overlay-and-inspector",
-  "editorial-typography",
-  "async-lifecycle-status"
-] as const;
 
 function typecheckDocsAndExamples(): void {
   const entryFiles = [
@@ -178,6 +170,12 @@ async function buildShowcaseSite(
     jsx: "automatic"
   });
 
+  const canvas = await esbuild.build({
+    entryPoints: [path.join(DOCS_SRC, "site", "canvas.mjs")],
+    write: false, bundle: true, minify: true, target: ["es2022"], format: "esm", platform: "browser"
+  });
+  writeOutput(REPO_ROOT, "packages/docs/dist/site/canvas.mjs", canvas.outputFiles[0].contents);
+
   // Bundle executable examples for runtime semantic HTML verification
   const examples = await esbuild.build({
     entryPoints: [path.join(DOCS_SRC, "examples.tsx")],
@@ -227,6 +225,7 @@ export async function buildDocs(
   { checkOnly = false, liveRun }: { checkOnly?: boolean; liveRun?: unknown } = {}
 ): Promise<void> {
   checkDocsOutput(REPO_ROOT);
+  const exampleIds = parseExamples(fs.readFileSync(path.join(DOCS_SRC, "examples.tsx"), "utf8")).map(({ id }) => id);
   const manifestPath = checkedPath(REPO_ROOT, "dist/manifest.json", "file");
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as { components: { name: string }[] };
   for (const { name } of manifest.components) {
@@ -247,7 +246,7 @@ export async function buildDocs(
       componentCount: number;
       generatedFiles: string[];
     };
-    const refreshed = generateAllDocumentation(REPO_ROOT, EXAMPLE_IDS);
+    const refreshed = generateAllDocumentation(REPO_ROOT, exampleIds);
     if (previous.sourceDigest !== refreshed.sourceDigest) {
       throw new Error(
         `Documentation source digest drift detected (${previous.sourceDigest} != ${refreshed.sourceDigest})`
@@ -265,7 +264,7 @@ export async function buildDocs(
     return;
   }
 
-  const summary = generateAllDocumentation(REPO_ROOT, EXAMPLE_IDS);
+  const summary = generateAllDocumentation(REPO_ROOT, exampleIds);
   const hostedFonts = stageApprovedFonts();
   const siteStats = await buildShowcaseSite(hostedFonts);
   writeBenchmarks(REPO_ROOT, false, liveRun);

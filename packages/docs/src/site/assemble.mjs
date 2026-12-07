@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
-import ts from "typescript";
+import { parseExamples } from "./examples.mjs";
 import { Badge, Card, CodeBlock, Disclosure, Heading, Link, List, ListItem, Paragraph, Stack, Summary } from "vespoli-ui";
 import { checkedPath } from "../benchmarks/io.mjs";
 import { renderPage } from "./page.mjs";
@@ -21,34 +21,6 @@ const block = (text) => h(CodeBlock, null, code(text));
 const heading = (title) => h(Heading, { level: 2 }, title);
 const paragraph = (text) => h(Paragraph, null, text);
 
-function readExamples(text) {
-  const ast = ts.createSourceFile("examples.tsx", text, ts.ScriptTarget.Latest, true);
-  const declaration = ast.statements.flatMap((node) => ts.isVariableStatement(node)
-    ? [...node.declarationList.declarations] : []).find((node) => node.name.getText(ast) === "EXAMPLE_REGISTRY");
-  let registry = declaration?.initializer;
-  if (registry && ts.isAsExpression(registry)) registry = registry.expression;
-  assert.ok(registry && ts.isArrayLiteralExpression(registry));
-  return registry.elements.map((entry, index) => {
-    const example = EXAMPLE_REGISTRY[index];
-    assert.ok(example && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(example.id));
-    assert.ok(ts.isObjectLiteralExpression(entry));
-    const get = (name) => entry.properties.find((property) =>
-      ts.isPropertyAssignment(property) && property.name.getText(ast) === name)?.initializer;
-    assert.equal(get("id")?.text, example.id);
-    const render = get("render");
-    assert.ok(render && ts.isArrowFunction(render) && ts.isJsxSelfClosingElement(render.body));
-    const fixture = ast.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === render.body.tagName.getText(ast));
-    assert.ok(fixture, `Missing source for ${example.id}`);
-    const tags = new Set();
-    function visit(node) {
-      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) tags.add(node.tagName.getText(ast));
-      ts.forEachChild(node, visit);
-    }
-    visit(fixture);
-    return { ...example, source: fixture.getText(ast), tags };
-  });
-}
-
 export function assembleSite(root, write) {
   const read = (path) => readFileSync(checkedPath(root, path, "file"));
   const docsRead = (path) => read(`${dist}/${path}`);
@@ -58,12 +30,16 @@ export function assembleSite(root, write) {
   assert.ok(names.length > 0 && names.length === manifest.componentCount);
   assert.equal(new Set(names).size, names.length);
   const references = ["INDEX", "tokens", "lifecycle", "data", "contracts"];
-  const examples = readExamples(read("packages/docs/src/examples.tsx").toString("utf8"));
+  const examples = parseExamples(read("packages/docs/src/examples.tsx").toString("utf8")).map((entry, index) => {
+    const example = EXAMPLE_REGISTRY[index];
+    assert.equal(example?.id, entry.id);
+    return { ...example, ...entry };
+  });
   assert.equal(examples.length, EXAMPLE_REGISTRY.length);
   assert.equal(new Set(examples.map((example) => example.id)).size, examples.length);
   const sizes = new Map(JSON.parse(read("dist/asset-manifest.json")).assets.map((entry) => [entry.path, entry]));
-  const page = (path, title, section, children) =>
-    write(path + "index.html", renderPage({ title, prefix: "../".repeat(path.split("/").length - 1), section, children }));
+  const page = (path, title, section, children, scripts) =>
+    write(path + "index.html", renderPage({ title, prefix: "../".repeat(path.split("/").length - 1), section, children, scripts }));
 
   for (const asset of assets) write(asset, docsRead(`site/${asset}`));
   for (const name of references) write(`reference/${name}.md`, docsRead(`reference/${name}.md`));
@@ -96,12 +72,19 @@ export function assembleSite(root, write) {
     list(examples.map((example) => link(`${example.id}/`, example.title)))
   ]);
   for (const example of examples) {
+    const scripts = example.id === "telemetry-canvas" ? ["../canvas.mjs"]
+      : example.id === "operations-dashboard" ? ["../dashboard.mjs"] : [];
     page(`cookbook/${example.id}/`, example.title, "cookbook/", [
       h(Card, null, h(Stack, { gap: 3 }, heading("Preview"), h("div", { className: "docs-preview" }, example.render()))),
-      h(Disclosure, null, h(Summary, null, "View fixture source"), block(example.source))
-    ]);
+      h(Disclosure, null, h(Summary, null, "View fixture source"), block(example.source)),
+      paragraph(link("../examples.tsx", "Complete fixture source"))
+    ], scripts);
   }
   write("cookbook/examples.tsx", read("packages/docs/src/examples.tsx"));
+  write("cookbook/canvas.mjs", docsRead("site/canvas.mjs"));
+  for (const name of ["canvas-worker.mjs", "dashboard.mjs"]) {
+    write(`cookbook/${name}`, read(`packages/docs/src/site/${name}`));
+  }
   for (const name of names) {
     const record = json(`manifests/${name}.json`);
     assert.equal(record.component, name);
