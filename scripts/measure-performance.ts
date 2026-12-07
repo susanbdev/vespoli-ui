@@ -1,4 +1,5 @@
 import "./require-node.mjs";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -13,25 +14,32 @@ import { buildAgentManifest } from "../packages/styled-compiler/src/css-builder.
 import type { ExplicitSpecInput } from "../packages/styled-compiler/src/css-builder.ts";
 import type { AssetManifestDoc, ManifestDoc } from "../packages/styled-compiler/src/manifests.ts";
 import { FOUNDATION_ORDER, resolveComponentStylesheets } from "../packages/styled-compiler/src/style-retention.ts";
-import { PERFORMANCE_BUNDLER, PERFORMANCE_COMPRESSION } from "./compare-performance.ts";
-import type { AssetMeasurement, PerformanceMeasurement } from "./compare-performance.ts";
+import {
+  findMissingWorkloadComponents, PERFORMANCE_BUNDLER, PERFORMANCE_COMPRESSION, PERFORMANCE_WORKLOADS, selectMarginalWorkload
+} from "./compare-performance.ts";
+import type { AssetMeasurement, ConsumerWorkload, PerformanceMeasurement } from "./compare-performance.ts";
 
 const ROOT_ENTRY = "esm/index.js";
 const UI_SOURCE = "packages/ui/src";
-const PUBLIC_SUBPATHS = { a11y: "a11y.ts", transitions: "transitions.ts", canvas: "canvas.tsx" } as const;
+const PUBLIC_SUBPATHS = {
+  a11y: ["delegateRovingKey", "filterOptions", "moveFocus", "resolveComboboxKey", "resolveNextIndex"],
+  canvas: [
+    "CanvasStage", "HeatmapCanvas", "RangeBar", "appendSamples", "blitScrollColumn", "connectCanvas",
+    "createRingBuffer", "decimateMinMax", "interpolateColumns", "readWindow", "validateWorkerUrl"
+  ],
+  transitions: [
+    "allocateTransitionSlot", "beginAsyncOrigin", "cancelActiveTransition", "clearOrigin", "morphClose", "morphOpen",
+    "readOrigin", "recordOrigin", "releaseTransitionSlot", "restoreOriginFocus", "runMotion", "settleAsyncOrigin",
+    "trackOrigin", "transitionTo"
+  ]
+} as const;
 const REFERENCE = "packages/ui/REFERENCE.md";
 const DOCS = "packages/docs/dist/reference";
 const COMPONENT = /^[A-Z][A-Za-z0-9]*$/;
-const WORKLOADS = {
-  button: {
-    components: ["Button"],
-    entry: 'import { Button } from "./esm/index.js"; export const Demo = () => <Button>Save</Button>;'
-  },
-  table: {
-    components: ["Table", "TableBody", "TableRow", "TableCell"],
-    entry: 'import { Table, TableBody, TableRow, TableCell } from "./esm/index.js"; export const Demo = () => <Table><TableBody><TableRow rowKey="a"><TableCell>Usage</TableCell></TableRow></TableBody></Table>;'
-  }
-} as const;
+const WORKLOAD_ENTRIES: Record<ConsumerWorkload, string> = {
+  button: 'import { Button } from "./esm/index.js"; export const Demo = () => <Button>Save</Button>;',
+  table: 'import { Table, TableBody, TableRow, TableCell } from "./esm/index.js"; export const Demo = () => <Table><TableBody><TableRow rowKey="a"><TableCell>Usage</TableCell></TableRow></TableBody></Table>;'
+};
 
 function measureBytes(content: Uint8Array) {
   return {
@@ -76,6 +84,12 @@ function readAsset(assets: Map<string, Buffer>, key: string): Buffer {
   return bytes;
 }
 
+function readStylesheet(files: Map<string, Buffer>, key: string): Buffer {
+  const bytes = readAsset(files, key);
+  if (!bytes.length) throw new Error(`Empty required stylesheet: ${key}`);
+  return bytes;
+}
+
 function verifyManifest(files: Map<string, Buffer>): void {
   const manifest = JSON.parse(readAsset(files, "asset-manifest.json").toString("utf8")) as AssetManifestDoc;
   if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.assets) ||
@@ -91,7 +105,7 @@ function verifyManifest(files: Map<string, Buffer>): void {
       throw new Error(`Asset manifest disagrees with built bytes: ${asset.path}`);
     }
   }
-  const styles = measureBytes(readAsset(files, "styles.css"));
+  const styles = measureBytes(readStylesheet(files, "styles.css"));
   if (styles.bytes !== manifest.aggregateCssBytes || styles.gzipBytes !== manifest.aggregateCssGzipBytes) {
     throw new Error("Asset manifest disagrees with aggregate CSS");
   }
@@ -193,16 +207,33 @@ function readStyleGraph(root: string, source: ReturnType<typeof readSourceExport
     exports.set(identifier, name);
     modules.set(file, exports);
   }
+  const sources = new Map([...modules.keys()].map((file) => {
+    const filename = path.resolve(requirePath(root, `${UI_SOURCE}/${file}`, false));
+    return [filename, ts.createSourceFile(filename, fs.readFileSync(filename, "utf8"), ts.ScriptTarget.Latest, true)] as const;
+  }));
+  const options = { noLib: true, noResolve: true, jsx: ts.JsxEmit.Preserve };
+  const host = ts.createCompilerHost(options);
+  host.getSourceFile = (file) => sources.get(file);
+  host.fileExists = (file) => sources.has(file);
+  host.readFile = (file) => sources.get(file)?.text;
+  const checker = ts.createProgram([...sources.keys()], options, host).getTypeChecker();
   const styled: ComponentAst[] = [];
   const composed: ExplicitSpecInput[] = [];
   for (const [file, exports] of modules) {
-    const text = fs.readFileSync(requirePath(root, `${UI_SOURCE}/${file}`, false), "utf8");
+    const syntax = sources.get(path.resolve(root, UI_SOURCE, file))!;
     const stem = path.posix.basename(file, path.posix.extname(file));
-    const compiled = compileModule(text, stem, { isUiPackage: true });
+    const compiled = compileModule(syntax.text, stem, { isUiPackage: true });
     if (compiled.diagnostics.length) throw new Error(`Cannot derive the stylesheet graph for ${file}`);
     styled.push(...compiled.components);
-    const syntax = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
-    const componentNames = new Map(exports);
+    const declarations = syntax.statements.flatMap<ts.FunctionDeclaration | ts.VariableDeclaration>((statement) =>
+      ts.isFunctionDeclaration(statement) ? [statement] : ts.isVariableStatement(statement) ? [...statement.declarationList.declarations] : []);
+    const componentNames = new Map<ts.Symbol, string>();
+    for (const { name } of declarations) {
+      if (!name || !ts.isIdentifier(name)) continue;
+      const component = exports.get(name.text);
+      const symbol = checker.getSymbolAtLocation(name);
+      if (component && symbol) componentNames.set(symbol, component);
+    }
     for (const statement of syntax.statements) {
       if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
           !statement.moduleSpecifier.text.startsWith(".") || statement.importClause?.isTypeOnly) continue;
@@ -211,41 +242,52 @@ function readStyleGraph(root: string, source: ReturnType<typeof readSourceExport
       const target = modules.get(path.posix.join(path.posix.dirname(file), statement.moduleSpecifier.text));
       for (const binding of bindings.elements) {
         const name = target?.get((binding.propertyName ?? binding.name).text);
-        if (name && !binding.isTypeOnly) componentNames.set(binding.name.text, name);
+        const symbol = checker.getSymbolAtLocation(binding.name);
+        if (name && symbol && !binding.isTypeOnly) componentNames.set(symbol, name);
       }
     }
-    for (const statement of syntax.statements) {
-      const declarations = ts.isFunctionDeclaration(statement) ? [statement]
-        : ts.isVariableStatement(statement) ? statement.declarationList.declarations : [];
-      for (const declaration of declarations) {
-        const name = declaration.name && ts.isIdentifier(declaration.name) ? exports.get(declaration.name.text) : undefined;
-        if (!name) continue;
-        const dependencies = new Set<string>();
-        const visit = (node: ts.Node): void => {
-          if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName)) {
-            const dependency = componentNames.get(node.tagName.text);
-            if (dependency && dependency !== name) dependencies.add(dependency);
-          }
-          if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name) && node.name.text === "className") {
-            const value = node.initializer && ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer;
-            if (value && ts.isStringLiteralLike(value)) {
-              for (const css of value.text.split(/\s+/)) {
-                const dependency = classOwners.get(css.split("--")[0]!);
-                if (dependency && dependency !== name) dependencies.add(dependency);
-              }
+    function resolveComponent(tag: ts.Identifier): string | undefined {
+      const seen = new Set<ts.Symbol>();
+      let symbol = checker.getSymbolAtLocation(tag);
+      while (symbol && !seen.has(symbol)) {
+        const component = componentNames.get(symbol);
+        if (component) return component;
+        const declaration = symbol.valueDeclaration;
+        if (!declaration || !ts.isVariableDeclaration(declaration) ||
+            !declaration.initializer || !ts.isIdentifier(declaration.initializer)) return undefined;
+        seen.add(symbol);
+        symbol = checker.getSymbolAtLocation(declaration.initializer);
+      }
+      return undefined;
+    }
+    for (const declaration of declarations) {
+      const name = declaration.name && ts.isIdentifier(declaration.name) ? exports.get(declaration.name.text) : undefined;
+      if (!name) continue;
+      const dependencies = new Set<string>();
+      const visit = (node: ts.Node): void => {
+        if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName)) {
+          const dependency = resolveComponent(node.tagName);
+          if (dependency && dependency !== name) dependencies.add(dependency);
+        }
+        if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name) && node.name.text === "className") {
+          const value = node.initializer && ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer;
+          if (value && ts.isStringLiteralLike(value)) {
+            for (const css of value.text.split(/\s+/)) {
+              const dependency = classOwners.get(css.split("--")[0]!);
+              if (dependency && dependency !== name) dependencies.add(dependency);
             }
           }
-          ts.forEachChild(node, visit);
-        };
-        visit(declaration);
-        composed.push({ name, module: stem, tag: "", styleProps: [], scssVars: [], composedComponents: [...dependencies] });
-      }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(declaration);
+      composed.push({ name, module: stem, tag: "", styleProps: [], scssVars: [], composedComponents: [...dependencies] });
     }
   }
   return buildAgentManifest(styled, composed).manifest;
 }
 
-function readPublication(root: string, files: Map<string, Buffer>): Map<string, string[]> {
+function readPublication(root: string, files: Map<string, Buffer>) {
   const published = readTree(root, "packages/ui/dist");
   if (published.size !== files.size || [...published].some(([key, bytes]) => !files.get(key)?.equals(bytes))) {
     throw new Error("Package distribution disagrees with root build evidence");
@@ -261,7 +303,18 @@ function readPublication(root: string, files: Map<string, Buffer>): Map<string, 
     "./dist/fonts/*", "./dist/manifests/*", "./dist/esm/subpaths/*.js"
   ]);
   const exports = new Map<string, string[]>();
+  const types = new Map<string, string>();
+  function recordType(name: string, target: unknown): void {
+    if (typeof target !== "string" || !/^\.\/(?:src|dist)\/.+\.(?:[cm]?ts|tsx)$/.test(target)) {
+      throw new Error(`Invalid published UI type export: ${name}`);
+    }
+    types.set(name, target.slice(2));
+  }
+  recordType("package.json", metadata.types);
   for (const [name, value] of Object.entries(metadata.exports ?? {})) {
+    if (value && typeof value === "object" && Object.hasOwn(value, "types")) {
+      recordType(name, (value as { types: unknown }).types);
+    }
     const targets = typeof value === "string" ? [value] : Object.entries(value ?? {})
       .filter(([condition]) => condition !== "types").map(([, target]) => target);
     if (targets.some((target) => typeof target !== "string" ||
@@ -280,7 +333,87 @@ function readPublication(root: string, files: Map<string, Buffer>): Map<string, 
       throw new Error(`Measurement entry point disagrees with package export: ${name}`);
     }
   }
-  return exports;
+  if (!types.has(".")) throw new Error("Missing published UI type export: .");
+  return { exports, types };
+}
+
+function verifyPackedFiles(root: string, files: ReadonlyMap<string, Buffer>, types: ReadonlyMap<string, string>) {
+  const packageDir = path.resolve(requirePath(root, "packages/ui", true));
+  const scratch = fs.mkdtempSync(path.join(import.meta.dirname, ".performance-pack-"));
+  const settings = [
+    "--prefix", scratch, "--cache", path.join(scratch, "cache"),
+    "--userconfig", path.join(scratch, "user.npmrc"), "--globalconfig", path.join(scratch, "global.npmrc"),
+    "--offline", "--ignore-scripts", "--logs-max=0", "--update-notifier=false"
+  ];
+  const options = {
+    cwd: scratch,
+    encoding: "utf8" as const,
+    env: { PATH: [path.dirname(process.execPath), process.env.PATH].filter(Boolean).join(path.delimiter) },
+    maxBuffer: 16 * 1024 * 1024
+  };
+  try {
+    const [result] = JSON.parse(execFileSync("npm", ["pack", ...settings, "--dry-run", "--json", "--", packageDir], options));
+    const packed = new Map<string, number>(result.files.map((file: { path: string; size: number }) => [file.path, file.size]));
+    const sources = readTree(root, UI_SOURCE);
+    const expected = new Map([
+      ...[...files].map(([file, bytes]) => [`dist/${file}`, bytes.length] as const),
+      ...[...sources].map(([file, bytes]) => [`src/${file}`, bytes.length] as const),
+      ["REFERENCE.md", fs.statSync(requirePath(root, REFERENCE, false)).size] as const
+    ]);
+    for (const [file, size] of expected) {
+      if (packed.get(file) !== size) throw new Error(`Packed UI package is missing or changed: ${file}`);
+    }
+    for (const [name, file] of types) {
+      if (!packed.has(file)) throw new Error(`Packed UI type export is missing: ${name} -> ${file}`);
+    }
+    const extras = new Map<string, Buffer>();
+    for (const [file, size] of packed) {
+      if (expected.has(file)) continue;
+      if (/(?:^|\/)(?:node_modules|vendor|tmp)(?:\/|$)|(?:^|\/)target\/[^/]+\/deps(?:\/|$)/.test(file)) {
+        throw new Error(`Unexpected packed UI path: ${file}`);
+      }
+      const bytes = fs.readFileSync(requirePath(packageDir, file, false));
+      if (bytes.length !== size) throw new Error(`Packed UI package is missing or changed: ${file}`);
+      extras.set(file, bytes);
+    }
+    const npm = execFileSync("npm", [...settings, "--version"], options).trim();
+    return { npm, extras };
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+async function verifyPublishedPaths(root: string, entries: ReadonlyMap<string, readonly string[]>): Promise<void> {
+  const resolveDir = path.resolve(root, "packages/ui");
+  const { bundle, format } = PERFORMANCE_BUNDLER;
+  const platforms = [PERFORMANCE_BUNDLER.platform, "node"] as const;
+  await Promise.all(platforms.map((platform) => build({
+    bundle, format, platform, conditions: platform === "node" ? [] : undefined,
+    tsconfigRaw: { compilerOptions: {} },
+    stdin: { contents: "" },
+    logLevel: "silent",
+    write: false,
+    plugins: [{
+      name: "published-paths",
+      setup(bundler) {
+        bundler.onStart(async () => {
+          const errors = await Promise.all([...entries].map(async ([name, targets]) => {
+            const specifier = `vespoli-ui${name.slice(1)}`;
+            const expected = new Set(targets.map((target) => path.resolve(resolveDir, target)));
+            const kinds = platform === "browser" && targets[0]?.endsWith(".css")
+              ? ["import-statement", "import-rule"] as const
+              : ["import-statement"] as const;
+            const results = await Promise.all(kinds.map((kind) => bundler.resolve(specifier, { resolveDir, kind })));
+            if (results.every((result) => !result.external && !result.errors.length && expected.has(result.path))) {
+              return [];
+            }
+            return [{ text: `Measurement entry point disagrees with package export: ${name} (${platform})` }];
+          }));
+          return { errors: errors.flat() };
+        });
+      }
+    }]
+  })));
 }
 
 function verifyComponentSubpath(files: Map<string, Buffer>, name: string, sourceFile: string): void {
@@ -310,7 +443,7 @@ export async function measurePerformance(root: string, revision: string, rustc: 
   }
   const files = readTree(root, "dist");
   verifyManifest(files);
-  const exports = readPublication(root, files);
+  const { exports, types } = readPublication(root, files);
 
   const manifest = JSON.parse(readAsset(files, "manifest.json").toString("utf8")) as ManifestDoc;
   if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.components) ||
@@ -332,19 +465,48 @@ export async function measurePerformance(root: string, revision: string, rustc: 
       JSON.stringify(subpaths) !== JSON.stringify(components.map((name) => `esm/subpaths/${name}.js`))) {
     throw new Error("Component inventory disagrees with emitted package exports");
   }
-  for (const [name, sourceFile] of Object.entries(PUBLIC_SUBPATHS)) {
+  const publicPaths = new Map<string, readonly string[]>([
+    [".", [`./dist/${ROOT_ENTRY}`]],
+    ["./styles.css", ["./dist/styles.css"]],
+    ["./scss", ["./dist/scss/index.scss"]],
+    ["./REFERENCE.md", ["./REFERENCE.md"]]
+  ]);
+  for (const name of ["manifest.json", "tokens-manifest.json", "asset-manifest.json", "font-manifest.json"]) {
+    publicPaths.set(`./${name}`, [`./dist/${name}`]);
+  }
+  for (const [name, compatible] of Object.entries(PUBLIC_SUBPATHS)) {
     const targets = exports.get(`./${name}`);
-    const expected = [...source.values()].filter(({ file }) => file === sourceFile).map(({ identifier }) => identifier).sort();
-    if (!targets?.length || !expected.length || targets.some((target) => !/^\.\/dist\/.+\.[cm]?js$/.test(target))) {
+    if (!targets?.length || targets.some((target) => !/^\.\/dist\/.+\.[cm]?js$/.test(target))) {
       throw new Error(`Missing public runtime entry: vespoli-ui/${name}`);
     }
+    if (!types.has(`./${name}`)) throw new Error(`Missing published UI type export: ./${name}`);
     for (const target of new Set(targets)) {
       const result = await bundle(`export * from ${JSON.stringify(target.replace(/^\.\/dist\//, "./"))};`, "js", plugin);
-      if (JSON.stringify(expected) !== JSON.stringify(result.exports.sort())) {
+      if (compatible.some((symbol) => !result.exports.includes(symbol)) || result.exports.some((symbol) => !source.has(symbol))) {
         throw new Error(`Built runtime exports disagree with the UI source: vespoli-ui/${name}`);
       }
     }
+    publicPaths.set(`./${name}`, targets);
   }
+  for (const name of components) {
+    publicPaths.set(`./${name}`, [`./dist/esm/subpaths/${name}.js`]);
+  }
+  for (const file of files.keys()) {
+    const targets = [`./dist/${file}`];
+    const partial = /^scss\/(components\/)?_([^/]+\.scss)$/.exec(file);
+    if (partial) {
+      const exported = `./scss/${partial[1] ?? ""}${partial[2]}`;
+      publicPaths.set(exported, targets);
+      publicPaths.set(exported.slice(0, -5), targets);
+    } else if (file.startsWith("css/") && file.endsWith(".css")) {
+      publicPaths.set(`./${file}`, targets);
+      publicPaths.set(`./${file.slice(0, -4)}`, targets);
+    } else if (file.startsWith("fonts/") || file.startsWith("manifests/")) {
+      publicPaths.set(`./${file}`, targets);
+    }
+  }
+  await verifyPublishedPaths(root, publicPaths);
+  const { npm, extras } = verifyPackedFiles(root, files, types);
 
   const styleGraph = readStyleGraph(root, source, components);
   const styleDependencies = new Map(styleGraph.components.map(({ name, cssDependencies }) => [name, cssDependencies]));
@@ -361,7 +523,7 @@ export async function measurePerformance(root: string, revision: string, rustc: 
     if (JSON.stringify(styleDependencies.get(component.name)) !== JSON.stringify(component.cssDependencies)) {
       throw new Error(`Built stylesheet dependencies disagree with UI source: ${component.name}`);
     }
-    for (const dependency of component.cssDependencies) readAsset(files, splitCssAsset(dependency));
+    for (const dependency of component.cssDependencies) readStylesheet(files, splitCssAsset(dependency));
     cssFiles.add(css);
   }
   for (const id of FOUNDATION_ORDER) {
@@ -369,8 +531,10 @@ export async function measurePerformance(root: string, revision: string, rustc: 
     if (entries.length !== 1 || entries[0]?.cssAsset !== `vespoli-ui/css/${id}.css`) {
       throw new Error(`Missing or inconsistent foundation: ${id}`);
     }
-    readAsset(files, `css/${id}.css`);
+    readStylesheet(files, `css/${id}.css`);
   }
+  const styleEntries = ["styles.css", ...FOUNDATION_ORDER.map((id) => `css/${id}.css`), ...cssFiles];
+  await bundle(styleEntries.map((file) => `@import ${JSON.stringify(`./${file}`)};`).join("\n"), "css", plugin);
 
   function record(id: string, kind: AssetMeasurement["kind"], bytes: Uint8Array, consumerBaselineId?: string): AssetMeasurement {
     return { id, kind, ...measureBytes(bytes), ...(consumerBaselineId ? { consumerBaselineId } : {}) };
@@ -379,11 +543,12 @@ export async function measurePerformance(root: string, revision: string, rustc: 
   const assets = [
     record("aggregate:css", "aggregate", readAsset(files, "styles.css")),
     record("aggregate:js", "aggregate", aggregate.content),
-    record(`reference:${REFERENCE}`, "reference", fs.readFileSync(requirePath(root, REFERENCE, false)))
+    record(`reference:${REFERENCE}`, "reference", fs.readFileSync(requirePath(root, REFERENCE, false))),
+    ...[...extras].map(([file, bytes]) => record(`asset:package/${file}`, "shared", bytes))
   ];
   const componentScss = new Map(components.map((name) => [`scss/components/_${toKebab(name)}.scss`, name]));
   for (const [key, bytes] of files) {
-    if (key !== "asset-manifest.json" && key !== "styles.css" && !cssFiles.has(key)) {
+    if (key !== "styles.css" && !cssFiles.has(key)) {
       const component = componentScss.get(key) ?? /^esm\/[^/]+\/([^/]+)\.js$/.exec(key)?.[1]
         ?? /^manifests\/([^/]+)\.json$/.exec(key)?.[1];
       if (component && components.includes(component)) {
@@ -399,14 +564,15 @@ export async function measurePerformance(root: string, revision: string, rustc: 
   }
   for (const [key, bytes] of references) assets.push(record(`reference:${DOCS}/${key}`, "reference", bytes));
 
-  async function measureWorkload(workload: keyof typeof WORKLOADS, extra?: string) {
-    const fixture = WORKLOADS[workload];
-    const names = extra ? [...fixture.components, extra] : fixture.components;
-    if (names.some((name) => !components.includes(name))) throw new Error(`Incomplete ${workload} workload components`);
+  const missing = findMissingWorkloadComponents(new Set(components));
+  async function measureWorkload(workload: ConsumerWorkload, extra?: string) {
+    if (missing[workload].length) return;
+    const fixture = PERFORMANCE_WORKLOADS[workload];
+    const names = extra ? [...fixture, extra] : fixture;
     const cssEntry = resolveComponentStylesheets(names, { foundations: FOUNDATION_ORDER, manifest: styleGraph })
       .map((asset) => `@import "./${splitCssAsset(asset)}";`).join("\n");
     const extraExport = extra ? `\nexport { ${extra} as Extra } from "./${ROOT_ENTRY}";` : "";
-    const [js, css] = await Promise.all([bundle(fixture.entry + extraExport, "js", plugin), bundle(cssEntry, "css", plugin)]);
+    const [js, css] = await Promise.all([bundle(WORKLOAD_ENTRIES[workload] + extraExport, "js", plugin), bundle(cssEntry, "css", plugin)]);
     const id = extra ? `consumer:marginal:${extra}` : `consumer:${workload}`;
     assets.push(
       record(`${id}:js`, "consumer", js.content, extra ? `consumer:${workload}:js` : undefined),
@@ -418,7 +584,7 @@ export async function measurePerformance(root: string, revision: string, rustc: 
   for (const name of components) {
     const [js] = await Promise.all([
       bundle(`export { default } from "./esm/subpaths/${name}.js";`, "js", plugin),
-      measureWorkload(name === "Button" ? "table" : "button", name)
+      measureWorkload(selectMarginalWorkload(name), name)
     ]);
     assets.push(
       record(`component:${name}:css`, "component", readAsset(files, `css/${name}.css`)),
@@ -435,7 +601,7 @@ export async function measurePerformance(root: string, revision: string, rustc: 
     configuration: {
       compression: PERFORMANCE_COMPRESSION,
       bundler: PERFORMANCE_BUNDLER,
-      toolchain: { node: process.versions.node, zlib: process.versions.zlib, esbuild: esbuildVersion, rustc, cargo, sass, typescript }
+      toolchain: { node: process.versions.node, npm, zlib: process.versions.zlib, esbuild: esbuildVersion, rustc, cargo, sass, typescript }
     },
     components,
     assets: assets.sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0)

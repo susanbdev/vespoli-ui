@@ -18,7 +18,10 @@ function measureFixture(root: string) {
 function copyFixture(test: TestContext): string {
   const fixture = fs.mkdtempSync(path.join(ROOT, ".performance-fixture-"));
   test.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
-  for (const file of ["dist", "packages/ui/dist", "packages/ui/package.json", "packages/ui/src"]) {
+  for (const file of [
+    "dist", "package-lock.json", "packages/docs/dist/reference", "packages/ui/dist",
+    "packages/ui/package.json", "packages/ui/REFERENCE.md", "packages/ui/src"
+  ]) {
     const dest = path.join(fixture, file);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.cpSync(path.join(ROOT, file), dest, { recursive: true });
@@ -50,7 +53,13 @@ it("measures actual shipped bytes and identifies separate standalone and consume
     assert.ok(records.has(`component:${name}:js`), name);
     assert.ok(records.has(`component:${name}:asset:esm/subpaths/${name}.js`), name);
   }
-  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "dist/asset-manifest.json"), "utf8"));
+  const manifestBytes = fs.readFileSync(path.join(ROOT, "dist/asset-manifest.json"));
+  const assetManifest = records.get("asset:asset-manifest.json");
+  assert.ok(assetManifest);
+  assert.equal(assetManifest.kind, "shared");
+  assert.equal(assetManifest.bytes, manifestBytes.length);
+  assert.equal(assetManifest.gzipBytes, gzipSync(manifestBytes, { level: 9 }).length);
+  const manifest = JSON.parse(manifestBytes.toString("utf8"));
   for (const { path: file } of manifest.assets as { path: string }[]) {
     const componentCss = /^css\/([A-Z][A-Za-z0-9]*)\.css$/.exec(file)?.[1];
     assert.ok(file === "styles.css" || records.has(`asset:${file}`) ||
@@ -97,6 +106,85 @@ it("requires an explicit public a11y subpath even when the JS file remains", asy
   delete metadata.exports["./a11y"];
   fs.writeFileSync(file, JSON.stringify(metadata));
   await assert.rejects(measureFixture(fixture), /Missing public runtime entry: vespoli-ui\/a11y/);
+});
+
+it("rejects masked or redirected package exports for measured components and styles", async (test) => {
+  const fixture = copyFixture(test);
+  const file = path.join(fixture, "packages/ui/package.json");
+  const metadata = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (const [name, target] of [
+    ["./Button", null],
+    ["./Button", { types: "./src/controls.tsx" }],
+    ["./Button", { require: "./dist/esm/subpaths/Button.js" }],
+    ["./Button", { browser: "./dist/esm/subpaths/Button.js" }],
+    ["./a11y", { types: "./src/a11y.ts", browser: "./dist/esm/a11y.js" }],
+    ["./css/Button.css", "./dist/css/Card.css"],
+    ["./css/Button", { browser: "./dist/css/Card.css", default: "./dist/css/Button.css" }],
+    ["./css/B*.css", "./dist/css/*.css"],
+    ["./scss", null],
+    ["./scss/components/button.scss", "./dist/scss/components/_card.scss"],
+    ["./fonts/vui-glyphs.woff2", null],
+    ["./REFERENCE.md", null],
+    ["./asset-manifest.json", "./dist/manifest.json"]
+  ] as const) {
+    fs.writeFileSync(file, JSON.stringify({ ...metadata, exports: { ...metadata.exports, [name]: target } }));
+    await assert.rejects(measureFixture(fixture), /Measurement entry point disagrees with package export/, name);
+  }
+});
+
+it("rejects a measured file excluded from the npm package", async (test) => {
+  const fixture = copyFixture(test);
+  const file = path.join(fixture, "packages/ui/package.json");
+  const metadata = JSON.parse(fs.readFileSync(file, "utf8"));
+  metadata.files = ["src", "REFERENCE.md"];
+  fs.writeFileSync(file, JSON.stringify(metadata));
+  await assert.rejects(measureFixture(fixture), /Packed UI package is missing or changed: dist\//);
+});
+
+it("requires public TypeScript exports to point to packed files", async (test) => {
+  const fixture = copyFixture(test);
+  const file = path.join(fixture, "packages/ui/package.json");
+  const metadata = JSON.parse(fs.readFileSync(file, "utf8"));
+  metadata.exports["."].types = "./src/absent.ts";
+  fs.writeFileSync(file, JSON.stringify(metadata));
+  await assert.rejects(measureFixture(fixture), /Packed UI type export is missing: \. -> src\/absent\.ts/);
+});
+
+it("rejects empty stylesheets and unavailable stylesheet dependencies", async (test) => {
+  const fixture = copyFixture(test);
+  replaceArtifact(fixture, "css/Button.css", "");
+  await assert.rejects(measureFixture(fixture), /Empty required stylesheet: css\/Button.css/);
+  replaceArtifact(fixture, "css/Button.css", '@import "./Absent.css";');
+  await assert.rejects(measureFixture(fixture), /Unexpected bundle dependency: ".\/Absent.css"/);
+});
+
+it("preserves measurements through helper file renames and local JSX aliases", async (test) => {
+  const fixture = copyFixture(test);
+  const sourceDir = path.join(fixture, "packages/ui/src");
+  fs.renameSync(path.join(sourceDir, "a11y.ts"), path.join(sourceDir, "focus.ts"));
+  for (const name of fs.readdirSync(sourceDir).filter((file) => /\.tsx?$/.test(file))) {
+    const file = path.join(sourceDir, name);
+    const text = fs.readFileSync(file, "utf8");
+    const renamed = text.replaceAll("./a11y.ts", "./focus.ts");
+    if (renamed !== text) fs.writeFileSync(file, renamed);
+  }
+  const packageFile = path.join(fixture, "packages/ui/package.json");
+  const metadata = JSON.parse(fs.readFileSync(packageFile, "utf8"));
+  metadata.exports["./a11y"].types = "./src/focus.ts";
+  metadata.files.push("NOTICE.txt");
+  fs.writeFileSync(packageFile, JSON.stringify(metadata));
+  const notice = "Additional package evidence.\n";
+  fs.writeFileSync(path.join(fixture, "packages/ui/NOTICE.txt"), notice);
+
+  const filter = path.join(sourceDir, "filter.tsx");
+  const source = fs.readFileSync(filter, "utf8");
+  const aliased = source.replace("{items.map((item, idx) => {", "{items.map((item, idx) => {\n          const Item = FacetItem;")
+    .replace("<FacetItem\n", "<Item\n").replace("</FacetItem>", "</Item>");
+  assert.match(aliased, /const Item = FacetItem;[\s\S]+<Item\b[\s\S]+<\/Item>/);
+  fs.writeFileSync(filter, aliased);
+  const evidence = await measureFixture(fixture);
+  assert.ok(evidence.assets.some(({ id }) => id === "consumer:marginal:FacetList:css"));
+  assert.equal(evidence.assets.find(({ id }) => id === "asset:package/NOTICE.txt")?.bytes, Buffer.byteLength(notice));
 });
 
 it("rejects symlinks in the build evidence before reading their target", async (test) => {

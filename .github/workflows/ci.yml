@@ -39,8 +39,19 @@ jobs:
 
   performance:
     if: github.event_name == 'pull_request'
+    name: ${{ matrix.label }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      GIT_NO_REPLACE_OBJECTS: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: performance
+            supplemental: false
+          - label: performance (candidate harness)
+            supplemental: true
     steps:
       - name: Checkout repository with comparison history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -49,28 +60,42 @@ jobs:
           persist-credentials: false
 
       - name: Select comparison harness and Node.js 24
+        id: harness
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+          SUPPLEMENTAL: ${{ matrix.supplemental }}
         run: |
           harness_sha="$BASE_SHA"
-          if ! git cat-file -e "$BASE_SHA:scripts/report-performance.ts"; then
+          if [ "$SUPPLEMENTAL" = true ]; then
+            if git diff --quiet "$BASE_SHA" "$CANDIDATE_SHA" -- .github/workflows/ci.yml package-lock.json \
+              scripts/compare-performance.ts scripts/measure-performance.ts scripts/report-performance.ts \
+              scripts/install-node scripts/require-node.mjs packages/styled packages/styled-compiler; then
+              echo 'Measurement harness inputs are unchanged.'
+              exit 0
+            fi
+            harness_sha="$CANDIDATE_SHA"
+            echo 'Supplemental candidate harness evidence requires independent review.'
+          elif ! git --no-replace-objects cat-file -e "$BASE_SHA:scripts/report-performance.ts"; then
             harness_sha="$CANDIDATE_SHA"
             echo 'Bootstrap measurement requires independent review of the selected harness.'
           fi
+          echo 'run=true' >> "$GITHUB_OUTPUT"
           mkdir "$RUNNER_TEMP/vui-harness"
-          git archive "$harness_sha" | tar -xf - -C "$RUNNER_TEMP/vui-harness"
+          git --no-replace-objects archive "$harness_sha" | tar -xf - -C "$RUNNER_TEMP/vui-harness"
           sh "$RUNNER_TEMP/vui-harness/scripts/install-node" "$RUNNER_TEMP/vui-node"
           echo "$RUNNER_TEMP/vui-node/bin" >> "$GITHUB_PATH"
           echo "VUI_HARNESS_SHA=$harness_sha" >> "$GITHUB_ENV"
 
       - name: Install harness dependencies from its lockfile
+        if: steps.harness.outputs.run == 'true'
         run: |
           cd "$RUNNER_TEMP/vui-harness"
           node scripts/require-node.mjs
           npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Measure exact PR revisions in isolated builds
+        if: steps.harness.outputs.run == 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
@@ -80,12 +105,27 @@ jobs:
             "$RUNNER_TEMP/vui-node" "$RUNNER_TEMP/vui-performance" "$VUI_HARNESS_SHA"
 
       - name: Publish measurement evidence
-        if: always()
+        if: always() && steps.harness.outputs.run == 'true'
         run: |
           summary="$RUNNER_TEMP/vui-performance/summary.md"
           if test -f "$summary"; then
             cat "$summary" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Retain structured measurement evidence
+        if: success() && steps.harness.outputs.run == 'true'
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/vui-performance"
+          {
+            printf '%s\n' '## Structured measurement evidence' ''
+            printf '%s\n' 'Decode the base64 block to recover a gzip-compressed tar archive of the three JSON records.' ''
+            printf '%s\n' '```text'
+            sha256sum base.json candidate.json comparison.json
+            printf '%s\n' '```' '' '```text'
+            tar --mtime=@0 --owner=0 --group=0 -cf - base.json candidate.json comparison.json | gzip -n | base64
+            printf '%s\n' '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   docs_build:
     if: >-

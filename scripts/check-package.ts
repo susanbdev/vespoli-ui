@@ -301,8 +301,9 @@ export function verifyPackageGate(): void {
       failures.push(`Missing or empty 1:1 subpath export for vespoli-ui/${comp.name}`);
     }
     const compCss = path.join(REPO_ROOT, "dist", "css", `${comp.name}.css`);
-    if (!fs.statSync(compCss, { throwIfNoEntry: false })?.isFile()) {
-      failures.push(`Missing per-component stylesheet dist/css/${comp.name}.css`);
+    const compCssStat = fs.statSync(compCss, { throwIfNoEntry: false });
+    if (!compCssStat?.isFile() || !compCssStat.size) {
+      failures.push(`Missing or empty per-component stylesheet dist/css/${comp.name}.css`);
     }
   }
 
