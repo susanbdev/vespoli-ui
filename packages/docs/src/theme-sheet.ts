@@ -99,6 +99,7 @@ export function emitShowcaseThemeCss(
       color-scheme: light dark;
       --vui-color-canvas: Canvas;
       --vui-color-text: CanvasText;
+      --vui-color-inverse: Canvas;
       --vui-color-text-muted: CanvasText;
       --vui-color-muted: CanvasText;
       --vui-color-primary: LinkText;
