@@ -95,6 +95,13 @@ export async function verifySite(directory) {
     assert.equal(await page.locator("#dashboard-status").textContent(), "No matching deployments.");
     await page.locator("#dashboard-filter").fill("search");
     assert.equal(await page.locator("#dashboard-table tbody tr:visible").count(), 1);
+    await page.goto(origin + "/docs/cookbook/account-settings-form/");
+    await page.locator("#account-email").fill("invalid");
+    assert.equal(await page.locator("#account-email").evaluate((field) => field.checkValidity()), false);
+    await page.locator("#account-email").fill("operator@example.test");
+    await page.locator("#account-consent").check();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    assert.match(await page.locator("#account-status").textContent(), /sharing enabled/);
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const path of ["/docs/", "/docs/components/", "/docs/foundations/", "/docs/cookbook/", "/docs/benchmarks/", "/docs/architecture/"]) {
       await page.goto(origin + path);

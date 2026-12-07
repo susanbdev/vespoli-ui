@@ -27,7 +27,6 @@ import {
   Form,
   HeaderCell,
   Heading,
-  Image,
   Input,
   Inspector,
   Label,
@@ -70,7 +69,7 @@ export function AccountSettingsFormExample(props: {
   const hasError = props.invalidEmail === true;
 
   return (
-    <Form onSubmit={props.onSubmit} noValidate>
+    <Form id="account-settings" onSubmit={props.onSubmit}>
       {hasError ? (
         <ErrorSummary aria-labelledby="account-err-heading">
           <Heading level={3} size="sm" id="account-err-heading">
@@ -131,6 +130,12 @@ export function AccountSettingsFormExample(props: {
             <Switch id="account-digest" name="weeklyDigest" defaultChecked />
             <Label htmlFor="account-digest">Send weekly conformance digest</Label>
           </Toolbar>
+
+          <Toolbar>
+            <Checkbox id="account-consent" name="shareTelemetry" />
+            <Label htmlFor="account-consent">Share diagnostic telemetry</Label>
+          </Toolbar>
+          <Paragraph id="account-status" role="status" />
 
           <Toolbar>
             <Button type="submit" variant="primary">
@@ -299,7 +304,7 @@ export function EditorialTypographyExample() {
               </Avatar>
               <Badge tone="neutral">Architectural Essay</Badge>
             </Toolbar>
-            <Heading level={1} size="xl">
+            <Heading level={3} size="xl">
               Beautiful interfaces. Boring implementation.
             </Heading>
             <Paragraph lead measure="reading">
@@ -310,17 +315,6 @@ export function EditorialTypographyExample() {
               Composition scales linearly; prop-driven configuration hierarchies compound
               exponentially.
             </Quote>
-            <Figure>
-              <Image
-                src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
-                alt="1x1 raster placeholder demonstrating strict zero-vector policy"
-                width={640}
-                height={120}
-              />
-              <Caption>
-                Figure 1: Deterministic CSS and WOFF2 asset pipeline with 0 B runtime CSS-in-JS.
-              </Caption>
-            </Figure>
             <CodeBlock>{`<Button variant="primary">Compile to native CSS</Button>`}</CodeBlock>
           </Stack>
         </Col>

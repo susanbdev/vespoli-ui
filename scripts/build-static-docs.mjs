@@ -13,20 +13,19 @@ const source = identifySource(root);
 assert.ok(source.clean && source.revision, "Use an exact, clean Git checkout to build the static docs.");
 const rust = execFileSync("rustc", ["--version"], { encoding: "utf8" }).trim();
 assert.match(rust, /^rustc 1\.100\.1 /);
-await import("./refresh-benchmarks.mjs");
+const { liveRun } = await import("./refresh-benchmarks.mjs");
 assert.deepEqual(identifySource(root), source, "The source changed before static packaging.");
 
 const { assembleSite } = await import("../packages/docs/src/site/assemble.mjs");
 const { verifySite } = await import("./verify-docs-site.mjs");
 const read = (path) => readFileSync(checkedPath(root, path, "file"));
 const hash = (contents) => createHash("sha256").update(contents).digest("hex");
-const evidence = loadBenchmarks(root, JSON.parse(read(`${docs}/benchmarks-live.json`)));
+const evidence = loadBenchmarks(root, liveRun);
 
 function packageSite() {
   const output = mkdtempSync(join(checkedPath(root, docs, "directory"), "pages-"));
   const write = (path, content) => writeOutput(output, path, content);
   try {
-    write(".nojekyll", "");
     assembleSite(root, (path, content) => write(`docs/${path}`, content));
     write("docs/benchmarks/evidence.json", JSON.stringify(evidence, null, 2) + "\n");
     const files = readdirSync(output, { recursive: true, withFileTypes: true })

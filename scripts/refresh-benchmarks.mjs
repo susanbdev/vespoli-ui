@@ -23,7 +23,7 @@ const report = validateCompetitive(await runCompetitive());
 const version = (binary) => execFileSync(binary, ["--version"], { encoding: "utf8", cwd: root }).trim();
 const { measurePerformance } = await import("./measure-performance.ts");
 const consumer = await measurePerformance(root, source.revision, version("rustc"), version("cargo"));
-const liveRun = { revision: source.revision, buildFingerprint, report, consumer };
+export const liveRun = { revision: source.revision, buildFingerprint, report, consumer };
 const { buildDocs } = await import("./build-docs.ts");
 await buildDocs({ liveRun });
 await buildDocs({ checkOnly: true, liveRun });

@@ -72,17 +72,20 @@ export function assembleSite(root, write) {
     list(examples.map((example) => link(`${example.id}/`, example.title)))
   ]);
   for (const example of examples) {
-    const scripts = example.id === "telemetry-canvas" ? ["../canvas.mjs"]
-      : example.id === "operations-dashboard" ? ["../dashboard.mjs"] : [];
+    const enhancements = {
+      "account-settings-form": "account.mjs", "operations-dashboard": "dashboard.mjs",
+      "telemetry-canvas": "canvas.mjs"
+    };
+    const script = enhancements[example.id];
     page(`cookbook/${example.id}/`, example.title, "cookbook/", [
       h(Card, null, h(Stack, { gap: 3 }, heading("Preview"), h("div", { className: "docs-preview" }, example.render()))),
       h(Disclosure, null, h(Summary, null, "View fixture source"), block(example.source)),
       paragraph(link("../examples.tsx", "Complete fixture source"))
-    ], scripts);
+    ], script ? [`../${script}`] : []);
   }
   write("cookbook/examples.tsx", read("packages/docs/src/examples.tsx"));
   write("cookbook/canvas.mjs", docsRead("site/canvas.mjs"));
-  for (const name of ["canvas-worker.mjs", "dashboard.mjs"]) {
+  for (const name of ["account.mjs", "canvas-worker.mjs", "dashboard.mjs"]) {
     write(`cookbook/${name}`, read(`packages/docs/src/site/${name}`));
   }
   for (const name of names) {
