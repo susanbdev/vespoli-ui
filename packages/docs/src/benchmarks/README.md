@@ -2,8 +2,9 @@
 
 The docs build emits `packages/docs/dist/site/benchmarks/index.html`, with
 the compiled Vespoli UI stylesheet and markup rendered by the library's
-actual primitives. The showcase links to the dashboard. Framework filters
-use a same-origin script, so the page needs no hydration or client dependency.
+actual primitives. The unified static site links to the dashboard from its
+shared navigation. Framework filters use a same-origin script, so the page
+needs no hydration or client dependency.
 
 ## Update the measurements
 
