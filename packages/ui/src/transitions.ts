@@ -45,7 +45,7 @@ const attachedDocuments = new WeakSet<Document>();
 const containerOrigins = new WeakMap<HTMLElement, WeakRef<HTMLElement>>();
 const activeHandles = new WeakMap<Document, TransitionHandle>();
 const documentGenerations = new WeakMap<Document, number>();
-const documentSlotMasks = new WeakMap<Document, number>();
+const documentSlotOwners = new WeakMap<Document, Array<WeakRef<HTMLElement> | undefined>>();
 
 const RECIPE_TO_VT_TYPE: Readonly<Record<MotionRecipe, string>> = Object.freeze({
   __proto__: null,
@@ -136,15 +136,19 @@ export function allocateTransitionSlot(
   doc: Document,
   element: HTMLElement
 ): number | null {
-  const used = documentSlotMasks.get(doc) ?? 0;
-  for (let slot = 0; slot < 8; slot += 1) {
-    if ((used & (1 << slot)) === 0) {
-      documentSlotMasks.set(doc, used | (1 << slot));
-      element.setAttribute("data-vui-vt", `slot-${slot}`);
-      return slot;
-    }
+  let owners = documentSlotOwners.get(doc);
+  if (!owners) {
+    owners = Array.from({ length: 8 });
+    documentSlotOwners.set(doc, owners);
   }
-  return null;
+
+  const existing = owners.findIndex((owner) => owner?.deref() === element);
+  const slot = existing >= 0 ? existing : owners.findIndex((owner) => !owner?.deref());
+  if (slot < 0) return null;
+
+  owners[slot] = new WeakRef(element);
+  element.setAttribute("data-vui-vt", `slot-${slot}`);
+  return slot;
 }
 
 export function releaseTransitionSlot(
@@ -152,10 +156,12 @@ export function releaseTransitionSlot(
   element: HTMLElement,
   slot: number | null
 ): void {
-  element.removeAttribute("data-vui-vt");
-  if (slot !== null && slot >= 0 && slot < 8) {
-    const used = documentSlotMasks.get(doc) ?? 0;
-    documentSlotMasks.set(doc, used & ~(1 << slot));
+  const owners = documentSlotOwners.get(doc);
+  if (slot === null || !owners || owners[slot]?.deref() !== element) return;
+
+  owners[slot] = undefined;
+  if (element.getAttribute("data-vui-vt") === `slot-${slot}`) {
+    element.removeAttribute("data-vui-vt");
   }
 }
 

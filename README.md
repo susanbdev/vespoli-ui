@@ -190,9 +190,32 @@ Full prop, element, and SCSS variable signatures are cataloged in [`packages/ui/
 
 ---
 
+## Documentation site
+
+From a clean checkout, use Node 24+, the pinned Rust toolchain, and Chromium (a system
+installation or Playwright Chromium). Install both lockfiles before building:
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm ci --prefix bench/competitive --ignore-scripts --no-audit --no-fund
+npm run docs:site
+```
+
+The command prints the site directory and the SHA-256 of its provenance manifest.
+Serve the site directory at a local HTTP root and open `/docs/`. The manifest records
+the exact commit, toolchain, lockfile digests, VUI build identity, and each file digest.
+The build assembles the site twice from the same evidence and checks the output in
+Chromium. Measurement timings vary when the benchmarks are run again.
+
+The dashboard combines current asset and consumer bundle measurements, the competitive
+harness, and labeled historical browser, edge, and agent evidence. Its linked JSON
+contains the underlying records. Hosted edge latency, equivalent browser and hydration
+comparisons, canvas frame rate, and compiler-only timings require separate measurements.
+
 ## Offline Verification
 
-Use Node.js `>=24.0.0` and a Rust toolchain. Development builds and verification check the Node.js version.
+Use Node.js `>=24.0.0` and the pinned Rust toolchain. Install the verification-only
+Rust components with `rustup component add rustfmt clippy` before running the gate.
 
 ```sh
 ./scripts/check

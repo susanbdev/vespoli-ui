@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Caption,
+  CanvasStage,
   Card,
   Checkbox,
   Chip,
@@ -26,7 +27,6 @@ import {
   Form,
   HeaderCell,
   Heading,
-  Image,
   Input,
   Inspector,
   Label,
@@ -69,7 +69,7 @@ export function AccountSettingsFormExample(props: {
   const hasError = props.invalidEmail === true;
 
   return (
-    <Form onSubmit={props.onSubmit} noValidate>
+    <Form id="account-settings" onSubmit={props.onSubmit}>
       {hasError ? (
         <ErrorSummary aria-labelledby="account-err-heading">
           <Heading level={3} size="sm" id="account-err-heading">
@@ -130,6 +130,12 @@ export function AccountSettingsFormExample(props: {
             <Switch id="account-digest" name="weeklyDigest" defaultChecked />
             <Label htmlFor="account-digest">Send weekly conformance digest</Label>
           </Toolbar>
+
+          <Toolbar>
+            <Checkbox id="account-consent" name="shareTelemetry" />
+            <Label htmlFor="account-consent">Share diagnostic telemetry</Label>
+          </Toolbar>
+          <Paragraph id="account-status" role="status" />
 
           <Toolbar>
             <Button type="submit" variant="primary">
@@ -298,7 +304,7 @@ export function EditorialTypographyExample() {
               </Avatar>
               <Badge tone="neutral">Architectural Essay</Badge>
             </Toolbar>
-            <Heading level={1} size="xl">
+            <Heading level={3} size="xl">
               Beautiful interfaces. Boring implementation.
             </Heading>
             <Paragraph lead measure="reading">
@@ -309,17 +315,6 @@ export function EditorialTypographyExample() {
               Composition scales linearly; prop-driven configuration hierarchies compound
               exponentially.
             </Quote>
-            <Figure>
-              <Image
-                src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
-                alt="1x1 raster placeholder demonstrating strict zero-vector policy"
-                width={640}
-                height={120}
-              />
-              <Caption>
-                Figure 1: Deterministic CSS and WOFF2 asset pipeline with 0 B runtime CSS-in-JS.
-              </Caption>
-            </Figure>
             <CodeBlock>{`<Button variant="primary">Compile to native CSS</Button>`}</CodeBlock>
           </Stack>
         </Col>
@@ -356,6 +351,60 @@ export function AsyncLifecycleStatusExample() {
         <Paragraph muted>No quarantined drift events in the past 24 hours.</Paragraph>
       </Empty>
     </Stack>
+  );
+}
+
+export function OperationsDashboardExample() {
+  const deployments = [
+    ["API", "Healthy"], ["Jobs", "Healthy"], ["Search", "Unavailable"],
+    ["Auth", "Healthy"], ["Analytics", "Pending"], ["Cache", "Healthy"]
+  ];
+  return (
+    <Container>
+      <Row>
+        <Col xs={12} md={4}>
+          <Stack gap={2}>
+            <Heading level={3}>Fleet status</Heading>
+            <Paragraph>Four healthy services across six deployments.</Paragraph>
+            <Alert severity="info">Search telemetry is unavailable.</Alert>
+          </Stack>
+        </Col>
+        <Col xs={12} md={8}>
+          <Stack gap={3}>
+            <Field hidden data-dashboard-controls>
+              <Label htmlFor="dashboard-filter">Filter deployments</Label>
+              <Input id="dashboard-filter" type="search" />
+            </Field>
+            <Table aria-label="Deployments" id="dashboard-table">
+              <TableHead>
+                <TableRow><HeaderCell scope="col">Service</HeaderCell><HeaderCell scope="col">Status</HeaderCell></TableRow>
+              </TableHead>
+              <TableBody>
+                {deployments.map(([service, status]) => (
+                  <TableRow key={service}><HeaderCell scope="row">{service}</HeaderCell><TableCell>{status}</TableCell></TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <Paragraph id="dashboard-status" role="status" />
+            <Pagination aria-label="Deployment pages" hidden data-dashboard-controls>
+              <Button id="dashboard-back" type="button">Previous</Button>
+              <Button id="dashboard-next" type="button">Next</Button>
+            </Pagination>
+          </Stack>
+        </Col>
+      </Row>
+    </Container>
+  );
+}
+
+export function TelemetryCanvasExample() {
+  return (
+    <Figure>
+      <CanvasStage id="telemetry-canvas" width={768} height={144} role="img" aria-labelledby="telemetry-caption">
+        Synthetic utilization rises and falls in a repeating cycle.
+      </CanvasStage>
+      <Caption id="telemetry-caption">Synthetic utilization across 100,000 samples.</Caption>
+    </Figure>
   );
 }
 
@@ -402,5 +451,17 @@ export const EXAMPLE_REGISTRY: readonly ExampleDescriptor[] = [
     title: "Spatial Pending Continuum and Recovery Surfaces",
     category: "feedback",
     render: () => <AsyncLifecycleStatusExample />
+  },
+  {
+    id: "operations-dashboard",
+    title: "Operational Dashboard with Filtering and Pagination",
+    category: "data",
+    render: () => <OperationsDashboardExample />
+  },
+  {
+    id: "telemetry-canvas",
+    title: "OffscreenCanvas Telemetry",
+    category: "data",
+    render: () => <TelemetryCanvasExample />
   }
 ] as const;

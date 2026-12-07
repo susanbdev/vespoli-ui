@@ -406,8 +406,10 @@ describe("Law 4 & Law 5 -- Strict CSP (Zero Inline style) & Hard Zero-SVG + Offs
       lengths.push(origLen);
     }
 
-    assert.equal(pos + compressedLen, woff2.length);
-    const decompressed = zlib.brotliDecompressSync(woff2.subarray(pos));
+    const streamEnd = pos + compressedLen;
+    assert.equal(Math.ceil(streamEnd / 4) * 4, woff2.length);
+    assert.ok(woff2.subarray(streamEnd).every((byte) => byte === 0));
+    const decompressed = zlib.brotliDecompressSync(woff2.subarray(pos, streamEnd));
     assert.equal(
       decompressed.length,
       lengths.reduce((a, b) => a + b, 0)

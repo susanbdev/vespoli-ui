@@ -280,6 +280,8 @@ describe("checkpoint 3 -- @vespoli/lifecycle hooks, event semantics, and motion 
     const elA = root.document.createElement("div") as unknown as HTMLElement;
     const elB = root.document.createElement("div") as unknown as HTMLElement;
 
+    const elC = root.document.createElement("div") as unknown as HTMLElement;
+
     const slotA = allocateTransitionSlot(doc, elA);
     const slotB = allocateTransitionSlot(doc, elB);
     assert.equal(slotA, 0);
@@ -289,9 +291,15 @@ describe("checkpoint 3 -- @vespoli/lifecycle hooks, event semantics, and motion 
 
     releaseTransitionSlot(doc, elA, slotA);
     assert.equal(elA.getAttribute("data-vui-vt"), null);
-    const reused = allocateTransitionSlot(doc, elA);
+    const reused = allocateTransitionSlot(doc, elC);
     assert.equal(reused, 0);
-    releaseTransitionSlot(doc, elA, reused);
+    releaseTransitionSlot(doc, elA, slotA);
+    assert.equal(elC.getAttribute("data-vui-vt"), "slot-0");
+    assert.equal(allocateTransitionSlot(doc, elC), 0);
+    const next = allocateTransitionSlot(doc, elA);
+    assert.equal(next, 2);
+    releaseTransitionSlot(doc, elC, reused);
+    releaseTransitionSlot(doc, elA, next);
     releaseTransitionSlot(doc, elB, slotB);
 
     let step = "idle";

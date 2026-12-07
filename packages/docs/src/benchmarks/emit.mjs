@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { checkedPath, writeOutput } from "./io.mjs";
+import { renderBenchmarks } from "./page.mjs";
+import { loadBenchmarks } from "./report.mjs";
+
+export function writeBenchmarks(repository, checkOnly, liveRun) {
+  const files = [
+    ["index.html", renderBenchmarks(loadBenchmarks(repository, liveRun))]
+  ];
+  for (const name of ["controls.mjs"]) {
+    const source = checkedPath(repository, `packages/docs/src/benchmarks/${name}`, "file");
+    files.push([name, readFileSync(source, "utf8")]);
+  }
+  for (const [name, content] of files) {
+    const relative = `packages/docs/dist/site/benchmarks/${name}`;
+    if (checkOnly) {
+      const output = checkedPath(repository, relative, "file");
+      assert.equal(readFileSync(output, "utf8"), content, `Benchmark dashboard drift: ${name}. Run npm run docs:build.`);
+    } else {
+      writeOutput(repository, relative, content);
+    }
+  }
+}

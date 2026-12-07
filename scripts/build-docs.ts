@@ -1,12 +1,16 @@
+import { parseExamples } from "../packages/docs/src/site/examples.mjs";
 import fs from "node:fs";
+import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import * as esbuild from "esbuild";
 import ts from "typescript";
 import { validateWoff2Binary } from "../packages/styled-compiler/src/fonts.ts";
 import { generateAllDocumentation } from "../packages/docs/src/generator.ts";
+import { checkDocsOutput, checkedPath, writeOutput } from "../packages/docs/src/benchmarks/io.mjs";
 import {
+  emitDocumentationCss,
   emitShowcaseThemeCss,
   type HostedVariableFontSpec
 } from "../packages/docs/src/theme-sheet.ts";
@@ -15,17 +19,7 @@ const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "..");
 const DOCS_SRC = path.join(REPO_ROOT, "packages", "docs", "src");
 const DOCS_DIST = path.join(REPO_ROOT, "packages", "docs", "dist");
-const SITE_DIST = path.join(DOCS_DIST, "site");
 const requireFromHere = createRequire(import.meta.url);
-
-const EXAMPLE_IDS = [
-  "account-settings-form",
-  "selection-and-filtering",
-  "dense-virtual-table",
-  "overlay-and-inspector",
-  "editorial-typography",
-  "async-lifecycle-status"
-] as const;
 
 function typecheckDocsAndExamples(): void {
   const entryFiles = [
@@ -83,13 +77,11 @@ function typecheckDocsAndExamples(): void {
   }
 }
 
-function stageApprovedFonts(fontsOutDir: string): HostedVariableFontSpec[] {
-  fs.mkdirSync(fontsOutDir, { recursive: true });
-
+function stageApprovedFonts(): HostedVariableFontSpec[] {
   // Copy core glyph font so ./fonts/vui-glyphs.woff2 resolves inside site
-  const glyphSrc = path.join(REPO_ROOT, "dist", "fonts", "vui-glyphs.woff2");
+  const glyphSrc = checkedPath(REPO_ROOT, "dist/fonts/vui-glyphs.woff2", "file", true);
   if (fs.existsSync(glyphSrc)) {
-    fs.copyFileSync(glyphSrc, path.join(fontsOutDir, "vui-glyphs.woff2"));
+    writeOutput(REPO_ROOT, "packages/docs/dist/site/fonts/vui-glyphs.woff2", fs.readFileSync(glyphSrc));
   }
 
   const candidates: ReadonlyArray<{
@@ -119,7 +111,7 @@ function stageApprovedFonts(fontsOutDir: string): HostedVariableFontSpec[] {
     const resolvedPath = requireFromHere.resolve(item.specifier);
     const buf = fs.readFileSync(resolvedPath);
     validateWoff2Binary(buf);
-    fs.writeFileSync(path.join(fontsOutDir, item.fileName), buf);
+    writeOutput(REPO_ROOT, `packages/docs/dist/site/fonts/${item.fileName}`, buf);
     hosted.push({
       family: item.family,
       fileName: item.fileName,
@@ -134,12 +126,10 @@ function stageApprovedFonts(fontsOutDir: string): HostedVariableFontSpec[] {
 async function buildShowcaseSite(
   hostedFonts: readonly HostedVariableFontSpec[]
 ): Promise<{ clientJsBytes: number; edgeWorkerBytes: number; stylesCssBytes: number }> {
-  fs.mkdirSync(SITE_DIST, { recursive: true });
-
-  const baseCss = fs.readFileSync(path.join(REPO_ROOT, "dist", "styles.css"), "utf8");
+  const baseCss = fs.readFileSync(checkedPath(REPO_ROOT, "dist/styles.css", "file"), "utf8");
   const themeCss = emitShowcaseThemeCss(hostedFonts);
-  const fullCss = `${baseCss}\n${themeCss}`;
-  fs.writeFileSync(path.join(SITE_DIST, "styles.css"), fullCss, "utf8");
+  const fullCss = `${baseCss}\n${themeCss}\n${emitDocumentationCss()}`;
+  writeOutput(REPO_ROOT, "packages/docs/dist/site/styles.css", fullCss);
 
   const externalVendors = [
     "react",
@@ -153,10 +143,9 @@ async function buildShowcaseSite(
   ];
 
   // Bundle first-party client hydration entrypoint (third-party vendors external)
-  const clientOut = path.join(SITE_DIST, "showcase-client.js");
-  await esbuild.build({
+  const client = await esbuild.build({
     entryPoints: [path.join(DOCS_SRC, "showcase-client.tsx")],
-    outfile: clientOut,
+    write: false,
     bundle: true,
     minify: true,
     format: "esm",
@@ -167,10 +156,9 @@ async function buildShowcaseSite(
   });
 
   // Bundle first-party Edge SSR Worker (WinterCG / Cloudflare workerd compatible)
-  const workerOut = path.join(SITE_DIST, "edge-worker.js");
-  await esbuild.build({
+  const worker = await esbuild.build({
     entryPoints: [path.join(DOCS_SRC, "edge-ssr.tsx")],
-    outfile: workerOut,
+    write: false,
     bundle: true,
     minify: false,
     format: "esm",
@@ -182,10 +170,16 @@ async function buildShowcaseSite(
     jsx: "automatic"
   });
 
+  const canvas = await esbuild.build({
+    entryPoints: [path.join(DOCS_SRC, "site", "canvas.mjs")],
+    write: false, bundle: true, minify: true, target: ["es2022"], format: "esm", platform: "browser"
+  });
+  writeOutput(REPO_ROOT, "packages/docs/dist/site/canvas.mjs", canvas.outputFiles[0].contents);
+
   // Bundle executable examples for runtime semantic HTML verification
-  await esbuild.build({
+  const examples = await esbuild.build({
     entryPoints: [path.join(DOCS_SRC, "examples.tsx")],
-    outfile: path.join(DOCS_DIST, "examples-bundle.js"),
+    write: false,
     bundle: true,
     format: "esm",
     platform: "node",
@@ -194,26 +188,51 @@ async function buildShowcaseSite(
     jsx: "automatic"
   });
 
-  // Render static SSR index.html using the compiled edge-worker module!
-  const workerMod = (await import(`file://${workerOut}`)) as {
-    handleEdgeShowcaseRequest: (req: Request) => Promise<Response>;
-  };
-  const ssrRes = await workerMod.handleEdgeShowcaseRequest(
-    new Request("http://127.0.0.1:8787/?theme=verdant")
-  );
-  const html = await ssrRes.text();
-  fs.writeFileSync(path.join(SITE_DIST, "index.html"), html, "utf8");
+  const clientBytes = client.outputFiles[0].contents;
+  const workerBytes = worker.outputFiles[0].contents;
+  const examplesBytes = examples.outputFiles[0].contents;
+
+  // Give the worker its normal dependency resolution without importing a
+  // previous or shared site artifact.
+  const renderDir = fs.mkdtempSync(path.join(DOCS_DIST, ".vui-render-"));
+  let html: string;
+  try {
+    const renderFile = path.join(renderDir, "edge-worker.mjs");
+    fs.writeFileSync(renderFile, workerBytes, { flag: "wx", mode: 0o600 });
+    const workerMod = (await import(pathToFileURL(renderFile).href)) as {
+      handleEdgeShowcaseRequest: (req: Request) => Promise<Response>;
+    };
+    const response = await workerMod.handleEdgeShowcaseRequest(
+      new Request("http://127.0.0.1:8787/?theme=verdant")
+    );
+    html = await response.text();
+  } finally {
+    fs.rmSync(renderDir, { recursive: true, force: true });
+  }
+  writeOutput(REPO_ROOT, "packages/docs/dist/site/showcase-client.js", clientBytes);
+  writeOutput(REPO_ROOT, "packages/docs/dist/site/edge-worker.js", workerBytes);
+  writeOutput(REPO_ROOT, "packages/docs/dist/examples-bundle.js", examplesBytes);
+  writeOutput(REPO_ROOT, "packages/docs/dist/site/index.html", html);
 
   return {
-    clientJsBytes: fs.statSync(clientOut).size,
-    edgeWorkerBytes: fs.statSync(workerOut).size,
+    clientJsBytes: clientBytes.byteLength,
+    edgeWorkerBytes: workerBytes.byteLength,
     stylesCssBytes: Buffer.byteLength(fullCss, "utf8")
   };
 }
 
-async function main(): Promise<void> {
-  const checkOnly = process.argv.includes("--check");
+export async function buildDocs(
+  { checkOnly = false, liveRun }: { checkOnly?: boolean; liveRun?: unknown } = {}
+): Promise<void> {
+  checkDocsOutput(REPO_ROOT);
+  const exampleIds = parseExamples(fs.readFileSync(path.join(DOCS_SRC, "examples.tsx"), "utf8")).map(({ id }) => id);
+  const manifestPath = checkedPath(REPO_ROOT, "dist/manifest.json", "file");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as { components: { name: string }[] };
+  for (const { name } of manifest.components) {
+    assert.ok(typeof name === "string" && /^[A-Z][A-Za-z0-9]*$/.test(name), "Invalid component name in build manifest.");
+  }
   typecheckDocsAndExamples();
+  const { writeBenchmarks } = await import("../packages/docs/src/benchmarks/emit.mjs");
 
   if (checkOnly) {
     const manifestFile = path.join(DOCS_DIST, "docs-manifest.json");
@@ -227,7 +246,7 @@ async function main(): Promise<void> {
       componentCount: number;
       generatedFiles: string[];
     };
-    const refreshed = generateAllDocumentation(REPO_ROOT, EXAMPLE_IDS);
+    const refreshed = generateAllDocumentation(REPO_ROOT, exampleIds);
     if (previous.sourceDigest !== refreshed.sourceDigest) {
       throw new Error(
         `Documentation source digest drift detected (${previous.sourceDigest} != ${refreshed.sourceDigest})`
@@ -238,22 +257,26 @@ async function main(): Promise<void> {
         throw new Error(`Missing generated documentation file: ${rel}`);
       }
     }
+    writeBenchmarks(REPO_ROOT, true, liveRun);
     console.log(
       `[docs:check] PASS | components=${refreshed.componentCount} | examples=${refreshed.exampleCount} | digest=${refreshed.sourceDigest.slice(0, 19)}`
     );
     return;
   }
 
-  const summary = generateAllDocumentation(REPO_ROOT, EXAMPLE_IDS);
-  const hostedFonts = stageApprovedFonts(path.join(SITE_DIST, "fonts"));
+  const summary = generateAllDocumentation(REPO_ROOT, exampleIds);
+  const hostedFonts = stageApprovedFonts();
   const siteStats = await buildShowcaseSite(hostedFonts);
+  writeBenchmarks(REPO_ROOT, false, liveRun);
 
   console.log(
     `[docs:build] PASS | components=${summary.componentCount} | tokens=${summary.tokenCount} | examples=${summary.exampleCount} | clientJs=${siteStats.clientJsBytes}B | edgeWorker=${siteStats.edgeWorkerBytes}B`
   );
 }
 
-main().catch((err: unknown) => {
-  console.error("[docs] FAIL:", err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  buildDocs({ checkOnly: process.argv.includes("--check") }).catch((err: unknown) => {
+    console.error("[docs] FAIL:", err);
+    process.exitCode = 1;
+  });
+}

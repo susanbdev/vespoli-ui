@@ -91,13 +91,15 @@ export function emitShowcaseThemeCss(
     ].join("\n")
   );
 
-  // The showcase shell declares its own theme tokens, so apply the system palette in both scopes.
+  // The showcase and documentation shells can each declare their own theme tokens.
   blocks.push(media.forcedColors`
     :root[data-vui-theme],
-    .vui-showcase-shell[data-theme] {
+    .vui-showcase-shell[data-theme],
+    .docs-shell[data-theme] {
       color-scheme: light dark;
       --vui-color-canvas: Canvas;
       --vui-color-text: CanvasText;
+      --vui-color-inverse: Canvas;
       --vui-color-text-muted: CanvasText;
       --vui-color-muted: CanvasText;
       --vui-color-primary: LinkText;
@@ -118,4 +120,39 @@ export function emitShowcaseThemeCss(
 
 export function findThemePreset(id: string): ThemePreset {
   return THEME_PRESETS.find((p) => p.id === id) ?? THEME_PRESETS[0]!;
+}
+
+export function emitDocumentationCss(): string {
+  return `
+.docs-shell { grid-template-columns: minmax(0, 1fr); }
+.docs-header { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; padding-block: 1rem; }
+.docs-header nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.docs-header nav [aria-current] { font-weight: 700; text-decoration: underline; text-underline-offset: .25em; }
+.docs-skip:not(:focus) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.docs-header, .docs-main { color: var(--vui-color-text); }
+.docs-main { min-width: 0; overflow-wrap: anywhere; padding-block: 1rem 3rem; }
+.docs-main pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.docs-main code { overflow-wrap: anywhere; }
+.docs-preview { overflow: auto; padding: .25rem; }
+.docs-preview [hidden] { display: none; }
+.docs-catalog { columns: 13rem; }
+.docs-catalog li { break-inside: avoid; }
+.benchmark-scroll {
+  max-inline-size: 100%;
+  overflow: auto;
+  border: 1px solid var(--vui-color-border);
+  border-radius: var(--vui-radius-md);
+}
+.benchmark-scroll [hidden] { display: none; }
+.benchmark-caption {
+  text-align: start;
+  color: var(--vui-color-text-muted);
+  padding: var(--vui-space-sm);
+}
+.benchmark-scroll td, .benchmark-scroll th {
+  vertical-align: top;
+}
+.benchmark-scroll code { overflow-wrap: anywhere; }
+#frameworks #all-implementations { margin-block-start: var(--vui-space-lg); }
+`;
 }

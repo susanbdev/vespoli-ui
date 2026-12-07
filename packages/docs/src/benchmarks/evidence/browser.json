@@ -1,0 +1,43 @@
+{
+  "timestamp": "2026-12-04T05:50:35.876Z",
+  "browserMatrix": [
+    {
+      "engine": "chromium",
+      "available": true,
+      "version": "158.0.8127.36"
+    },
+    {
+      "engine": "firefox",
+      "available": true,
+      "version": "159.0",
+      "note": "Verified SSR hydration, strict CSP, WCAG 2.2 AA (0 violations), Dialog, and motion fallback"
+    },
+    {
+      "engine": "webkit",
+      "available": true,
+      "version": "27.2",
+      "note": "Verified SSR hydration, strict CSP, WCAG 2.2 AA (0 violations), Dialog, and motion fallback"
+    }
+  ],
+  "auditedThemes": [
+    "verdant-light",
+    "verdant-dark",
+    "editorial",
+    "expressive",
+    "dense"
+  ],
+  "wcagLevel": "WCAG 2.2 AA",
+  "axeViolations": 0,
+  "cspViolations": 0,
+  "hydrationErrors": 0,
+  "paintMetricSample": "fcp:272ms",
+  "verifiedCapabilities": [
+    "Strict CSP (style-src 'self'; script-src 'self')",
+    "WCAG 2.2 AA axe-core across verdant-light, verdant-dark, editorial, expressive, dense",
+    "@vespoli/lifecycle usePaint, useRender, useMotion, useOperation under React 19 StrictMode",
+    "Native HTMLDialogElement :modal top-layer Dialog and Inspector",
+    "Native Popover API :popover-open and Escape light-dismiss",
+    "Keyboard ARIA 1.2 Combobox ArrowDown/Enter/Escape",
+    "View Transitions API + prefers-reduced-motion fallback"
+  ]
+}

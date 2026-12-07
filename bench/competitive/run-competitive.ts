@@ -9,11 +9,11 @@ import * as esbuild from "esbuild";
 import React, { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { createTestRoot } from "../dom-harness.ts";
+import { writeOutput } from "../../packages/docs/src/benchmarks/io.mjs";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "..", "..");
 const COMP_DIR = THIS_DIR;
-const DOCS_DIST = path.join(REPO_ROOT, "packages", "docs", "dist");
 const requireComp = createRequire(path.join(COMP_DIR, "package.json"));
 
 interface SizeMetrics {
@@ -173,8 +173,6 @@ async function bundleCodeSize(
   };
 }
 
-let ssrCounter = 0;
-
 async function measureCompiledSsr(
   entryCode: string,
   resolveDir: string
@@ -186,49 +184,36 @@ async function measureCompiledSsr(
       return renderToString(renderWorkload());
     }
   `;
-  const runDir = path.join(REPO_ROOT, ".comp-ssr-run");
-  fs.mkdirSync(runDir, { recursive: true });
-  const outFile = path.join(runDir, `ssr-${ssrCounter++}.mjs`);
+  const bundled = await esbuild.build({
+    stdin: { contents: fullEntry, resolveDir, loader: "tsx" },
+    outfile: "ssr.mjs",
+    write: false,
+    bundle: true,
+    minify: true,
+    format: "esm",
+    platform: "node",
+    target: ["es2022"],
+    jsx: "automatic",
+    banner: {
+      js: `import { createRequire as __vuiCreateReq } from "node:module"; const require = __vuiCreateReq(${JSON.stringify(import.meta.url)});`
+    },
+    define: { "process.env.NODE_ENV": '"production"' }
+  });
+  const entry = bundled.outputFiles.find((file) => path.basename(file.path) === "ssr.mjs");
+  if (!entry) throw new Error("Missing SSR bundle");
+  const url = `data:text/javascript;base64,${Buffer.from(entry.contents).toString("base64")}`;
+  const mod = (await import(url)) as { renderOnce: () => string };
 
-  try {
-    await esbuild.build({
-      stdin: {
-        contents: fullEntry,
-        resolveDir,
-        loader: "tsx"
-      },
-      outfile: outFile,
-      bundle: true,
-      minify: true,
-      format: "esm",
-      platform: "node",
-      target: ["es2022"],
-      jsx: "automatic",
-      banner: {
-        js: 'import { createRequire as __vuiCreateReq } from "node:module"; const require = __vuiCreateReq(import.meta.url);'
-      },
-      define: {
-        "process.env.NODE_ENV": '"production"'
-      }
-    });
-
-    const mod = (await import(`file://${outFile}`)) as { renderOnce: () => string };
-
-    for (let w = 0; w < 5; w += 1) {
-      mod.renderOnce();
-    }
-    const samples: number[] = [];
-    for (let i = 0; i < 30; i += 1) {
-      const t0 = performance.now();
-      const html = mod.renderOnce();
-      const elapsed = performance.now() - t0;
-      if (html.length === 0) throw new Error("Empty SSR output");
-      samples.push(elapsed);
-    }
-    return computeStats(samples);
-  } finally {
-    fs.rmSync(runDir, { recursive: true, force: true });
+  for (let w = 0; w < 5; w += 1) mod.renderOnce();
+  const samples: number[] = [];
+  for (let i = 0; i < 30; i += 1) {
+    const t0 = performance.now();
+    const html = mod.renderOnce();
+    const elapsed = performance.now() - t0;
+    if (html.length === 0) throw new Error("Empty SSR output");
+    samples.push(elapsed);
   }
+  return computeStats(samples);
 }
 
 function countDomSubtreeNodes(el: unknown): {
@@ -303,7 +288,7 @@ function measureDomMountAndUpdate(
   };
 }
 
-async function main(): Promise<void> {
+export async function runCompetitive() {
   const compPkg = JSON.parse(
     fs.readFileSync(path.join(COMP_DIR, "package.json"), "utf8")
   ) as { devDependencies: Record<string, string> };
@@ -783,7 +768,7 @@ async function main(): Promise<void> {
     }
   ];
 
-  const report = {
+  return {
     schemaVersion: 1,
     timestamp: new Date().toISOString(),
     environment: {
@@ -822,16 +807,15 @@ async function main(): Promise<void> {
     },
     competitors
   };
+}
 
-  fs.mkdirSync(DOCS_DIST, { recursive: true });
-  fs.writeFileSync(
-    path.join(DOCS_DIST, "competitive-report.json"),
-    JSON.stringify(report, null, 2) + "\n",
-    "utf8"
-  );
+async function main(): Promise<void> {
+  if (process.argv.length !== 2) throw new Error("Usage: run-competitive.ts");
+  const report = await runCompetitive();
+  writeOutput(REPO_ROOT, "packages/docs/dist/competitive-report.json", JSON.stringify(report, null, 2) + "\n");
 
   console.log("[bench:competitive] Summary (React externalized, gzip level 9):");
-  for (const c of competitors) {
+  for (const c of report.competitors) {
     const ssrStr = c.ssrRender200Rows
       ? ` | ssr200_med=${c.ssrRender200Rows.medianMs}ms`
       : "";
@@ -841,7 +825,9 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err: unknown) => {
-  console.error("[bench:competitive] FAIL:", err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err: unknown) => {
+    console.error("[bench:competitive] FAIL:", err);
+    process.exitCode = 1;
+  });
+}

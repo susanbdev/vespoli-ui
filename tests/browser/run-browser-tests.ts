@@ -272,6 +272,12 @@ async function main(): Promise<void> {
 
     await page.goto(`${baseUrl}/?theme=verdant`, { waitUntil: "networkidle" });
 
+    const glyphFaces = await page.evaluate(async () => {
+      const faces = await document.fonts.load('16px "vui-glyphs"', "\uE001\uE002\uE003\uE004\uE005\uE006\uE007\uE008");
+      return faces.map((face) => face.status);
+    });
+    assert.deepEqual(glyphFaces, ["loaded"], "The packaged glyph font must load in Chromium");
+
     // 1. Verify @vespoli/lifecycle usePaint & useRender under StrictMode in a real browser
     await page.waitForFunction(() => {
       const hud = document.querySelector('[data-testid="lifecycle-hud"]');

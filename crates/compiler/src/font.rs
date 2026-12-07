@@ -135,7 +135,8 @@ pub fn encode_glyph_font() -> Vec<u8> {
     }
 
     let compressed = encode_uncompressed_brotli(&raw_stream);
-    let total_length = (48 + dir.len() + compressed.len()) as u32;
+    // WOFF2 aligns the end of the compressed block to a four-byte boundary.
+    let total_length = align4(48 + dir.len() + compressed.len()) as u32;
     let total_sfnt_size = (12 + final_tables.len() * 16 + padded_tables_len) as u32;
 
     let mut woff2 = Vec::with_capacity(total_length as usize);
@@ -156,6 +157,7 @@ pub fn encode_glyph_font() -> Vec<u8> {
 
     woff2.extend_from_slice(&dir);
     woff2.extend_from_slice(&compressed);
+    woff2.resize(total_length as usize, 0);
     woff2
 }
 
@@ -881,8 +883,10 @@ mod tests {
             });
         }
 
-        assert_eq!(pos + compressed_len, woff2.len());
-        let raw = decode_uncompressed_brotli(&woff2[pos..]);
+        let stream_end = pos + compressed_len;
+        assert_eq!(align4(stream_end), woff2.len());
+        assert!(woff2[stream_end..].iter().all(|byte| *byte == 0));
+        let raw = decode_uncompressed_brotli(&woff2[pos..stream_end]);
 
         let expected_sfnt_size =
             12 + num_tables * 16 + entries.iter().map(|e| align4(e.orig_len)).sum::<usize>();

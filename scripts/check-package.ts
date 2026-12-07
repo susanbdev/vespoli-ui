@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import zlib from "node:zlib";
 import { TOKEN_LIST } from "../packages/styled/src/tokens.ts";
 import {
   auditSourceLaws,
+  validateWoff2Binary,
   type ManifestDoc
 } from "../packages/styled-compiler/src/index.ts";
 import { buildAll } from "./build.ts";
@@ -326,12 +326,7 @@ export function verifyPackageGate(): void {
       );
     } else {
       try {
-        const rawSfntStream = zlib.brotliDecompressSync(
-          fontBuf.subarray(fontBuf.length - compressedLen)
-        );
-        if (rawSfntStream.length === 0) {
-          failures.push("Empty Brotli SFNT payload in vui-glyphs.woff2");
-        }
+        validateWoff2Binary(fontBuf);
       } catch (err) {
         failures.push(`WOFF2 Brotli decompression failed: ${String(err)}`);
       }
