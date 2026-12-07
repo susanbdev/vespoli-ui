@@ -122,12 +122,13 @@ export function findThemePreset(id: string): ThemePreset {
 
 export function emitDocumentationCss(): string {
   return `
+.docs-shell { grid-template-columns: minmax(0, 1fr); }
 .docs-header { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; padding-block: 1rem; }
 .docs-header nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
 .docs-header nav [aria-current] { font-weight: 700; text-decoration: underline; text-underline-offset: .25em; }
 .docs-skip:not(:focus) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .docs-header, .docs-main { color: var(--vui-color-text); }
-.docs-main { padding-block: 1rem 3rem; }
+.docs-main { min-width: 0; overflow-wrap: anywhere; padding-block: 1rem 3rem; }
 .docs-main pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .docs-main code { overflow-wrap: anywhere; }
 .docs-preview { overflow: auto; padding: .25rem; }

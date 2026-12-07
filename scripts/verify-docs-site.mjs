@@ -87,6 +87,20 @@ export async function verifySite(directory) {
       }
       assert.deepEqual(errors, [], path);
     }
+    await page.goto(origin + "/docs/cookbook/operations-dashboard/");
+    assert.equal(await page.locator("#dashboard-table tbody tr:visible").count(), 3);
+    await page.locator("#dashboard-next").click();
+    assert.equal(await page.locator("#dashboard-status").textContent(), "Showing 4-6 of 6");
+    await page.locator("#dashboard-filter").fill("missing");
+    assert.equal(await page.locator("#dashboard-status").textContent(), "No matching deployments.");
+    await page.locator("#dashboard-filter").fill("search");
+    assert.equal(await page.locator("#dashboard-table tbody tr:visible").count(), 1);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const path of ["/docs/", "/docs/components/", "/docs/foundations/", "/docs/cookbook/", "/docs/benchmarks/", "/docs/architecture/"]) {
+      await page.goto(origin + path);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, path);
+    }
+    assert.deepEqual(errors, []);
     console.log(`Static site validated in Chromium: ${routes.length} HTML routes.`);
   } finally {
     try {

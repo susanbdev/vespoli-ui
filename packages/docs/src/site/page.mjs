@@ -16,7 +16,7 @@ export function renderPage({ title, prefix, section, scripts = [], children }) {
       h(Link, { key: path, href: prefix + (path || "./"), "aria-current": section === path ? "true" : undefined }, label))));
   const main = h("main", { id: "main", className: "docs-main" },
     h(Stack, { gap: 5 }, h(Heading, { level: 1, size: "xl" }, title), ...(Array.isArray(children) ? children : [children])));
-  const shell = h(Shell, { "data-vui-theme": "verdant", "data-theme": "dark" },
+  const shell = h(Shell, { className: "docs-shell", "data-vui-theme": "verdant", "data-theme": "dark" },
     h(Container, null, h(Row, null, h(Col, { xs: 12 }, navigation, main))));
   return "<!doctype html>\n" + renderToStaticMarkup(h("html", { lang: "en" },
     h("head", null,
