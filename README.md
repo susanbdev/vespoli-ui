@@ -210,7 +210,7 @@ Chromium. Measurement timings vary when the benchmarks are run again.
 The dashboard combines current asset and consumer bundle measurements, the competitive
 harness, and labeled historical browser, edge, and agent evidence. Its linked JSON
 contains the underlying records. Hosted edge latency, equivalent browser and hydration
-comparisons, canvas frame rate, and compiler timings require separate measurements.
+comparisons, canvas frame rate, and compiler-only timings require separate measurements.
 
 ## Offline Verification
 

@@ -140,6 +140,8 @@ export function renderBenchmarks(model) {
     children: h(Stack, { gap: 5 },
       h(Paragraph, null, `${historical ? "Historical comparison" : "Current source comparison"}. Checkout ${status}. Competitive run ${model.revision.slice(0, 12)} from ${model.competitive.timestamp.slice(0, 10)}.`),
       h(Section, { id: "build", title: "Current VUI build" },
+        model.buildTiming && h(Paragraph, null,
+          `${model.buildTiming.workload}: ${ms(model.buildTiming.elapsedMs)} wall clock, ${model.buildTiming.samples} run on ${model.buildTiming.environment.platform}/${model.buildTiming.environment.arch}, ${model.buildTiming.environment.cpu}.`),
         h(DataTable, { caption: "Measured directly from the assets used by this docs build.",
           columns: ["Artifact", "Raw", "Gzip", "Brotli", "SHA-256"],
           rows: model.build.map((row) => [row.label, bytes(row.raw), bytes(row.gzip), bytes(row.brotli), h("code", null, row.sha256)]) })),

@@ -87,6 +87,11 @@ export async function verifySite(directory) {
       }
       assert.deepEqual(errors, [], path);
     }
+    const [worker] = await Promise.all([
+      page.waitForEvent("worker"),
+      page.goto(origin + "/docs/cookbook/telemetry-canvas/")
+    ]);
+    assert.equal(new URL(worker.url()).pathname, "/docs/cookbook/canvas-worker.mjs");
     await page.goto(origin + "/docs/cookbook/operations-dashboard/");
     assert.equal(await page.locator("#dashboard-table tbody tr:visible").count(), 3);
     await page.locator("#dashboard-next").click();

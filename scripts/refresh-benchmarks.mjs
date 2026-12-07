@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { cpus, platform, arch } from "node:os";
+import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { checkDocsOutput, checkedPath, writeOutput } from "../packages/docs/src/benchmarks/io.mjs";
 import { fingerprintBuild, identifySource, validateCompetitive } from "../packages/docs/src/benchmarks/report.mjs";
@@ -13,7 +15,13 @@ for (const path of ["dist", "packages/ui/dist", "packages/lifecycle/dist", "pack
   checkedPath(root, path, "directory", true);
 }
 
+const started = performance.now();
 const result = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/build.ts"], { cwd: root, stdio: "inherit" });
+const buildTiming = {
+  workload: "Canonical VUI artifact build with existing Cargo cache",
+  elapsedMs: performance.now() - started, samples: 1,
+  environment: { platform: platform(), arch: arch(), cpu: cpus()[0]?.model ?? "Unknown" }
+};
 if (result.error) throw result.error;
 assert.equal(result.status, 0, "Vespoli UI build failed.");
 
@@ -23,7 +31,7 @@ const report = validateCompetitive(await runCompetitive());
 const version = (binary) => execFileSync(binary, ["--version"], { encoding: "utf8", cwd: root }).trim();
 const { measurePerformance } = await import("./measure-performance.ts");
 const consumer = await measurePerformance(root, source.revision, version("rustc"), version("cargo"));
-export const liveRun = { revision: source.revision, buildFingerprint, report, consumer };
+export const liveRun = { revision: source.revision, buildFingerprint, report, consumer, buildTiming };
 const { buildDocs } = await import("./build-docs.ts");
 await buildDocs({ liveRun });
 await buildDocs({ checkOnly: true, liveRun });

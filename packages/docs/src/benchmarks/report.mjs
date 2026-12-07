@@ -150,7 +150,7 @@ export function loadBenchmarks(directory, liveRun) {
   }
   const fresh = liveRun !== undefined;
   return {
-    checkout, build: measureBuild(directory), fresh, consumer: liveRun?.consumer,
+    checkout, build: measureBuild(directory), fresh, consumer: liveRun?.consumer, buildTiming: liveRun?.buildTiming,
     competitive: validateCompetitive(fresh ? liveRun.report : reference, reference),
     revision: fresh ? checkout.revision : snapshotRevision,
     framework: readSeed("frameworks.json"), relative: readSeed("pr-7.json"),

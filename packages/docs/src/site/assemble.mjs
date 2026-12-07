@@ -18,6 +18,8 @@ const link = (href, label) => h(Link, { href }, label);
 const list = (items, className) => h(List, { className }, items.map((item, index) => h(ListItem, { key: index }, item)));
 const code = (text) => h("code", null, text);
 const block = (text) => h(CodeBlock, null, code(text));
+const imports = (record) => [`import { ${record.component} } from "${record.import}";`,
+  ...record.styles.cssDependencies.map((asset) => `import "${asset}";`)].join("\n");
 const heading = (title) => h(Heading, { level: 2 }, title);
 const paragraph = (text) => h(Paragraph, null, text);
 
@@ -45,7 +47,7 @@ export function assembleSite(root, write) {
   for (const name of references) write(`reference/${name}.md`, docsRead(`reference/${name}.md`));
   page("", "Build interfaces with Vespoli UI", "", [
     paragraph("Compose stateless React primitives with semantic HTML, static styles, and a strict content security policy."),
-    heading("Get started"), block('import { Button } from "vespoli-ui/Button";\nimport "vespoli-ui/css/Button.css";'),
+    heading("Get started"), block(imports(json("manifests/Button.json"))),
     paragraph(link("components/", `Browse all ${names.length} components`)),
     paragraph(link("cookbook/", "Explore working recipes"))
   ]);
@@ -97,7 +99,7 @@ export function assembleSite(root, write) {
     const children = [
       h(Badge, { tone: "neutral" }, record.category),
       paragraph(code(`<${record.element}>`)),
-      block(`import { ${name} } from "${record.import}";\n${record.styles.cssDependencies.map((asset) => `import "${asset}";`).join("\n")}`),
+      block(imports(record)),
       css && paragraph(`Stylesheet size: ${css.bytes} bytes`),
       heading("Props"),
       list([code(record.inheritedAttributes), ...record.props.map((prop) =>
