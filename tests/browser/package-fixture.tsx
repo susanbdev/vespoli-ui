@@ -47,13 +47,15 @@ function Scene() {
         root.unmount();
         worker.terminate();
         const stale = run();
+        const staleMotion = await transition(() => events.push("motion:stale"));
         for (const task of tasks.slice(index)) task.resolve();
         const outcomes = await Promise.allSettled([first.promise, second.promise, stale.promise]);
         await moving;
         return {
           events,
           aborted: tasks.slice(index).map(({ signal }) => signal.aborted && signal.reason === "unmounted"),
-          outcomes: outcomes.map((outcome) => outcome.status === "rejected" ? outcome.reason.name : outcome.status)
+          outcomes: outcomes.map((outcome) => outcome.status === "rejected" ? outcome.reason.name : outcome.status),
+          staleMotion: staleMotion.reason
         };
       }
     };
@@ -77,7 +79,7 @@ declare global {
       events: string[];
       start(): import("@vespoli/lifecycle").OperationHandle<number>;
       resolve(): void;
-      checkUnmount(): Promise<{ events: string[]; aborted: boolean[]; outcomes: string[] }>;
+      checkUnmount(): Promise<{ events: string[]; aborted: boolean[]; outcomes: string[]; staleMotion?: string }>;
     };
   }
 }

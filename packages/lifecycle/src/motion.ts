@@ -329,7 +329,18 @@ export function useMotion(callbacks: MotionCallbacks = {}): {
   const transition = useCallback(
     (updateFn: () => void, options: MotionLifecycleOptions = {}) => {
       const mount = mountRef.current;
-      const ownsMount = () => mount !== null && mountRef.current === mount;
+      if (mount === null) {
+        return Promise.resolve<MotionLifecycleEvent>({
+          id: mintLifecycleId("motion"),
+          kind: "transition-cancel",
+          source: "view-transition",
+          timestampMs: nowMonotonic(),
+          outcome: "skipped",
+          reason: "unmounted",
+          recipe: options.recipe
+        });
+      }
+      const ownsMount = () => mountRef.current === mount;
       return runMotionLifecycle(
         () => {
           if (ownsMount()) return updateFn();

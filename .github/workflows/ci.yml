@@ -57,7 +57,9 @@ jobs:
 
       - name: Verify the deployed Preact compatibility aliases
         run: |
-          npm ci --prefix tests/browser/compat --ignore-scripts --no-audit --no-fund
+          mkdir -p dist/browser-compat
+          cp tests/browser/compat/package.json tests/browser/compat/package-lock.json dist/browser-compat/
+          npm ci --prefix dist/browser-compat --ignore-scripts --no-audit --no-fund
           node tests/browser/run-package-tests.ts --preact
 
   performance:

@@ -14,7 +14,7 @@ import type { FontManifestDoc } from "../../packages/styled-compiler/src/manifes
 const root = path.resolve(import.meta.dirname, "../..");
 const compat = process.argv.includes("--preact");
 const development = process.argv.includes("--development");
-const compatDir = path.join(import.meta.dirname, "compat");
+const compatDir = path.join(root, "dist", "browser-compat");
 const hostRequire = createRequire(import.meta.url);
 const renderer = compat
   ? `Preact ${createRequire(path.join(compatDir, "package.json"))("preact/package.json").version} compat`
@@ -226,7 +226,8 @@ try {
   assert.deepEqual(await page.evaluate(() => window.vuiFixture.checkUnmount()), {
     events: ["1:start", "1:start", "motion:start"],
     aborted: [true, true],
-    outcomes: ["AbortError", "AbortError", "AbortError"]
+    outcomes: ["AbortError", "AbortError", "AbortError"],
+    staleMotion: "unmounted"
   });
   assert.deepEqual(errors, []);
 
