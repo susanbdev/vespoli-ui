@@ -54,7 +54,7 @@ The provisional thresholds flag growth of an existing component above both 10% a
 
 Record material growth explanations and independent review of the exact candidate in the pull request. The independent reviewer verifies the base, measurement settings, coverage, and results, including when the measurement tooling itself changes. Missing baseline evidence must be resolved before accepting the comparison.
 
-CI selects the measurement harness from the PR base when available. Changes to the harness also run a supplemental comparison from the candidate commit. The supplemental report requires independent verification. Each hosted run includes a base64-encoded gzip archive of its JSON evidence and the SHA-256 of each record.
+CI selects the measurement harness from the PR base when available. Changes to the harness also run a supplemental comparison from the candidate commit. The base report retains its own status when an older harness cannot compare an input that the supplemental harness supports. The supplemental report requires independent verification. Each hosted run includes a base64-encoded gzip archive of its JSON evidence and the SHA-256 of each record.
 
 To reproduce a report on Linux x86-64 with Docker, use a clean export of the independently reviewed harness commit. Set `REPOSITORY` to the local repository containing both commits. Use absolute paths for the new `HARNESS_DIR`, `NODE_ROOT`, and `OUTPUT_DIR` directories. Use full commit IDs for `BASE_SHA`, `CANDIDATE_SHA`, and `HARNESS_SHA`.
 

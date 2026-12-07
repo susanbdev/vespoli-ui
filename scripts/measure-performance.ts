@@ -287,7 +287,7 @@ function readStyleGraph(root: string, source: ReturnType<typeof readSourceExport
   return buildAgentManifest(styled, composed).manifest;
 }
 
-function readPublication(root: string, files: Map<string, Buffer>): Map<string, string[]> {
+function readPublication(root: string, files: Map<string, Buffer>) {
   const published = readTree(root, "packages/ui/dist");
   if (published.size !== files.size || [...published].some(([key, bytes]) => !files.get(key)?.equals(bytes))) {
     throw new Error("Package distribution disagrees with root build evidence");
@@ -303,7 +303,18 @@ function readPublication(root: string, files: Map<string, Buffer>): Map<string, 
     "./dist/fonts/*", "./dist/manifests/*", "./dist/esm/subpaths/*.js"
   ]);
   const exports = new Map<string, string[]>();
+  const types = new Map<string, string>();
+  function recordType(name: string, target: unknown): void {
+    if (typeof target !== "string" || !/^\.\/(?:src|dist)\/.+\.(?:[cm]?ts|tsx)$/.test(target)) {
+      throw new Error(`Invalid published UI type export: ${name}`);
+    }
+    types.set(name, target.slice(2));
+  }
+  recordType("package.json", metadata.types);
   for (const [name, value] of Object.entries(metadata.exports ?? {})) {
+    if (value && typeof value === "object" && Object.hasOwn(value, "types")) {
+      recordType(name, (value as { types: unknown }).types);
+    }
     const targets = typeof value === "string" ? [value] : Object.entries(value ?? {})
       .filter(([condition]) => condition !== "types").map(([, target]) => target);
     if (targets.some((target) => typeof target !== "string" ||
@@ -322,10 +333,11 @@ function readPublication(root: string, files: Map<string, Buffer>): Map<string, 
       throw new Error(`Measurement entry point disagrees with package export: ${name}`);
     }
   }
-  return exports;
+  if (!types.has(".")) throw new Error("Missing published UI type export: .");
+  return { exports, types };
 }
 
-function verifyPackedFiles(root: string, files: ReadonlyMap<string, Buffer>): string {
+function verifyPackedFiles(root: string, files: ReadonlyMap<string, Buffer>, types: ReadonlyMap<string, string>) {
   const packageDir = path.resolve(requirePath(root, "packages/ui", true));
   const scratch = fs.mkdtempSync(path.join(import.meta.dirname, ".performance-pack-"));
   const settings = [
@@ -351,7 +363,21 @@ function verifyPackedFiles(root: string, files: ReadonlyMap<string, Buffer>): st
     for (const [file, size] of expected) {
       if (packed.get(file) !== size) throw new Error(`Packed UI package is missing or changed: ${file}`);
     }
-    return execFileSync("npm", [...settings, "--version"], options).trim();
+    for (const [name, file] of types) {
+      if (!packed.has(file)) throw new Error(`Packed UI type export is missing: ${name} -> ${file}`);
+    }
+    const extras = new Map<string, Buffer>();
+    for (const [file, size] of packed) {
+      if (expected.has(file)) continue;
+      if (/(?:^|\/)(?:node_modules|vendor|tmp)(?:\/|$)|(?:^|\/)target\/[^/]+\/deps(?:\/|$)/.test(file)) {
+        throw new Error(`Unexpected packed UI path: ${file}`);
+      }
+      const bytes = fs.readFileSync(requirePath(packageDir, file, false));
+      if (bytes.length !== size) throw new Error(`Packed UI package is missing or changed: ${file}`);
+      extras.set(file, bytes);
+    }
+    const npm = execFileSync("npm", [...settings, "--version"], options).trim();
+    return { npm, extras };
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
@@ -417,7 +443,7 @@ export async function measurePerformance(root: string, revision: string, rustc: 
   }
   const files = readTree(root, "dist");
   verifyManifest(files);
-  const exports = readPublication(root, files);
+  const { exports, types } = readPublication(root, files);
 
   const manifest = JSON.parse(readAsset(files, "manifest.json").toString("utf8")) as ManifestDoc;
   if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.components) ||
@@ -453,6 +479,7 @@ export async function measurePerformance(root: string, revision: string, rustc: 
     if (!targets?.length || targets.some((target) => !/^\.\/dist\/.+\.[cm]?js$/.test(target))) {
       throw new Error(`Missing public runtime entry: vespoli-ui/${name}`);
     }
+    if (!types.has(`./${name}`)) throw new Error(`Missing published UI type export: ./${name}`);
     for (const target of new Set(targets)) {
       const result = await bundle(`export * from ${JSON.stringify(target.replace(/^\.\/dist\//, "./"))};`, "js", plugin);
       if (compatible.some((symbol) => !result.exports.includes(symbol)) || result.exports.some((symbol) => !source.has(symbol))) {
@@ -479,7 +506,7 @@ export async function measurePerformance(root: string, revision: string, rustc: 
     }
   }
   await verifyPublishedPaths(root, publicPaths);
-  const npm = verifyPackedFiles(root, files);
+  const { npm, extras } = verifyPackedFiles(root, files, types);
 
   const styleGraph = readStyleGraph(root, source, components);
   const styleDependencies = new Map(styleGraph.components.map(({ name, cssDependencies }) => [name, cssDependencies]));
@@ -516,7 +543,8 @@ export async function measurePerformance(root: string, revision: string, rustc: 
   const assets = [
     record("aggregate:css", "aggregate", readAsset(files, "styles.css")),
     record("aggregate:js", "aggregate", aggregate.content),
-    record(`reference:${REFERENCE}`, "reference", fs.readFileSync(requirePath(root, REFERENCE, false)))
+    record(`reference:${REFERENCE}`, "reference", fs.readFileSync(requirePath(root, REFERENCE, false))),
+    ...[...extras].map(([file, bytes]) => record(`asset:package/${file}`, "shared", bytes))
   ];
   const componentScss = new Map(components.map((name) => [`scss/components/_${toKebab(name)}.scss`, name]));
   for (const [key, bytes] of files) {

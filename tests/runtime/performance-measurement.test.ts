@@ -117,7 +117,7 @@ it("rejects masked or redirected package exports for measured components and sty
     ["./Button", { types: "./src/controls.tsx" }],
     ["./Button", { require: "./dist/esm/subpaths/Button.js" }],
     ["./Button", { browser: "./dist/esm/subpaths/Button.js" }],
-    ["./a11y", { browser: "./dist/esm/a11y.js" }],
+    ["./a11y", { types: "./src/a11y.ts", browser: "./dist/esm/a11y.js" }],
     ["./css/Button.css", "./dist/css/Card.css"],
     ["./css/Button", { browser: "./dist/css/Card.css", default: "./dist/css/Button.css" }],
     ["./css/B*.css", "./dist/css/*.css"],
@@ -141,6 +141,15 @@ it("rejects a measured file excluded from the npm package", async (test) => {
   await assert.rejects(measureFixture(fixture), /Packed UI package is missing or changed: dist\//);
 });
 
+it("requires public TypeScript exports to point to packed files", async (test) => {
+  const fixture = copyFixture(test);
+  const file = path.join(fixture, "packages/ui/package.json");
+  const metadata = JSON.parse(fs.readFileSync(file, "utf8"));
+  metadata.exports["."].types = "./src/absent.ts";
+  fs.writeFileSync(file, JSON.stringify(metadata));
+  await assert.rejects(measureFixture(fixture), /Packed UI type export is missing: \. -> src\/absent\.ts/);
+});
+
 it("rejects empty stylesheets and unavailable stylesheet dependencies", async (test) => {
   const fixture = copyFixture(test);
   replaceArtifact(fixture, "css/Button.css", "");
@@ -162,7 +171,10 @@ it("preserves measurements through helper file renames and local JSX aliases", a
   const packageFile = path.join(fixture, "packages/ui/package.json");
   const metadata = JSON.parse(fs.readFileSync(packageFile, "utf8"));
   metadata.exports["./a11y"].types = "./src/focus.ts";
+  metadata.files.push("NOTICE.txt");
   fs.writeFileSync(packageFile, JSON.stringify(metadata));
+  const notice = "Additional package evidence.\n";
+  fs.writeFileSync(path.join(fixture, "packages/ui/NOTICE.txt"), notice);
 
   const filter = path.join(sourceDir, "filter.tsx");
   const source = fs.readFileSync(filter, "utf8");
@@ -172,6 +184,7 @@ it("preserves measurements through helper file renames and local JSX aliases", a
   fs.writeFileSync(filter, aliased);
   const evidence = await measureFixture(fixture);
   assert.ok(evidence.assets.some(({ id }) => id === "consumer:marginal:FacetList:css"));
+  assert.equal(evidence.assets.find(({ id }) => id === "asset:package/NOTICE.txt")?.bytes, Buffer.byteLength(notice));
 });
 
 it("rejects symlinks in the build evidence before reading their target", async (test) => {

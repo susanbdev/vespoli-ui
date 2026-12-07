@@ -106,6 +106,7 @@ const FIXED_ASSETS: Readonly<Record<string, AssetMeasurement["kind"]>> = {
   "asset:css/utilities.css": "shared",
   "asset:esm/index.js": "shared",
   "asset:fonts/vui-glyphs.woff2": "shared",
+  "asset:package/package.json": "shared",
   "reference:packages/ui/REFERENCE.md": "reference",
   [`${REFERENCE_PREFIX}INDEX.md`]: "reference",
   [`${REFERENCE_PREFIX}lifecycle.md`]: "reference",
@@ -137,7 +138,7 @@ export function normalizeBuildLock(lock: unknown): unknown {
   }
   const { version: _version, packages, ...metadata } = lock;
   const { version: _rootVersion, engines: _rootEngines, ...workspace } = lock.packages[""];
-  const normalized = { ...packages, "": workspace };
+  const normalized: Record<string, unknown> = { ...packages, "": workspace };
   // Workspace versions describe built source, while registry dependency versions
   // and integrity hashes identify the actual shared build inputs.
   if (Array.isArray(workspace.workspaces)) {

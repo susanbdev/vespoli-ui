@@ -77,7 +77,7 @@ function createMeasurement(
   }
   for (const file of [
     "asset-manifest.json", "css/reset.css", "css/typography.css", "css/grid.css", "css/theme.css",
-    "esm/index.js", "esm/a11y.js", "esm/transitions.js", "fonts/vui-glyphs.woff2"
+    "esm/index.js", "esm/a11y.js", "esm/transitions.js", "fonts/vui-glyphs.woff2", "package/package.json"
   ]) {
     assets.push(createAsset(`asset:${file}`, "shared", 500));
   }
