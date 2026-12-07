@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { comparePerformance } from "./compare-performance.ts";
+import { comparePerformance, normalizeBuildLock } from "./compare-performance.ts";
 import "./require-node.mjs";
 
 const HARNESS_ROOT = path.resolve(import.meta.dirname, "..");
@@ -41,9 +41,7 @@ function verifySource(root: string, entries: ReturnType<typeof listSource>, buil
 }
 
 function readBuildLock(root: string): unknown {
-  const lock = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8"));
-  delete lock.packages[""].engines;
-  return lock;
+  return normalizeBuildLock(JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8")));
 }
 
 function buildRevision(repo: string, revision: string, nodeRoot: string, output: string, side: string): string {
@@ -173,9 +171,18 @@ const summary = [
 if (harness !== base) {
   summary.push("The selected measurement harness is outside the PR base and requires independent verification.", "");
 }
-function formatDelta(value: number): string {
+function formatDelta(value: number | undefined): string {
+  if (value === undefined) return "";
   return value > 0 ? `+${value}` : String(value);
 }
+
+const unavailable: string[] = [];
+for (const [side, workloads] of Object.entries(report.missingWorkloadComponents)) {
+  for (const [workload, components] of Object.entries(workloads)) {
+    if (components.length) unavailable.push(`- ${side} ${workload} workload is unavailable. Missing components: ${components.join(", ")}.`);
+  }
+}
+if (unavailable.length) summary.push(...unavailable, "");
 
 summary.push(
   "Sizes and deltas are bytes. Marginal costs use the corresponding consumer workload as the baseline.",
@@ -189,7 +196,8 @@ summary.push(
   "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
 );
 for (const asset of report.assets) {
-  summary.push(`| ${asset.id} | ${asset.status} | ${asset.base?.bytes ?? ""} | ${asset.candidate?.bytes ?? ""} | ${formatDelta(asset.rawDelta.bytes)} | ${asset.rawDelta.percent?.toFixed(2) ?? ""} | ${asset.base?.gzipBytes ?? ""} | ${asset.candidate?.gzipBytes ?? ""} | ${formatDelta(asset.gzipDelta.bytes)} | ${asset.gzipDelta.percent?.toFixed(2) ?? ""} | ${asset.marginalGzipBytes?.base ?? ""} | ${asset.marginalGzipBytes?.candidate ?? ""} | ${asset.requiresReview ? "Required" : ""} |`);
+  const review = asset.requiresReview ? "Required" : asset.sharedSource ? `See ${asset.sharedSource}` : "";
+  summary.push(`| ${asset.id} | ${asset.status} | ${asset.base?.bytes ?? ""} | ${asset.candidate?.bytes ?? ""} | ${formatDelta(asset.rawDelta?.bytes)} | ${asset.rawDelta?.percent?.toFixed(2) ?? ""} | ${asset.base?.gzipBytes ?? ""} | ${asset.candidate?.gzipBytes ?? ""} | ${formatDelta(asset.gzipDelta?.bytes)} | ${asset.gzipDelta?.percent?.toFixed(2) ?? ""} | ${asset.marginalGzipBytes?.base ?? ""} | ${asset.marginalGzipBytes?.candidate ?? ""} | ${review} |`);
 }
 summary.push("", "<details>", "<summary>Asset SHA-256 digests</summary>", "", "| Asset | Base | Candidate |", "| --- | --- | --- |");
 for (const asset of report.assets) {

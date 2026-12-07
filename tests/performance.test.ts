@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
+import { GRID_COMPONENTS } from "../packages/styled-compiler/src/style-retention.ts";
 import {
   comparePerformance,
+  findMissingWorkloadComponents,
+  normalizeBuildLock,
   PERFORMANCE_BUNDLER,
-  PERFORMANCE_COMPRESSION
+  PERFORMANCE_COMPRESSION,
+  PERFORMANCE_WORKLOADS,
+  selectMarginalWorkload
 } from "../scripts/compare-performance.ts";
 import type {
   AssetMeasurement,
@@ -18,6 +23,7 @@ const CONFIGURATION: MeasurementConfiguration = {
   bundler: PERFORMANCE_BUNDLER,
   toolchain: {
     node: "24.0.0",
+    npm: "11.19.1",
     zlib: "1.3.1",
     esbuild: "0.28.2",
     rustc: "1.100.1",
@@ -40,7 +46,7 @@ function createAsset(
   const sha256 = createHash("sha256").update(`${id}:${bytes}:${gzipBytes}:${salt}`).digest("hex");
   if (id.startsWith("consumer:marginal:")) {
     const [, , component, format] = id.split(":");
-    const workload = component === "Button" ? "table" : "button";
+    const workload = selectMarginalWorkload(component!);
     return { id, kind, bytes, gzipBytes, sha256, consumerBaselineId: `consumer:${workload}:${format}` };
   }
   return { id, kind, bytes, gzipBytes, sha256 };
@@ -48,20 +54,24 @@ function createAsset(
 
 function createMeasurement(
   revision: string,
-  components: readonly string[] = ["Button", "Card"]
+  components: readonly string[] = ["Button", "Card", ...PERFORMANCE_WORKLOADS.table]
 ): PerformanceMeasurement {
+  const missing = findMissingWorkloadComponents(new Set(components));
   const assets = [
     createAsset("aggregate:css", "aggregate", 10_000),
     createAsset("aggregate:js", "aggregate", 10_000),
     createAsset(REFERENCE, "reference", 10_000),
     createAsset("asset:css/motion.css", "shared", 1_000),
     createAsset("asset:css/tokens.css", "shared", 2_600),
-    createAsset("asset:css/utilities.css", "shared", 1_000),
-    createAsset("consumer:button:css", "consumer", 300),
-    createAsset("consumer:button:js", "consumer", 300),
-    createAsset("consumer:table:css", "consumer", 400),
-    createAsset("consumer:table:js", "consumer", 400)
+    createAsset("asset:css/utilities.css", "shared", 1_000)
   ];
+  for (const [workload, absent] of Object.entries(missing)) {
+    if (!absent.length) {
+      const size = workload === "button" ? 300 : 400;
+      assets.push(createAsset(`consumer:${workload}:css`, "consumer", size));
+      assets.push(createAsset(`consumer:${workload}:js`, "consumer", size));
+    }
+  }
   for (const file of ["INDEX.md", "lifecycle.md", "contracts.md", "data.md", "tokens.md"]) {
     assets.push(createAsset(`${DOCS}/${file}`, "reference", 5_000));
   }
@@ -76,7 +86,9 @@ function createMeasurement(
     assets.push(createAsset(`component:${component}:asset:esm/subpaths/${component}.js`, "component", 100));
     for (const format of ["css", "js"]) {
       assets.push(createAsset(`component:${component}:${format}`, "component", 500));
-      assets.push(createAsset(`consumer:marginal:${component}:${format}`, "consumer", 550));
+      if (!missing[selectMarginalWorkload(component)].length) {
+        assets.push(createAsset(`consumer:marginal:${component}:${format}`, "consumer", 550));
+      }
     }
   }
   return { revision, configuration: CONFIGURATION, components, assets };
@@ -105,8 +117,8 @@ describe("relative performance measurements", () => {
   it("reports unchanged assets and sorts measurements independently of input order", () => {
     const report = comparePerformance(base, candidate, REVISIONS);
     assert.ok(report.assets.every(({ status, rawDelta, gzipDelta, requiresReview }) =>
-      status === "unchanged" && rawDelta.bytes === 0 && rawDelta.percent === 0 &&
-      gzipDelta.bytes === 0 && gzipDelta.percent === 0 && !requiresReview));
+      status === "unchanged" && rawDelta?.bytes === 0 && rawDelta.percent === 0 &&
+      gzipDelta?.bytes === 0 && gzipDelta.percent === 0 && !requiresReview));
     const ids = report.assets.map(({ id }) => id);
     assert.deepEqual(ids, [...ids].sort());
     assert.deepEqual(report.revisions, REVISIONS);
@@ -126,7 +138,7 @@ describe("relative performance measurements", () => {
   });
 
   it("reports component additions and removals without inventing prior sizes or flagging new footprints", () => {
-    const expanded = createMeasurement(REVISIONS.candidate, ["Button", "Dialog"]);
+    const expanded = createMeasurement(REVISIONS.candidate, ["Button", "Dialog", ...PERFORMANCE_WORKLOADS.table]);
     const report = comparePerformance(base, expanded, REVISIONS);
     const assets = new Map(report.assets.map((asset) => [asset.id, asset]));
 
@@ -148,6 +160,23 @@ describe("relative performance measurements", () => {
       assert.deepEqual(assets.get(`consumer:marginal:Card:${format}`)?.marginalGzipBytes, {
         base: 250, candidate: null
       });
+    }
+  });
+
+  it("reports an unavailable consumer workload without inventing savings", () => {
+    const removed = createMeasurement(REVISIONS.candidate, ["Card", ...PERFORMANCE_WORKLOADS.table]);
+    const report = comparePerformance(base, removed, REVISIONS);
+    const rows = new Map(report.assets.map((asset) => [asset.id, asset]));
+    assert.deepEqual(report.missingWorkloadComponents.candidate, { button: ["Button"], table: [] });
+    assert.equal(rows.get("component:Button:js")?.status, "removal");
+    assert.equal(rows.get("consumer:table:js")?.status, "unchanged");
+    for (const id of ["consumer:button:js", "consumer:marginal:Card:js"]) {
+      const row = rows.get(id);
+      assert.ok(row?.base);
+      assert.equal(row.candidate, null);
+      assert.equal(row.status, "unavailable");
+      assert.equal(row.rawDelta, null);
+      assert.equal(row.gzipDelta, null);
     }
   });
 
@@ -193,6 +222,30 @@ describe("relative performance measurements", () => {
       "asset:css/motion.css",
       "component:Card:css"
     ]);
+  });
+
+  it("reviews verified copies of the grid stylesheet at their shared source", () => {
+    const owner = "asset:css/grid.css";
+    const ids = GRID_COMPONENTS.map((name) => `component:${name}:css`);
+    function measureGrid(revision: string, size: number) {
+      const evidence = createMeasurement(revision, ["Button", "Card", ...PERFORMANCE_WORKLOADS.table, ...GRID_COMPONENTS]);
+      const foundation = createAsset(owner, "shared", size);
+      return { ...evidence, assets: evidence.assets.map(({ id, ...asset }) => {
+        if (id === owner) return foundation;
+        if (ids.includes(id)) return { ...foundation, id, kind: "component" } as const;
+        return { id, ...asset };
+      }) };
+    }
+    const before = measureGrid(REVISIONS.base, 500);
+    const smaller = comparePerformance(before, measureGrid(REVISIONS.candidate, 570), REVISIONS);
+    assert.equal(smaller.assets.filter(({ requiresReview }) => requiresReview).length, 0);
+    const larger = comparePerformance(before, measureGrid(REVISIONS.candidate, 640), REVISIONS);
+    assert.deepEqual(larger.assets.filter(({ requiresReview }) => requiresReview).map(({ id }) => id), [owner]);
+    for (const id of ids) {
+      const row = larger.assets.find((asset) => asset.id === id);
+      assert.equal(row?.sharedSource, owner);
+      assert.equal(row.gzipDelta?.bytes, 140);
+    }
   });
 
   it("attributes generated partials and manifests to their owning component", () => {
@@ -319,4 +372,24 @@ describe("relative performance measurements", () => {
     const missingToolchain = { ...candidate, configuration: { ...CONFIGURATION, toolchain: {} } };
     assert.throws(() => comparePerformance(base, missingToolchain, REVISIONS), /Missing candidate toolchain identity/);
   });
+});
+
+it("keeps external dependency identity while allowing a workspace version bump", () => {
+  const lock = {
+    version: "1.0.0",
+    lockfileVersion: 3,
+    packages: {
+      "": { version: "1.0.0", engines: { node: ">=24" }, workspaces: ["packages/ui"] },
+      "packages/ui": { version: "1.0.0", peerDependencies: { react: "^19.0.0" } },
+      "node_modules/vespoli-ui": { resolved: "packages/ui", link: true },
+      "node_modules/react": { version: "19.0.0", integrity: "first" }
+    }
+  };
+  const bumped = structuredClone(lock);
+  bumped.version = "1.0.1";
+  bumped.packages[""].version = "1.0.1";
+  bumped.packages["packages/ui"].version = "1.0.1";
+  assert.deepEqual(normalizeBuildLock(bumped), normalizeBuildLock(lock));
+  bumped.packages["node_modules/react"].integrity = "changed";
+  assert.notDeepEqual(normalizeBuildLock(bumped), normalizeBuildLock(lock));
 });

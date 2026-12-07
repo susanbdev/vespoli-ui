@@ -8,6 +8,7 @@ import { THEME_PRESETS, TOKEN_LIST } from "../../styled/src/tokens.ts";
 import type { ComponentAst } from "./ast-pass.ts";
 import { toKebab } from "./ast-pass.ts";
 import { emitOptionalFontsArtifacts } from "./fonts.ts";
+import { GRID_COMPONENTS } from "./style-retention.ts";
 import type {
   AssetEntry,
   AssetManifestDoc,
@@ -165,7 +166,7 @@ export function buildCssArtifacts(
 
   const seenCss = new Set<string>();
   const gridCss = fs.readFileSync(path.join(cssDir, "grid.css"), "utf8");
-  for (const gridComp of ["Container", "Row", "Col"]) {
+  for (const gridComp of GRID_COMPONENTS) {
     fs.writeFileSync(path.join(cssDir, `${gridComp}.css`), gridCss, "utf8");
     seenCss.add(gridComp);
   }
