@@ -91,10 +91,11 @@ export function emitShowcaseThemeCss(
     ].join("\n")
   );
 
-  // The showcase shell declares its own theme tokens, so apply the system palette in both scopes.
+  // The showcase and documentation shells can each declare their own theme tokens.
   blocks.push(media.forcedColors`
     :root[data-vui-theme],
-    .vui-showcase-shell[data-theme] {
+    .vui-showcase-shell[data-theme],
+    .docs-shell[data-theme] {
       color-scheme: light dark;
       --vui-color-canvas: Canvas;
       --vui-color-text: CanvasText;

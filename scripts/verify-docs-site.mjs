@@ -11,6 +11,11 @@ const media = new Map([
   ["md", "text/plain"], ["tsx", "text/plain"], ["mjs", "text/javascript"], ["json", "application/json"]
 ]);
 
+async function auditAccessibility() {
+  const result = await window.axe.run({ runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] });
+  return result.violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)]);
+}
+
 export async function verifySite(directory) {
   const files = new Map(readdirSync(directory, { recursive: true, withFileTypes: true })
     .filter((entry) => !entry.isDirectory()).map((entry) => {
@@ -78,12 +83,14 @@ export async function verifySite(directory) {
         if (url.pathname === path && url.hash) assert.ok(result.ids.includes(decodeURIComponent(url.hash.slice(1))), path);
       }
       if (!path.startsWith("/docs/reference/") || path === "/docs/reference/Button.html") {
-        const violations = await page.evaluate(async (source) => {
-          (0, eval)(source);
-          const result = await window.axe.run({ runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] });
-          return result.violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)]);
-        }, axe);
+        await page.evaluate((source) => { (0, eval)(source); }, axe);
+        const violations = await page.evaluate(auditAccessibility);
         assert.deepEqual(violations, [], `Accessibility violations: ${path}`);
+        await page.emulateMedia({ forcedColors: "active" });
+        assert.equal(await page.evaluate(() => matchMedia("(forced-colors: active)").matches), true, path);
+        const forcedColorsViolations = await page.evaluate(auditAccessibility);
+        assert.deepEqual(forcedColorsViolations, [], `Forced-colors accessibility violations: ${path}`);
+        await page.emulateMedia({ forcedColors: null });
       }
       assert.deepEqual(errors, [], path);
     }
