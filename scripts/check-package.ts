@@ -311,6 +311,7 @@ export function verifyPackageGate(): void {
   const fontBuf = fs.readFileSync(fontPath);
   if (
     fontBuf.length < 48 ||
+    fontBuf.length % 4 !== 0 ||
     fontBuf.subarray(0, 4).toString("ascii") !== "wOF2" ||
     fontBuf.length >= 2048
   ) {

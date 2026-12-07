@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useRef } from "react";
+import { useCommitEffect } from "./commit.ts";
 import {
   invokeSafeCallback,
   mintLifecycleId,
@@ -312,35 +313,39 @@ export function useMotion(callbacks: MotionCallbacks = {}): {
   readonly cancel: (doc?: Document) => void;
 } {
   const callbacksRef = useRef<MotionCallbacks>(callbacks);
-  const mountedRef = useRef(true);
+  const mountRef = useRef<symbol | null>(null);
 
-  useEffect(() => {
+  useCommitEffect(() => {
     callbacksRef.current = callbacks;
   });
 
-  useEffect(() => {
-    mountedRef.current = true;
+  useCommitEffect(() => {
+    mountRef.current = Symbol();
     return () => {
-      mountedRef.current = false;
+      mountRef.current = null;
     };
   }, []);
 
   const transition = useCallback(
     (updateFn: () => void, options: MotionLifecycleOptions = {}) => {
+      const mount = mountRef.current;
+      const ownsMount = () => mount !== null && mountRef.current === mount;
       return runMotionLifecycle(
-        updateFn,
+        () => {
+          if (ownsMount()) return updateFn();
+        },
         {
           onTransitionStart: (ev) => {
-            if (mountedRef.current) callbacksRef.current.onTransitionStart?.(ev);
+            if (ownsMount()) callbacksRef.current.onTransitionStart?.(ev);
           },
           onTransitionReady: (ev) => {
-            if (mountedRef.current) callbacksRef.current.onTransitionReady?.(ev);
+            if (ownsMount()) callbacksRef.current.onTransitionReady?.(ev);
           },
           onTransitionEnd: (ev) => {
-            if (mountedRef.current) callbacksRef.current.onTransitionEnd?.(ev);
+            if (ownsMount()) callbacksRef.current.onTransitionEnd?.(ev);
           },
           onTransitionCancel: (ev) => {
-            if (mountedRef.current) callbacksRef.current.onTransitionCancel?.(ev);
+            if (ownsMount()) callbacksRef.current.onTransitionCancel?.(ev);
           }
         },
         options

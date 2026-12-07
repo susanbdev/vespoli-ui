@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useRef } from "react";
+import { useCommitEffect } from "./commit.ts";
 import {
   invokeSafeCallback,
   mintLifecycleId,
@@ -229,20 +230,20 @@ export function useOperation<
 } {
   const fnRef = useRef(fn);
   const callbacksRef = useRef(callbacks);
-  const activeHandlesRef = useRef<Set<OperationHandle<TResult>>>(new Set());
-  const mountedRef = useRef(true);
+  const activeHandlesRef = useRef<Set<OperationHandle<TResult>> | null>(null);
 
-  useEffect(() => {
+  useCommitEffect(() => {
     fnRef.current = fn;
     callbacksRef.current = callbacks;
   });
 
-  useEffect(() => {
-    mountedRef.current = true;
-    const handles = activeHandlesRef.current;
+  useCommitEffect(() => {
+    const handles = new Set<OperationHandle<TResult>>();
+    activeHandlesRef.current = handles;
     return () => {
-      mountedRef.current = false;
-      for (const h of Array.from(handles)) {
+      // Invalidate the mount before abort listeners or terminal callbacks can run.
+      activeHandlesRef.current = null;
+      for (const h of handles) {
         h.cancel("unmounted");
       }
       handles.clear();
@@ -254,39 +255,45 @@ export function useOperation<
 
   const runWithPhase = useCallback(
     (phase: OperationPhase, ...args: TArgs): OperationHandle<TResult> => {
-      if (concurrency === "supersede") {
-        for (const prev of Array.from(activeHandlesRef.current)) {
+      const handles = activeHandlesRef.current;
+      const ownsMount = () => handles !== null && activeHandlesRef.current === handles;
+      if (handles && concurrency === "supersede") {
+        for (const prev of Array.from(handles)) {
+          handles.delete(prev);
           prev.cancel("superseded");
-          activeHandlesRef.current.delete(prev);
         }
       }
 
       const handle = executeOperation<TResult, TError>(
-        (ctx) => fnRef.current(ctx, ...args),
+        (ctx) => {
+          if (!ownsMount()) throw new DOMException("unmounted", "AbortError");
+          return fnRef.current(ctx, ...args);
+        },
         {
           onLoadingStart: (ev) => {
-            if (mountedRef.current) callbacksRef.current.onLoadingStart?.(ev);
+            if (ownsMount()) callbacksRef.current.onLoadingStart?.(ev);
           },
           onLoadingEnd: (ev) => {
-            if (mountedRef.current) callbacksRef.current.onLoadingEnd?.(ev);
+            if (ownsMount()) callbacksRef.current.onLoadingEnd?.(ev);
           },
           onSuccess: (ev) => {
-            if (mountedRef.current) callbacksRef.current.onSuccess?.(ev);
+            if (ownsMount()) callbacksRef.current.onSuccess?.(ev);
           },
           onError: (ev) => {
-            if (mountedRef.current) callbacksRef.current.onError?.(ev);
+            if (ownsMount()) callbacksRef.current.onError?.(ev);
           },
           onCancel: (ev) => {
-            callbacksRef.current.onCancel?.(ev);
+            if (ownsMount()) callbacksRef.current.onCancel?.(ev);
           }
         },
         { phase }
       );
 
-      activeHandlesRef.current.add(handle);
+      if (handles && ownsMount()) handles.add(handle);
+      else handle.cancel("unmounted");
       void handle.promise.then(
-        () => activeHandlesRef.current.delete(handle),
-        () => activeHandlesRef.current.delete(handle)
+        () => handles?.delete(handle),
+        () => handles?.delete(handle)
       );
 
       return handle;
@@ -301,10 +308,12 @@ export function useOperation<
   );
 
   const cancelAll = useCallback((reason = "cancelled") => {
-    for (const h of Array.from(activeHandlesRef.current)) {
+    const handles = activeHandlesRef.current;
+    if (!handles) return;
+    for (const h of Array.from(handles)) {
+      handles.delete(h);
       h.cancel(reason);
     }
-    activeHandlesRef.current.clear();
   }, []);
 
   return { run, runWithPhase, cancelAll };

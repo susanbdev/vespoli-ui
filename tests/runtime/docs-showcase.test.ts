@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { hash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -6,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { GeneratedDocsSummary } from "../../packages/docs/src/generator.ts";
 import type {
   AgentComponentRecord,
+  FontManifestDoc,
   ManifestDoc,
   TokenManifestDoc
 } from "../../packages/styled-compiler/src/manifests.ts";
@@ -88,17 +90,15 @@ describe("checkpoint 5 -- self-generating documentation, manifests, examples, an
       assert.equal(html.includes("Beautiful interfaces. Boring implementation."), true);
     }
 
-    // Verify self-hosted WOFF2 fonts were staged and validated
-    assert.equal(
-      fs.existsSync(
-        path.join(SITE_DIST, "fonts", "instrument-sans-latin-wght-normal.woff2")
-      ),
-      true
-    );
-    assert.equal(
-      fs.existsSync(path.join(SITE_DIST, "fonts", "fraunces-latin-wght-normal.woff2")),
-      true
-    );
+    const { fonts } = readJson<FontManifestDoc>(REPO_ROOT, "dist", "font-manifest.json");
+    assert.deepEqual(fonts.map(({ id }) => id), ["vui-glyphs", "instrument-sans-latin", "fraunces-latin"]);
+    assert.equal(new Set(fonts.map(({ sha256 }) => sha256)).size, fonts.length);
+    for (const font of fonts) {
+      const siteFile = font.optional ? `${font.id}-wght-normal.woff2` : font.fileName;
+      const bytes = fs.readFileSync(path.join(SITE_DIST, "fonts", siteFile));
+      assert.equal(bytes.length, font.bytes, siteFile);
+      assert.equal(hash("sha256", bytes), font.sha256, siteFile);
+    }
   });
 
   it("renders every documented typed example to honest semantic HTML with zero inline styles", async () => {

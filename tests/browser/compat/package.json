@@ -1,0 +1,7 @@
+{
+  "name": "vui-browser-compat",
+  "private": true,
+  "dependencies": {
+    "preact": "10.29.0"
+  }
+}
