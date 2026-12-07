@@ -214,7 +214,8 @@ comparisons, canvas frame rate, and compiler-only timings require separate measu
 
 ## Offline Verification
 
-Use Node.js `>=24.0.0` and a Rust toolchain. Development builds and verification check the Node.js version.
+Use Node.js `>=24.0.0` and the pinned Rust toolchain. Install the verification-only
+Rust components with `rustup component add rustfmt clippy` before running the gate.
 
 ```sh
 ./scripts/check
