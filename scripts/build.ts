@@ -481,6 +481,12 @@ export function buildAll(): {
   );
 
   copyDirectory(ROOT_DIST, PKG_DIST);
+  for (const packageName of ["ui", "lifecycle"]) {
+    fs.copyFileSync(
+      path.join(REPO_ROOT, "LICENSE"),
+      path.join(REPO_ROOT, "packages", packageName, "LICENSE")
+    );
+  }
 
   const stylesCssGzipBytes = zlib.gzipSync(Buffer.from(stylesCss, "utf8"), {
     level: 9

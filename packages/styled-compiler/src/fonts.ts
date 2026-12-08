@@ -368,12 +368,14 @@ export function emitOptionalFontsArtifacts(
   fs.mkdirSync(cssDir, { recursive: true });
 
   const glyphInfo = validateWoff2Binary(glyphWoff2);
+  const glyphLicense = "LicenseRef-susanbdev-Personal-Non-Commercial-1.0";
+  const glyphNotice = fs.readFileSync(new URL("../LICENSE", import.meta.url), "utf8").trimEnd();
   const notices = [
     "VUI Self-Hosted Font Redistribution Notices",
     "",
     "vui-glyphs.woff2",
-    "License: MIT",
-    "Copyright (c) Vespoli UI Contributors"
+    `License: ${glyphLicense}`,
+    glyphNotice
   ];
   const licenseNoticeFile = "fonts/COPYRIGHT.txt";
   const records: FontAssetRecord[] = [
@@ -388,7 +390,7 @@ export function emitOptionalFontsArtifacts(
       unicodeRange: "U+E001-E008",
       bytes: glyphInfo.bytes,
       sha256: glyphInfo.sha256,
-      license: "MIT",
+      license: glyphLicense,
       licenseNoticeFile,
       optional: false,
       preloadRecommended: false
