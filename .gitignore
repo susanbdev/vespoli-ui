@@ -2,7 +2,5 @@ node_modules/
 dist/
 target/
 packages/*/dist/
-/packages/ui/LICENSE
-/packages/lifecycle/LICENSE
 *.tsbuildinfo
 .DS_Store
