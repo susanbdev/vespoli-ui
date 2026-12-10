@@ -288,7 +288,8 @@ export type {
   AsyncSettlement,
   MorphDirection,
   MotionRecipe,
-  TransitionOptions
+  TransitionOptions,
+  TransitionSlot
 } from "./transitions.ts";
 
 export {

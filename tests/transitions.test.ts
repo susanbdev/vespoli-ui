@@ -270,6 +270,94 @@ describe("transitions -- transitionTo", () => {
   });
 });
 
+describe("transitions -- slot ownership", () => {
+  it("fences duplicate and foreign releases across same-element and different-element reuse", () => {
+    const doc = castDocument(mountScene().doc);
+    const otherDoc = castDocument(mountScene().doc);
+    const elements = Array.from({ length: 10 }, () => doc.createElement("div"));
+    const leases = elements.slice(0, 8).map((element) => transitions.allocateTransitionSlot(doc, element));
+    assert.deepEqual(leases.map((lease) => lease?.slot), [0, 1, 2, 3, 4, 5, 6, 7]);
+    const a = elements[0]!;
+    const b = elements[1]!;
+    const original = leases[0]!;
+    transitions.releaseTransitionSlot(otherDoc, a, original);
+    transitions.releaseTransitionSlot(doc, b, original);
+    transitions.releaseTransitionSlot(doc, a, { ...original });
+    assert.equal(a.getAttribute("data-vui-vt"), "slot-0");
+    assert.equal(b.getAttribute("data-vui-vt"), "slot-1");
+
+    const renewed = transitions.allocateTransitionSlot(doc, a);
+    assert.equal(renewed?.slot, original.slot);
+    assert.notEqual(renewed, original);
+    transitions.releaseTransitionSlot(doc, a, original);
+    assert.equal(a.getAttribute("data-vui-vt"), "slot-0");
+    transitions.releaseTransitionSlot(doc, a, renewed);
+    assert.equal(a.getAttribute("data-vui-vt"), null);
+    const sameOwner = transitions.allocateTransitionSlot(doc, a);
+    assert.equal(sameOwner?.slot, original.slot);
+    transitions.releaseTransitionSlot(doc, a, original);
+    assert.equal(a.getAttribute("data-vui-vt"), "slot-0");
+
+    transitions.releaseTransitionSlot(doc, a, sameOwner);
+    const c = elements[8]!;
+    const newOwner = transitions.allocateTransitionSlot(doc, c);
+    assert.equal(newOwner?.slot, original.slot);
+    transitions.releaseTransitionSlot(doc, a, sameOwner);
+    transitions.releaseTransitionSlot(doc, c, original);
+    assert.equal(c.getAttribute("data-vui-vt"), "slot-0");
+    assert.equal(transitions.allocateTransitionSlot(doc, elements[9]!), null);
+    transitions.releaseTransitionSlot(doc, c, newOwner);
+    transitions.releaseTransitionSlot(doc, c, newOwner);
+    assert.equal(transitions.allocateTransitionSlot(doc, elements[9]!)?.slot, 0);
+  });
+
+  it("keeps a newer transition's lease and morph markers when a cancelled update finishes late", async () => {
+    const { doc, trigger } = mountScene();
+    const targetDoc = castDocument(doc);
+    const firstTarget = doc.createElement("section");
+    const secondTarget = doc.createElement("section");
+    doc.body.appendChild(firstTarget);
+    doc.body.appendChild(secondTarget);
+    const a = castElement(firstTarget);
+    const b = castElement(secondTarget);
+    const pending: Array<{ update(): void; finish(): void }> = [];
+    let skips = 0;
+    doc.startViewTransition = (arg) => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      pending.push({ update: typeof arg === "function" ? arg : arg.update, finish: resolve });
+      return { finished: promise, skipTransition: () => { skips += 1; } };
+    };
+    transitions.recordOrigin(targetDoc, castElement(trigger));
+    const first = transitions.allocateTransitionSlot(targetDoc, a);
+    const updates: string[] = [];
+    const cancelled = transitions.transitionTo(() => { updates.push("first"); }, { doc: targetDoc, target: a })
+      .finally(() => transitions.releaseTransitionSlot(targetDoc, a, first));
+    assert.equal(transitions.cancelActiveTransition(targetDoc), true);
+    assert.equal(transitions.cancelActiveTransition(targetDoc), false);
+    transitions.releaseTransitionSlot(targetDoc, a, first);
+
+    const second = transitions.allocateTransitionSlot(targetDoc, b);
+    assert.equal(second?.slot, first?.slot);
+    const current = transitions.transitionTo(() => { updates.push("second"); }, { doc: targetDoc, target: b });
+    pending[1]!.update();
+    pending[0]!.update();
+    pending[0]!.finish();
+    await cancelled;
+    assert.deepEqual(updates, ["second", "first"], "Skipping preserves the DOM update");
+    assert.equal(skips, 1);
+    assert.equal(a.getAttribute("data-vui-morph"), null);
+    assert.equal(b.getAttribute("data-vui-morph"), "active");
+    assert.equal(b.getAttribute("data-vui-vt"), "slot-0");
+    assert.equal(transitions.allocateTransitionSlot(targetDoc, a)?.slot, 1);
+
+    pending[1]!.finish();
+    await current;
+    transitions.releaseTransitionSlot(targetDoc, b, second);
+    assert.equal(b.getAttribute("data-vui-morph"), null);
+    assert.equal(b.getAttribute("data-vui-vt"), null);
+  });
+});
+
 describe("transitions -- morphOpen and morphClose", () => {
   it("morphOpen opens the container, hides the origin, and tags the container during the snapshot", async () => {
     const { doc, trigger } = mountScene();

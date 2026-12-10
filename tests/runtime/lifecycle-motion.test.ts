@@ -284,21 +284,24 @@ describe("checkpoint 3 -- @vespoli/lifecycle hooks, event semantics, and motion 
 
     const slotA = allocateTransitionSlot(doc, elA);
     const slotB = allocateTransitionSlot(doc, elB);
-    assert.equal(slotA, 0);
-    assert.equal(slotB, 1);
+    assert.equal(slotA?.slot, 0);
+    assert.equal(slotB?.slot, 1);
     assert.equal(elA.getAttribute("data-vui-vt"), "slot-0");
     assert.equal(elB.getAttribute("data-vui-vt"), "slot-1");
 
     releaseTransitionSlot(doc, elA, slotA);
     assert.equal(elA.getAttribute("data-vui-vt"), null);
     const reused = allocateTransitionSlot(doc, elC);
-    assert.equal(reused, 0);
+    assert.equal(reused?.slot, 0);
     releaseTransitionSlot(doc, elA, slotA);
     assert.equal(elC.getAttribute("data-vui-vt"), "slot-0");
-    assert.equal(allocateTransitionSlot(doc, elC), 0);
+    const renewed = allocateTransitionSlot(doc, elC);
+    assert.equal(renewed?.slot, 0);
     const next = allocateTransitionSlot(doc, elA);
-    assert.equal(next, 2);
+    assert.equal(next?.slot, 2);
     releaseTransitionSlot(doc, elC, reused);
+    assert.equal(elC.getAttribute("data-vui-vt"), "slot-0");
+    releaseTransitionSlot(doc, elC, renewed);
     releaseTransitionSlot(doc, elA, next);
     releaseTransitionSlot(doc, elB, slotB);
 

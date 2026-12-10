@@ -8,6 +8,7 @@ import {
   type ManifestDoc
 } from "../packages/styled-compiler/src/index.ts";
 import { buildAll } from "./build.ts";
+import { verifyPackagedLicenses } from "./check-archives.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "..");
@@ -311,6 +312,7 @@ export function verifyPackageGate(): void {
   const fontBuf = fs.readFileSync(fontPath);
   if (
     fontBuf.length < 48 ||
+    fontBuf.length % 4 !== 0 ||
     fontBuf.subarray(0, 4).toString("ascii") !== "wOF2" ||
     fontBuf.length >= 2048
   ) {
@@ -344,6 +346,8 @@ export function verifyPackageGate(): void {
       `[check-package] FAILED:\n` + failures.map((f) => `  - ${f}`).join("\n")
     );
   }
+
+  verifyPackagedLicenses(REPO_ROOT);
 
   console.log(
     `[check-package] PASS | style_runtime_bytes=0 | inline_style_attr_count=0 | vector_count=0 | stateful_hook_count=0 | components=${manifest.components.length} | REFERENCE.md=${refBytes}B`

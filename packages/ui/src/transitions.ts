@@ -25,6 +25,16 @@ export interface TransitionOptions {
   readonly slot?: number;
 }
 
+/** An allocation returned by allocateTransitionSlot. Pass this exact object to release it. */
+export interface TransitionSlot {
+  readonly slot: number;
+}
+
+interface TransitionAllocation {
+  readonly owner: WeakRef<HTMLElement>;
+  readonly lease: TransitionSlot;
+}
+
 interface TransitionHandle {
   readonly finished: Promise<unknown>;
   readonly ready?: Promise<unknown>;
@@ -45,7 +55,8 @@ const attachedDocuments = new WeakSet<Document>();
 const containerOrigins = new WeakMap<HTMLElement, WeakRef<HTMLElement>>();
 const activeHandles = new WeakMap<Document, TransitionHandle>();
 const documentGenerations = new WeakMap<Document, number>();
-const documentSlotOwners = new WeakMap<Document, Array<WeakRef<HTMLElement> | undefined>>();
+const documentLeases = new WeakMap<Document, Array<TransitionAllocation | undefined>>();
+const elementLeases = new WeakMap<HTMLElement, TransitionSlot>();
 
 const RECIPE_TO_VT_TYPE: Readonly<Record<MotionRecipe, string>> = Object.freeze({
   __proto__: null,
@@ -135,34 +146,46 @@ export function restoreOriginFocus(
 export function allocateTransitionSlot(
   doc: Document,
   element: HTMLElement
-): number | null {
-  let owners = documentSlotOwners.get(doc);
-  if (!owners) {
-    owners = Array.from({ length: 8 });
-    documentSlotOwners.set(doc, owners);
+): TransitionSlot | null {
+  if (element.ownerDocument !== doc) return null;
+  let leases = documentLeases.get(doc);
+  if (!leases) {
+    leases = Array.from({ length: 8 });
+    documentLeases.set(doc, leases);
   }
-
-  const existing = owners.findIndex((owner) => owner?.deref() === element);
-  const slot = existing >= 0 ? existing : owners.findIndex((owner) => !owner?.deref());
+  const previous = elementLeases.get(element);
+  if (previous && leases[previous.slot]?.lease !== previous) return null;
+  const slot = previous?.slot ?? leases.findIndex((entry) => !entry?.owner.deref());
   if (slot < 0) return null;
 
-  owners[slot] = new WeakRef(element);
+  // A new lease fences a previous allocation even on the same element and index.
+  const lease = Object.freeze({ slot });
+  leases[slot] = { owner: new WeakRef(element), lease };
+  elementLeases.set(element, lease);
   element.setAttribute("data-vui-vt", `slot-${slot}`);
-  return slot;
+  return lease;
 }
 
+/** Release the allocation once its transition settles, including on cancellation. */
 export function releaseTransitionSlot(
   doc: Document,
   element: HTMLElement,
-  slot: number | null
+  lease: TransitionSlot | null
 ): void {
-  const owners = documentSlotOwners.get(doc);
-  if (slot === null || !owners || owners[slot]?.deref() !== element) return;
-
-  owners[slot] = undefined;
-  if (element.getAttribute("data-vui-vt") === `slot-${slot}`) {
+  if (!lease || elementLeases.get(element) !== lease) return;
+  const leases = documentLeases.get(doc);
+  if (!leases || leases[lease.slot]?.lease !== lease) return;
+  leases[lease.slot] = undefined;
+  elementLeases.delete(element);
+  if (element.getAttribute("data-vui-vt") === `slot-${lease.slot}`) {
     element.removeAttribute("data-vui-vt");
   }
+}
+
+function advanceGeneration(doc: Document): number {
+  const generation = (documentGenerations.get(doc) ?? 0) + 1;
+  documentGenerations.set(doc, generation);
+  return generation;
 }
 
 export function cancelActiveTransition(doc?: Document): boolean {
@@ -171,6 +194,7 @@ export function cancelActiveTransition(doc?: Document): boolean {
   if (!targetDoc) return false;
   const current = activeHandles.get(targetDoc);
   if (current) {
+    advanceGeneration(targetDoc);
     activeHandles.delete(targetDoc);
     current.skipTransition?.();
     scrubMorphTokens(targetDoc);
@@ -210,14 +234,14 @@ export function transitionTo(
     return Promise.resolve();
   }
 
-  const nextGen = (documentGenerations.get(doc) ?? 0) + 1;
-  documentGenerations.set(doc, nextGen);
+  const generation = advanceGeneration(doc);
+  const ownsTransition = () => documentGenerations.get(doc) === generation;
 
   // Supersede any in-flight transition cleanly so identities never collide
   const prevHandle = activeHandles.get(doc);
   if (prevHandle) {
-    prevHandle.skipTransition?.();
     activeHandles.delete(doc);
+    prevHandle.skipTransition?.();
   }
   scrubMorphTokens(doc);
 
@@ -227,11 +251,13 @@ export function transitionTo(
   }
 
   const runUpdate = () => {
-    if (origin) {
+    if (origin && ownsTransition()) {
       origin.removeAttribute("data-vui-morph");
       origin.setAttribute("data-vui-morph-hidden", "true");
     }
+    // Native skipTransition cancels the animation but still runs the DOM update.
     updateFn();
+    if (!ownsTransition()) return;
     const dest =
       options.target ??
       (typeof doc.querySelector === "function"
@@ -282,12 +308,12 @@ export function transitionTo(
   };
 
   guardVtPromises(handle);
-  activeHandles.set(doc, handle);
+  if (ownsTransition()) activeHandles.set(doc, handle);
 
   return Promise.resolve(handle?.finished)
     .catch(() => undefined)
     .finally(() => {
-      if (documentGenerations.get(doc) === nextGen) {
+      if (ownsTransition()) {
         activeHandles.delete(doc);
         scrubMorphTokens(doc);
       }

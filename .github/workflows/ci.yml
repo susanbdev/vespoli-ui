@@ -55,6 +55,13 @@ jobs:
           npm ci --prefix bench/competitive --ignore-scripts --no-audit --no-fund
           npm run docs:site
 
+      - name: Verify the deployed Preact compatibility aliases
+        run: |
+          mkdir -p dist/browser-compat
+          cp tests/browser/compat/package.json tests/browser/compat/package-lock.json dist/browser-compat/
+          npm ci --prefix dist/browser-compat --ignore-scripts --no-audit --no-fund
+          node tests/browser/run-package-tests.ts --preact
+
   performance:
     if: github.event_name == 'pull_request'
     name: ${{ matrix.label }}

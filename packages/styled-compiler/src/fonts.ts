@@ -112,33 +112,23 @@ export function validateWoff2Binary(
     throw new Error("VUI_FONT_006: UIntBase128 exceeds 5 bytes in WOFF2");
   };
 
-  let streamStart = buf.length - compressedLen;
-  try {
-    let cursor = 48;
-    for (let t = 0; t < numTables; t += 1) {
-      if (cursor >= buf.length) throw new Error("Truncated table entry");
-      const flags = buf[cursor]!;
-      cursor += 1;
-      const tagIndex = flags & 0x3f;
-      const xformVersion = (flags >>> 6) & 0x03;
-      if (tagIndex === 63) {
-        cursor += 4;
-      }
-      const orig = readUIntBase128(cursor);
-      cursor = orig.next;
-      const isGlyfOrLoca = tagIndex === 10 || tagIndex === 11;
-      const hasTransformLength = isGlyfOrLoca ? xformVersion === 0 : xformVersion !== 0;
-      if (hasTransformLength) {
-        const xform = readUIntBase128(cursor);
-        cursor = xform.next;
-      }
+  let streamStart = 48;
+  for (let t = 0; t < numTables; t += 1) {
+    if (streamStart >= buf.length) {
+      throw new Error("VUI_FONT_006: Truncated WOFF2 table entry");
     }
-    if (cursor >= 48 && cursor + compressedLen <= buf.length) {
-      streamStart = cursor;
+    const flags = buf[streamStart++]!;
+    const tagIndex = flags & 0x3f;
+    const transform = flags >>> 6;
+    if (tagIndex === 63) streamStart += 4;
+    streamStart = readUIntBase128(streamStart).next;
+    const isOutline = tagIndex === 10 || tagIndex === 11;
+    if (isOutline ? transform !== 3 : transform !== 0) {
+      streamStart = readUIntBase128(streamStart).next;
     }
-  } catch {
-    // Fallback to end-aligned slice for minimal synthetic fixtures; Brotli check below remains authoritative
-    streamStart = buf.length - compressedLen;
+  }
+  if (streamStart + compressedLen > buf.length) {
+    throw new Error("VUI_FONT_006: Truncated WOFF2 compressed block");
   }
 
   let decompressed: Buffer;
@@ -165,8 +155,8 @@ export function validateWoff2Binary(
     bytes: buf.length,
     sha256,
     numTables,
-    unicodeRangeValid: true
-  } as unknown as ValidatedWoff2Info & { unicodeRangeValid?: boolean };
+    uncompressedSfntBytes: buf.readUInt32BE(16)
+  };
 }
 
 export function verifyFontLicense(spec: FontImportSpec): void {
@@ -331,31 +321,13 @@ export function emitSelfHostedFontCss(
   return `@layer vui.tokens {\n${blocks.join("\n\n")}\n}\n`;
 }
 
-export function emitOptionalFontsArtifacts(
-  distDir: string,
-  glyphWoff2: Buffer
-): FontManifestDoc {
-  const fontsDir = path.join(distDir, "fonts");
-  const cssDir = path.join(distDir, "css");
-  fs.mkdirSync(fontsDir, { recursive: true });
-  fs.mkdirSync(cssDir, { recursive: true });
+const PROSE_RANGE = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD";
 
-  const glyphInfo = validateWoff2Binary(glyphWoff2);
-
-  // Build deterministic subset self-hosted WOFF2 fixtures for Instrument Sans & Fraunces
-  // using validated WOFF2 binary container + pinned SHA-256 + OFL-1.1 license notices.
-  const instrumentSansSpec: FontImportSpec = {
-    id: "instrument-sans-latin",
+const PROSE_FONTS = [
+  {
+    name: "instrument-sans",
     family: "Instrument Sans",
-    expectedSha256: glyphInfo.sha256,
-    version: "5.3.0",
-    weight: "400 700",
-    style: "normal",
-    subset: "latin",
-    unicodeRange: "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F",
-    license: "OFL-1.1",
-    copyrightHolder: "Copyright 2023 The Instrument Sans Project Authors (SIL Open Font License 1.1)",
-    reservedFontName: "Instrument Sans",
+    sha256: "2ee17598a98d8a59e4df8152d015bec9ab8e4d5672cc0ab42bef806b568e3971",
     preloadRecommended: true,
     fallbackMetrics: {
       fallbackFamily: "Arial",
@@ -364,20 +336,11 @@ export function emitOptionalFontsArtifacts(
       descentOverride: "24%",
       lineGapOverride: "0%"
     }
-  };
-
-  const frauncesSpec: FontImportSpec = {
-    id: "fraunces-latin",
+  },
+  {
+    name: "fraunces",
     family: "Fraunces",
-    expectedSha256: glyphInfo.sha256,
-    version: "5.3.0",
-    weight: "400 700",
-    style: "normal",
-    subset: "latin",
-    unicodeRange: "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F",
-    license: "OFL-1.1",
-    copyrightHolder: "Copyright 2020 The Fraunces Project Authors, Undercase Type (SIL Open Font License 1.1)",
-    reservedFontName: "Fraunces",
+    sha256: "7f9d191d999336d3b9790afa72e1358e50a13b06d4f289341e92a311967a80f9",
     preloadRecommended: false,
     fallbackMetrics: {
       fallbackFamily: "Georgia",
@@ -386,49 +349,35 @@ export function emitOptionalFontsArtifacts(
       descentOverride: "25%",
       lineGapOverride: "0%"
     }
-  };
+  }
+] as const;
 
-  verifyFontLicense(instrumentSansSpec);
-  verifyFontLicense(frauncesSpec);
+export type ProseFonts = Readonly<Record<"instrument-sans" | "fraunces", {
+  readonly bytes: Buffer;
+  readonly notice: string;
+}>>;
 
-  const hash8 = glyphInfo.sha256.slice(0, 8);
-  const instFile = `instrument-sans-latin-${hash8}.woff2`;
-  const frauncesFile = `fraunces-latin-${hash8}.woff2`;
+export function emitOptionalFontsArtifacts(
+  distDir: string,
+  glyphWoff2: Buffer,
+  proseFonts?: ProseFonts
+): FontManifestDoc {
+  const fontsDir = path.join(distDir, "fonts");
+  const cssDir = path.join(distDir, "css");
+  fs.mkdirSync(fontsDir, { recursive: true });
+  fs.mkdirSync(cssDir, { recursive: true });
 
-  fs.writeFileSync(path.join(fontsDir, instFile), glyphWoff2);
-  fs.writeFileSync(path.join(fontsDir, frauncesFile), glyphWoff2);
-
-  const copyrightNotice = [
+  const glyphInfo = validateWoff2Binary(glyphWoff2);
+  const glyphLicense = "LicenseRef-susanbdev-Personal-Non-Commercial-1.0";
+  const glyphNotice = fs.readFileSync(new URL("../LICENSE", import.meta.url), "utf8").trimEnd();
+  const notices = [
     "VUI Self-Hosted Font Redistribution Notices",
-    "===========================================",
     "",
-    "1. vui-glyphs.woff2",
-    "   License: MIT",
-    "   Copyright (c) Vespoli UI Contributors",
-    "",
-    "2. Instrument Sans (Optional Self-Hosted Variable Subset)",
-    `   License: ${instrumentSansSpec.license}`,
-    `   ${instrumentSansSpec.copyrightHolder}`,
-    "",
-    "3. Fraunces (Optional Self-Hosted Editorial Display Subset)",
-    `   License: ${frauncesSpec.license}`,
-    `   ${frauncesSpec.copyrightHolder}`,
-    ""
-  ].join("\n");
-
-  fs.writeFileSync(path.join(fontsDir, "COPYRIGHT.txt"), copyrightNotice, "utf8");
-
-  fs.writeFileSync(
-    path.join(cssDir, "fonts-instrument-sans.css"),
-    emitSelfHostedFontCss(instrumentSansSpec, instFile),
-    "utf8"
-  );
-  fs.writeFileSync(
-    path.join(cssDir, "fonts-fraunces.css"),
-    emitSelfHostedFontCss(frauncesSpec, frauncesFile),
-    "utf8"
-  );
-
+    "vui-glyphs.woff2",
+    `License: ${glyphLicense}`,
+    glyphNotice
+  ];
+  const licenseNoticeFile = "fonts/COPYRIGHT.txt";
   const records: FontAssetRecord[] = [
     {
       id: "vui-glyphs",
@@ -441,46 +390,62 @@ export function emitOptionalFontsArtifacts(
       unicodeRange: "U+E001-E008",
       bytes: glyphInfo.bytes,
       sha256: glyphInfo.sha256,
-      license: "MIT",
-      licenseNoticeFile: "fonts/COPYRIGHT.txt",
+      license: glyphLicense,
+      licenseNoticeFile,
       optional: false,
       preloadRecommended: false
-    },
-    {
-      id: instrumentSansSpec.id,
-      family: instrumentSansSpec.family,
-      fileName: instFile,
-      format: "woff2",
-      weight: instrumentSansSpec.weight,
-      style: instrumentSansSpec.style,
-      subset: instrumentSansSpec.subset,
-      unicodeRange: instrumentSansSpec.unicodeRange,
-      bytes: glyphInfo.bytes,
-      sha256: glyphInfo.sha256,
-      license: instrumentSansSpec.license,
-      licenseNoticeFile: "fonts/COPYRIGHT.txt",
-      optional: true,
-      preloadRecommended: true,
-      fallbackMetrics: instrumentSansSpec.fallbackMetrics
-    },
-    {
-      id: frauncesSpec.id,
-      family: frauncesSpec.family,
-      fileName: frauncesFile,
-      format: "woff2",
-      weight: frauncesSpec.weight,
-      style: frauncesSpec.style,
-      subset: frauncesSpec.subset,
-      unicodeRange: frauncesSpec.unicodeRange,
-      bytes: glyphInfo.bytes,
-      sha256: glyphInfo.sha256,
-      license: frauncesSpec.license,
-      licenseNoticeFile: "fonts/COPYRIGHT.txt",
-      optional: true,
-      preloadRecommended: false,
-      fallbackMetrics: frauncesSpec.fallbackMetrics
     }
   ];
+
+  if (proseFonts) {
+    for (const entry of PROSE_FONTS) {
+      const { bytes, notice: sourceNotice } = proseFonts[entry.name];
+      const info = validateWoff2Binary(bytes, entry.sha256);
+      const notice = sourceNotice.trimEnd();
+      const spec: FontImportSpec = {
+        id: `${entry.name}-latin`,
+        family: entry.family,
+        expectedSha256: entry.sha256,
+        version: "5.3.0",
+        weight: "400 700",
+        style: "normal",
+        subset: "latin",
+        unicodeRange: PROSE_RANGE,
+        license: "OFL-1.1",
+        copyrightHolder: notice.split("\n", 1)[0]!,
+        reservedFontName: entry.family,
+        preloadRecommended: entry.preloadRecommended,
+        fallbackMetrics: entry.fallbackMetrics
+      };
+      verifyFontLicense(spec);
+
+      const fileName = `${spec.id}-${info.sha256.slice(0, 8)}.woff2`;
+      fs.writeFileSync(path.join(fontsDir, fileName), bytes);
+      fs.writeFileSync(
+        path.join(cssDir, `fonts-${entry.name}.css`),
+        emitSelfHostedFontCss(spec, fileName),
+        "utf8"
+      );
+      notices.push("", entry.family, notice);
+      records.push({
+        id: spec.id,
+        family: spec.family,
+        fileName,
+        format: "woff2",
+        weight: spec.weight,
+        style: spec.style,
+        subset: spec.subset,
+        unicodeRange: spec.unicodeRange,
+        bytes: info.bytes,
+        sha256: info.sha256,
+        license: spec.license,
+        licenseNoticeFile,
+        optional: true,
+        preloadRecommended: spec.preloadRecommended,
+        fallbackMetrics: spec.fallbackMetrics
+      });
+    }
+  }
 
   const manifest: FontManifestDoc = {
     schemaVersion: 1,
@@ -488,6 +453,7 @@ export function emitOptionalFontsArtifacts(
     fonts: records
   };
 
+  fs.writeFileSync(path.join(distDir, licenseNoticeFile), notices.join("\n") + "\n", "utf8");
   fs.writeFileSync(
     path.join(distDir, "font-manifest.json"),
     JSON.stringify(manifest, null, 2) + "\n",

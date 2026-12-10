@@ -93,6 +93,7 @@ node --experimental-strip-types "$REPO_ROOT/scripts/build-docs.ts" --check
 echo "==> [10/10] Runtime/Bundler/Lifecycle/Data/workerd-SSR, Browser WCAG 2.2 AA & Agent DX Gates"
 node --experimental-strip-types --test "$REPO_ROOT"/tests/runtime/*.test.ts
 node --experimental-strip-types "$REPO_ROOT/tests/browser/run-browser-tests.ts"
+node --experimental-strip-types "$REPO_ROOT/tests/browser/run-package-tests.ts"
 node --experimental-strip-types "$REPO_ROOT/bench/agent-dx/run-agent-dx.ts"
 
 echo "ALL 7 ARCHITECTURAL LAWS & V1 VERIFICATION GATES PASSED."

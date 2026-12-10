@@ -1,6 +1,6 @@
 import "./require-node.mjs";
 import fs from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
+import { createRequire, stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
@@ -15,7 +15,8 @@ import {
 } from "../packages/styled-compiler/src/index.ts";
 import type {
   ComponentAst,
-  ExplicitSpecInput
+  ExplicitSpecInput,
+  ProseFonts
 } from "../packages/styled-compiler/src/index.ts";
 import {
   computeContractDigest,
@@ -36,6 +37,15 @@ const REPO_ROOT = path.resolve(THIS_DIR, "..");
 const UI_SRC = path.join(REPO_ROOT, "packages", "ui", "src");
 const ROOT_DIST = path.join(REPO_ROOT, "dist");
 const PKG_DIST = path.join(REPO_ROOT, "packages", "ui", "dist");
+const requireFont = createRequire(import.meta.url);
+
+function readProseFont(name: keyof ProseFonts): ProseFonts[keyof ProseFonts] {
+  const source = `@fontsource-variable/${name}`;
+  return {
+    bytes: fs.readFileSync(requireFont.resolve(`${source}/files/${name}-latin-wght-normal.woff2`)),
+    notice: fs.readFileSync(path.join(path.dirname(requireFont.resolve(`${source}/package.json`)), "LICENSE"), "utf8")
+  };
+}
 
 const SOURCE_MODULES = [
   "grid.tsx",
@@ -428,7 +438,11 @@ export function buildAll(): {
   const { stylesCss, fontBytes } = buildCssArtifacts(
     scssDir,
     ROOT_DIST,
-    allComponents
+    allComponents,
+    {
+      "instrument-sans": readProseFont("instrument-sans"),
+      fraunces: readProseFont("fraunces")
+    }
   );
 
   const { manifest, agentMarkdown } = buildAgentManifest(
