@@ -18,9 +18,18 @@ const attestationsUrl = `${origin}/-/npm/v1/attestations/@vespoli%2fstate@${vers
 const predicateType = "https://slsa.dev/provenance/v1";
 const request = { mode: "preflight", archive, version, repository, commit };
 
-function manifest({ provenance = true, sri = integrity, url = tarball } = {}) {
+// Raw application/json bodies observed in anonymous GETs to registry.npmjs.org.
+const missingPackage = '"Not Found"'; // /@vespoli%2fstate/0.1.0
+const missingVersion = '"version not found: 999999.0.0"'; // /@types%2fnode/999999.0.0
+const missingPackument = '{"error":"Not found"}'; // /@vespoli%2fstate
+
+function versionNotFound(body: string, mediaType = "application/json") {
+  return new Response(body, { status: 404, headers: { "content-type": mediaType } });
+}
+
+function manifest({ provenance = true, sri = integrity, url = tarball, releaseVersion = version } = {}) {
   return Response.json({
-    name, version,
+    name, version: releaseVersion,
     dist: {
       integrity: sri, tarball: url,
       ...(provenance && { attestations: { url: attestationsUrl, provenance: { predicateType } } }),
@@ -35,25 +44,46 @@ function serve(...responses: Array<[string, Response | Error]>) {
     assert.equal(options.cache, "no-store");
     const [path, response] = responses[next++]!;
     assert.equal(url, path);
+    const headers = new Headers(options.headers);
+    assert.equal(headers.get("authorization"), null);
+    if (!path.endsWith(".tgz") && !path.includes("/-/npm/v1/attestations/")) {
+      assert.equal(headers.get("accept"), "application/json");
+    }
     if (response instanceof Error) throw response;
     return response;
   };
 }
 
-test("an exact version is absent only on the canonical npm 404", async () => {
-  for (const body of ["Not Found", `version not found: ${version}`]) {
-    const fetchRegistry = serve([versionUrl, Response.json(body, { status: 404 })]);
-    assert.equal(await verifyRegistry(request, { fetchRegistry }), "absent");
+test("accepts the observed npm exact-version 404 responses", async () => {
+  assert.equal(await verifyRegistry(request, {
+    fetchRegistry: serve([versionUrl, versionNotFound(missingPackage)]),
+  }), "absent");
+  assert.equal(await verifyRegistry({ ...request, packageName: "@types/node", version: "999999.0.0" }, {
+    fetchRegistry: serve([`${origin}/@types%2fnode/999999.0.0`, versionNotFound(missingVersion, "application/json; charset=utf-8")]),
+  }), "absent");
+});
+
+test("rejects unexpected and malformed responses at the exact-version endpoint", async () => {
+  for (const body of [missingPackument, '{"error":"Not found","statusCode":404}', '"gateway 404"', missingVersion]) {
+    await assert.rejects(verifyRegistry(request, {
+      fetchRegistry: serve([versionUrl, versionNotFound(body)]),
+    }), /Unexpected npm version lookup 404 response/);
   }
   await assert.rejects(verifyRegistry(request, {
-    fetchRegistry: serve([versionUrl, Response.json("gateway 404", { status: 404 })]),
-  }), /Unexpected npm version lookup 404/);
+    fetchRegistry: serve([versionUrl, versionNotFound(missingPackage, "text/html")]),
+  }), /Unexpected npm version lookup 404 media type/);
+  await assert.rejects(verifyRegistry(request, {
+    fetchRegistry: serve([versionUrl, new Response(null, { status: 404 })]),
+  }), /Unexpected npm version lookup 404 media type/);
+  await assert.rejects(verifyRegistry(request, {
+    fetchRegistry: serve([versionUrl, versionNotFound("Not Found")]),
+  }), SyntaxError);
 });
 
 test("access failures and transient registry errors fail closed", async () => {
   for (const status of [401, 403, 429, 503]) {
     await assert.rejects(verifyRegistry(request, {
-      fetchRegistry: serve([versionUrl, new Response(null, { status })]),
+      fetchRegistry: serve([versionUrl, new Response(missingPackage, { status, headers: { "content-type": "application/json" } })]),
     }), new RegExp(`HTTP ${status}`));
   }
   await assert.rejects(verifyRegistry(request, {
@@ -62,6 +92,9 @@ test("access failures and transient registry errors fail closed", async () => {
 });
 
 test("a conflicting version, URL, or downloaded archive is rejected", async () => {
+  await assert.rejects(verifyRegistry(request, {
+    fetchRegistry: serve([versionUrl, manifest({ releaseVersion: "0.1.1" })]),
+  }), /npm returned a different package or version/);
   for (const response of [manifest({ sri: "sha512-conflict" }), manifest({ url: "https://example.org/archive" })]) {
     await assert.rejects(verifyRegistry(request, {
       fetchRegistry: serve([versionUrl, response]),
@@ -75,14 +108,14 @@ test("a conflicting version, URL, or downloaded archive is rejected", async () =
 test("a published version with delayed provenance never becomes publishable", async () => {
   const fetchRegistry = serve(
     [versionUrl, manifest({ provenance: false })], [tarball, new Response(archive)],
-    [versionUrl, Response.json("Not Found", { status: 404 })],
+    [versionUrl, versionNotFound(missingPackage)],
   );
   await assert.rejects(verifyRegistry(request, { fetchRegistry, delays: [1], sleep: async () => {} }), /npm provenance did not become available/);
 });
 
 test("post-publish verification retries bounded visibility and requires signature authentication", async () => {
   const fetchRegistry = serve(
-    [versionUrl, Response.json("Not Found", { status: 404 })],
+    [versionUrl, versionNotFound(missingPackage)],
     [versionUrl, manifest()], [tarball, new Response(archive)], [attestationsUrl, new Response(null, { status: 404 })],
     [versionUrl, manifest()], [tarball, new Response(archive)], [attestationsUrl, Response.json({ attestations: [{ predicateType }] })],
   );

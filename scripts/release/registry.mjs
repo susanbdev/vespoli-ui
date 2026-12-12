@@ -27,11 +27,11 @@ function requireMatch(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-async function get(url, fetchRegistry) {
+async function get(url, fetchRegistry, headers) {
   let response;
   try {
     response = await fetchRegistry(url, {
-      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(12_000),
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(12_000), headers,
     });
   } catch (error) {
     throw new Error(`Could not reach npm registry at ${new URL(url).pathname}`, { cause: error });
@@ -178,8 +178,11 @@ export async function verifyRegistry({ mode, archive, version, repository, commi
   let pending = "version metadata";
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     if (attempt > 0) await sleep(delays[attempt - 1]);
-    const response = await get(releaseUrl, fetchRegistry);
+    const response = await get(releaseUrl, fetchRegistry, { accept: "application/json" });
     if (response.status === 404) {
+      const mediaType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+      requireMatch(mediaType === "application/json", "Unexpected npm version lookup 404 media type");
+      // npm's exact-version 404s are JSON strings. The unversioned package endpoint uses an error object.
       const body = await response.json();
       requireMatch(body === "Not Found" || body === `version not found: ${version}`, "Unexpected npm version lookup 404 response");
       if (mode === "preflight" && !versionSeen) return "absent";
