@@ -1,10 +1,11 @@
 # State performance baseline
 
-Run `npm run bench --workspace @vespoli/state` from the repository root.
+Install the pinned tools with `npm ci` at the repository root, then run
+`npm --prefix packages/state run bench` from the same directory.
 After building, run `node packages/state/bench/run.ts --json` for a machine-readable
 report. Add `--entry path/to/bundle.mjs` to measure a saved build. The alternate
 entry path is relative to the current directory. Put alternate builds where
-Node can resolve the workspace React peer.
+Node can resolve the repository's installed React peer.
 
 Measured with Node v24.22.3 on linux/x64 (INTEL(R) XEON(R) PLATINUM 8573C).
 Each workload runs two warmups and seven timed samples. The table reports the

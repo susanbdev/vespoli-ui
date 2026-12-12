@@ -18,6 +18,10 @@ type Create = (initial: readonly Row[]) => Collection;
 type Work = { run: () => void; verify: () => void };
 type Workload = { operation: string; iterations: number; prepare: (create: Create) => Work };
 
+function copyRows(rows: readonly Row[]): Row[] {
+  return rows.map(({ id, value }) => ({ id, value }));
+}
+
 function createArrayStore(initial: readonly Row[]): Collection {
   const store = defineStore("array-records", { state: () => ({ rows: initial }) }).getStore();
 
@@ -49,7 +53,7 @@ function createArrayStore(initial: readonly Row[]): Collection {
 }
 
 function prepareUpdates(initial: readonly Row[], batches: number, batchSize: number): Workload {
-  const updates = Array.from({ length: batches }, (_, batch) =>
+  const templates = Array.from({ length: batches }, (_, batch) =>
     Array.from({ length: batchSize }, (_, offset) => {
       const index = batch * batchSize + offset;
       const row = initial[(index * 7919 + 1297) % initial.length]!;
@@ -61,7 +65,8 @@ function prepareUpdates(initial: readonly Row[], batches: number, batchSize: num
     operation: batchSize === 1 ? "point replacement" : `batch replacement (${batchSize} records)`,
     iterations: batches,
     prepare(create) {
-      const store = create(initial);
+      const store = create(copyRows(initial));
+      const updates = templates.map(copyRows);
       return {
         run: () => { for (const batch of updates) store.upsertMany(batch); },
         verify() {
@@ -91,10 +96,11 @@ function prepareWorkloads(size: number): Workload[] {
 
   return [
     { operation: "initialize store", iterations: 10, prepare(create) {
+      const inputs = Array.from({ length: 10 }, () => copyRows(initial));
       const stores: Collection[] = [];
       return {
         run() {
-          for (let count = 0; count < 10; count++) stores.push(create(initial));
+          for (const input of inputs) stores.push(create(input));
         },
         verify() {
           assert.equal(stores.length, 10);
@@ -107,10 +113,11 @@ function prepareWorkloads(size: number): Workload[] {
       };
     } },
     { operation: "initialize and list IDs", iterations: 10, prepare(create) {
+      const inputs = Array.from({ length: 10 }, () => copyRows(initial));
       const snapshots: (readonly string[])[] = [];
       return {
         run() {
-          for (let count = 0; count < 10; count++) snapshots.push(create(initial).getIds());
+          for (const input of inputs) snapshots.push(create(input).getIds());
         },
         verify() {
           assert.equal(snapshots.length, 10);
@@ -119,7 +126,7 @@ function prepareWorkloads(size: number): Workload[] {
       };
     } },
     { operation: "lookup (5% missing)", iterations: checks.length, prepare(create) {
-      const store = create(initial);
+      const store = create(copyRows(initial));
       let sum = 0;
       return {
         run() {

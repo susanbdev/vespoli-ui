@@ -44,22 +44,22 @@ jobs:
             }
           '
 
-      - name: Verify the version and build the workspace package
+      - name: Verify the version and build the state package
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
           node scripts/require-node.mjs
           test "$(node -p 'require("./packages/state/package.json").version')" = "$RELEASE_VERSION"
           npm ci --ignore-scripts --no-audit --no-fund
-          npm test --workspace @vespoli/state
+          npm --prefix packages/state test
 
       - name: Pack and test the release archive
         id: archive
         run: |
-          npm pack --workspace @vespoli/state --ignore-scripts --pack-destination "$RUNNER_TEMP" --json > "$RUNNER_TEMP/state-pack.json"
+          npm pack ./packages/state --ignore-scripts --pack-destination "$RUNNER_TEMP" --json > "$RUNNER_TEMP/state-pack.json"
           filename=$(node -p 'require(process.argv[1])[0].filename' "$RUNNER_TEMP/state-pack.json")
           archive="$RUNNER_TEMP/$filename"
-          npm run test:package --workspace @vespoli/state -- "$archive"
+          npm --prefix packages/state run test:package -- "$archive"
           sha256sum "$archive"
           echo "path=$archive" >> "$GITHUB_OUTPUT"
 

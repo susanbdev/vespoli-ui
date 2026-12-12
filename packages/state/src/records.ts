@@ -34,6 +34,7 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<T>):
   }
 
   const records = collectRecords(initial);
+  for (const record of records.values()) Object.freeze(record);
   const recordChannels = new Map<Id, Channel>();
   const idsChannel: Channel = { subscriptions: new Set() };
   const pending = new Set<Channel>();
@@ -113,6 +114,10 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<T>):
 
   function upsertMany(input: Iterable<T>): void {
     const updates = collectRecords(input);
+    // Freeze every replacement before publishing any part of the batch.
+    for (const [id, record] of updates) {
+      if (records.get(id) !== record) Object.freeze(record);
+    }
     let membershipChanged = false;
     for (const [id, record] of updates) {
       const previous = records.get(id);

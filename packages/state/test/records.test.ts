@@ -36,14 +36,39 @@ test("retains record and membership snapshots across replacements and no-ops", (
   assert.equal(store.get(1), last);
 });
 
+test("freezes accepted records in place and supports immutable replacements", () => {
+  const initial = { id: 1, label: "first", details: { available: true } };
+  const store = createRecordStore([initial]);
+  const snapshot = store.get(1);
+  const ids = store.getIds();
+  assert.equal(snapshot, initial);
+  assert.ok(snapshot);
+  assert.ok(Object.isFrozen(snapshot));
+  assert.equal(snapshot.details, initial.details);
+  assert.equal(Object.isFrozen(snapshot.details), false);
+  assert.throws(() => { initial.label = "mutated"; }, TypeError);
+  assert.throws(() => Object.assign(snapshot, { label: "mutated" }), TypeError);
+
+  const replacement = { ...initial, label: "replacement" };
+  store.upsertMany([replacement]);
+  assert.equal(store.get(1), replacement);
+  assert.equal(snapshot.label, "first");
+  assert.ok(Object.isFrozen(replacement));
+  assert.throws(() => { replacement.id = 2; }, TypeError);
+  store.upsertMany([replacement]);
+  assert.equal(store.get(1), replacement);
+  assert.equal(store.getIds(), ids);
+});
+
 test("a failed input iterator leaves both batch operations unchanged", () => {
   const first = { id: 1, label: "first" };
+  const replacement = { id: 1, label: "replacement" };
   const store = createRecordStore<Row>([first]);
   const ids = store.getIds();
   const failure = new Error("input stopped");
 
   function* upserts() {
-    yield { id: 1, label: "replacement" };
+    yield replacement;
     yield { id: 2, label: "addition" };
     assert.equal(store.get(1), first);
     assert.equal(store.get(2), undefined);
@@ -63,16 +88,32 @@ test("a failed input iterator leaves both batch operations unchanged", () => {
   assert.equal(store.get(1), first);
   assert.equal(store.get(2), undefined);
   assert.equal(store.getIds(), ids);
+  assert.equal(Object.isFrozen(replacement), false);
 });
 
 test("rejects invalid record IDs before applying a batch", () => {
   const first = { id: 1, label: "first" };
   const missingId = { label: "missing ID" } as Row;
   const invalidId = { id: null, label: "invalid ID" } as unknown as Row;
+  const addition = { id: 2, label: "addition" };
   const store = createRecordStore<Row>([first]);
   const ids = store.getIds();
   assert.throws(() => createRecordStore<Row>([first, missingId]), TypeError);
-  assert.throws(() => store.upsertMany([{ id: 2, label: "addition" }, invalidId]), TypeError);
+  assert.throws(() => store.upsertMany([addition, invalidId]), TypeError);
+  assert.equal(store.get(1), first);
+  assert.equal(store.get(2), undefined);
+  assert.equal(store.getIds(), ids);
+  assert.equal(Object.isFrozen(addition), false);
+});
+
+test("a record that cannot be frozen leaves store state unchanged", () => {
+  const first = { id: 1, label: "first" };
+  const blocked = new Proxy({ id: 2, label: "blocked" }, {
+    preventExtensions: () => false
+  });
+  const store = createRecordStore<Row>([first]);
+  const ids = store.getIds();
+  assert.throws(() => store.upsertMany([{ id: 1, label: "replacement" }, blocked]), TypeError);
   assert.equal(store.get(1), first);
   assert.equal(store.get(2), undefined);
   assert.equal(store.getIds(), ids);

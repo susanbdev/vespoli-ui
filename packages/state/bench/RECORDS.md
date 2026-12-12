@@ -1,10 +1,14 @@
 # Record store benchmark
 
-Run `npm run bench:records --workspace @vespoli/state` from the repository root.
+Install the pinned tools with `npm ci` at the repository root, then run
+`npm --prefix packages/state run bench:records` from the same directory.
 For JSON output with sample ranges and the bundle fingerprint, run
-`npm run --silent bench:records --workspace @vespoli/state -- --json`.
+`npm --silent --prefix packages/state run bench:records -- --json`.
 
-The benchmark passes prebuilt records with fixed string IDs to both stores.
+The benchmark gives both implementations separate unfrozen records with fixed
+string IDs for every store initialization and update. Record copies are
+prepared outside the timer, so the indexed store's shallow freezing work
+is timed on each ingest.
 The array implementation stores the initial array in `defineStore`, uses
 `find` for lookup, and uses `findIndex` and a shallow array copy for point
 replacement. Batch replacement indexes the incoming IDs and scans the array
@@ -20,18 +24,18 @@ measurements cover imperative store operations, with React subscription
 behavior covered by the Chromium tests.
 
 Measured with Node v24.22.3 on linux/x64 (INTEL(R) XEON(R) PLATINUM 8573C).
-The records entry is 1,450 bytes, or 700 bytes at gzip level 9.
-SHA-256 `5af064e71c032c487b48614b4c812fa8b7c232aaa9313ed280cff39da355fa67`.
+The records entry is 1,547 bytes, or 730 bytes at gzip level 9.
+SHA-256 `d22055da598cd46754aa5b39ecc7bc477a2929dc2edc67299ee636123534b5cc`.
 
 | Records | Operation | Iterations | Indexed (ms) | Array (ms) |
 | ---: | --- | ---: | ---: | ---: |
-| 10,000 | initialize store | 10 | 10.163 | 0.056 |
-| 10,000 | initialize and list IDs | 10 | 8.005 | 0.857 |
-| 10,000 | lookup (5% missing) | 2,000 | 0.069 | 285.194 |
-| 10,000 | point replacement | 500 | 0.077 | 22.074 |
-| 10,000 | batch replacement (500 records) | 16 | 0.863 | 7.260 |
-| 50,000 | initialize store | 10 | 68.955 | 0.081 |
-| 50,000 | initialize and list IDs | 10 | 51.880 | 5.795 |
-| 50,000 | lookup (5% missing) | 2,000 | 0.177 | 1527.834 |
-| 50,000 | point replacement | 500 | 0.157 | 239.549 |
-| 50,000 | batch replacement (500 records) | 16 | 1.350 | 40.810 |
+| 10,000 | initialize store | 10 | 15.875 | 0.069 |
+| 10,000 | initialize and list IDs | 10 | 12.798 | 1.210 |
+| 10,000 | lookup (5% missing) | 2,000 | 0.413 | 44.536 |
+| 10,000 | point replacement | 500 | 0.214 | 23.091 |
+| 10,000 | batch replacement (500 records) | 16 | 1.808 | 7.490 |
+| 50,000 | initialize store | 10 | 82.495 | 0.079 |
+| 50,000 | initialize and list IDs | 10 | 63.324 | 5.877 |
+| 50,000 | lookup (5% missing) | 2,000 | 0.247 | 225.387 |
+| 50,000 | point replacement | 500 | 0.415 | 197.152 |
+| 50,000 | batch replacement (500 records) | 16 | 2.567 | 38.628 |
