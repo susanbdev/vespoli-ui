@@ -198,28 +198,101 @@ See the [baseline](bench/BASELINE.md) for workloads and comparison details.
 
 ### npm publication
 
-The manual [release workflow](../../.github/workflows/publish-state.yml)
-defaults to a dry run. It checks the requested version, runs the package tests,
-packs the build, and exercises the exact archive before the npm command.
+Use `prepare`, `verify`, and `publish` in the manual release workflow.
+Every release starts with a reviewed pull request. A human signer tags the
+merged source, and an environment reviewer approves live publication.
+[Release workflow](../../.github/workflows/publish-state.yml)
 
-npm provenance requires public source. The current GitHub repository is
-private. A maintainer must designate an eligible public release source and
-align the package's repository metadata and workflow with it. An npm scope
-owner must also confirm the package is registered and configure the
-GitHub trusted publisher. If the name is unregistered, npm staged
-publishing supports reserving a new name via a publicly visible placeholder.
-The scope owner must authorize that step and confirm it satisfies the
-repository's keyless OIDC provenance policy. [npm provenance](https://docs.npmjs.com/generating-provenance-statements)
-| [npm staged publishing](https://docs.npmjs.com/staged-publishing)
+#### Owner setup
 
-For a release from `susanbdev/vespoli-ui` when it is eligible, configure
-the publisher with the package maintainer's npm account.
+1. **Release source.** npm provenance requires a public repository. The
+   current source, `susanbdev/vespoli-ui`, is private. Use an owner-approved
+   public release source whose repository URL, workflow gate, and npm
+   publisher configuration all match. A different source needs a reviewed
+   metadata and workflow change. [npm provenance](https://docs.npmjs.com/generating-provenance-statements)
+2. **npm ownership.** Have an npm organization owner for `vespoli` confirm
+   control of the `@vespoli` scope and write access to `@vespoli/state`.
+   Confirm the package is registered. npm requires write
+   access and account 2FA to configure Trusted Publishing. For an
+   unregistered name, an authorized owner can evaluate staged publishing,
+   which creates a public `0.0.0-stage` placeholder. Use a separate staged
+   version so the production version remains available, and confirm the
+   bootstrap satisfies the repository's provenance policy.
+   [npm scope setup](https://docs.npmjs.com/creating-an-organization)
+   | [npm staging](https://docs.npmjs.com/staged-publishing)
+3. **GitHub controls.** Allow branches matching `chore/release/state-v*`
+   and require pull request checks on `main`. For
+   `refs/tags/state/v*`, use an active organization ruleset targeting
+   this repository with the creation restriction and only
+   `OrganizationAdmin` and its `Always` bypass. Use a separate active
+   organization ruleset that prevents updates and deletions with no bypass actors.
+   Configure the `npm-state` environment with a required reviewer,
+   **Prevent self-review**, and administrator bypass disabled. Allow
+   deployments from the explicit branch `main`.
+   [GitHub rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
+   | [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+4. **Release signer.** Store the trusted signer's armored OpenPGP public
+   certificate as the repository variable `STATE_SIGNER_PUBLIC_KEY` and
+   the corresponding fingerprint as `STATE_SIGNER_FINGERPRINT`. Use the
+   signer's local OpenPGP setup for annotated tag signing.
+
+When the source and package are eligible, authorize the GitHub-hosted
+workflow in npm's package settings. Match the repository, workflow
+filename, and environment exactly. With npm 11.19.1, the maintainer can
+also configure it from the CLI. Substitute the reviewed public source if
+it differs from the example.
 
 ```sh
 npm trust github @vespoli/state --repository susanbdev/vespoli-ui \
-  --file publish-state.yml --allow-publish
+  --file publish-state.yml --environment npm-state --allow-publish
 ```
 
-Dispatch the workflow on `main` with the package manifest version. Once
-the dry run and publication prerequisites are verified, dispatch it with
-`dry_run` disabled to publish the verified archive with OIDC provenance.
+Complete the first successful publish within two days of setup to bind the
+trusted publisher to the source repository. Set the repository variable
+`STATE_PUBLICATION_ENABLED` to exactly `true` after the owner approves
+publication and verifies the source, npm publisher, and GitHub controls.
+[npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers)
+
+#### Run a release
+
+1. Dispatch `prepare` on `main` with a `patch`, `minor`, or `major`
+   `bump` and one release note per line in `notes`. The release branch
+   is `chore/release/state-vX.Y.Z`.
+   GitHub's **Allow GitHub Actions to create and approve pull requests**
+   setting permits automatic PR creation. If the owner leaves it off,
+   open the PR from the release branch. For a PR created with the workflow
+   token, use **Approve workflows to run** if GitHub requests it. Review the
+   exact candidate and its performance evidence, then merge after CI succeeds.
+   If `main` advances, close the stale PR and delete its release branch before
+   preparing the same version again.
+   [GitHub workflow approvals](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs)
+2. Wait for the successful `ci` push run on the merged `main` commit.
+   From the signed-off source, have a GitHub settings-authorized operator
+   capture the active tag rules and include the command's proof line in
+   the OpenPGP-signed annotated tag message. These example IDs belong to
+   `susanbdev/vespoli-ui`. Use the authorized source's IDs if it differs.
+
+   ```sh
+   proof=$(node scripts/release/check-rules.mjs snapshot \
+     susanbdev/vespoli-ui 1455515324 355701240 state) &&
+   git -c gpg.format=openpgp tag -s -u "$signer_fingerprint" \
+     -m "@vespoli/state $version" -m "$proof" "state/v$version" "$release_sha" &&
+   git push origin "refs/tags/state/v$version"
+   ```
+
+   Use the package manifest version, merged commit SHA, and authorized
+   signer fingerprint for `version`, `release_sha`, and
+   `signer_fingerprint`. The tag and its proof are immutable.
+3. Dispatch `verify` from `main` with that `version` and the successful
+   `ci_run_id`. Review the archive digest and packed-consumer results. The
+   signed commit must remain the current protected `main` head through
+   verification and publication.
+4. Dispatch `publish` from the same `main` commit with the same inputs
+   and approve the `npm-state` deployment. Check the registry version,
+   archive integrity, and provenance against the release run.
+   [Verify npm provenance](https://docs.npmjs.com/generating-provenance-statements#verifying-provenance-attestations)
+
+To reuse the release scripts for another VUI package, give it a changelog,
+add its version classification to `ci.yml`, and use `publish-<directory>.yml`
+with that package's name, directory, signer, environment, and tag rules. Match
+that workflow filename and environment in npm Trusted Publishing.

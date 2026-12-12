@@ -29,6 +29,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
 
       - name: Select and verify Node.js 24 and Rust
         run: |
@@ -40,6 +41,25 @@ jobs:
           echo 'RUSTUP_TOOLCHAIN=1.100.1' >> "$GITHUB_ENV"
           rustc +1.100.1 --version
           cargo +1.100.1 --version
+
+      - name: Classify and verify state version changes
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          GIT_NO_REPLACE_OBJECTS: '1'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          validator=scripts/release/prepare.mjs
+          if git cat-file -e "$BASE_SHA:$validator"; then
+            git show "$BASE_SHA:$validator" > "$RUNNER_TEMP/verify-state-version.mjs"
+            validator="$RUNNER_TEMP/verify-state-version.mjs"
+          fi
+          branch=()
+          if test -n "$HEAD_BRANCH"; then branch=(--branch "$HEAD_BRANCH"); fi
+          node "$validator" check --package state --base "$BASE_SHA" --head "$HEAD_SHA" "${branch[@]}"
 
       - name: Install locked workspace dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund

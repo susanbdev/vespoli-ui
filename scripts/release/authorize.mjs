@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+function readApi(path) {
+  return JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8" }));
+}
+
+export function verifyPublicationPolicy(settings, read = readApi) {
+  assert.equal(settings.enabled, "true", "The operator has not enabled publication");
+  const path = `repos/${settings.repository}`;
+  const repository = read(path);
+  assert.equal(String(repository.id), settings.repositoryId, "Unexpected release repository ID");
+  assert.equal(repository.full_name, settings.repository, "Unexpected release repository");
+  assert.equal(repository.default_branch, "main", "The default branch must be main");
+  assert.ok(repository.private === false && repository.visibility === "public",
+    "npm provenance requires public source. Keep publication disabled until the operator approves an eligible source.");
+
+  const deployment = `${path}/environments/${encodeURIComponent(settings.environment)}`;
+  const environment = read(deployment);
+  assert.equal(environment.name, settings.environment, "Unexpected npm deployment environment");
+  assert.equal(environment.can_admins_bypass, false, "Disable administrator bypass for the npm environment");
+  assert.ok(environment.protection_rules?.some(({ type, prevent_self_review, reviewers }) =>
+    type === "required_reviewers" && prevent_self_review === true && reviewers?.length > 0),
+  "The npm environment must require an independent reviewer");
+  assert.deepEqual(environment.deployment_branch_policy, {
+    protected_branches: false,
+    custom_branch_policies: true
+  }, "Restrict the npm environment to an explicit branch");
+  const policies = read(`${deployment}/deployment-branch-policies?per_page=100`);
+  assert.equal(policies.total_count, 1, "The npm environment must allow only main");
+  assert.equal(policies.branch_policies?.length, 1, "Missing npm deployment branch policy");
+  const [policy] = policies.branch_policies;
+  assert.ok(policy.name === "main" && policy.type === "branch", "The npm environment must allow only the main branch");
+}
+
+function runScript(script, args) {
+  return execFileSync(process.execPath, [`scripts/release/${script}`, ...args], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"]
+  });
+}
+
+function authorize(operation, env) {
+  assert.ok(operation === "verify" || operation === "publish", "Unknown release operation");
+  const packageName = env.RELEASE_PACKAGE;
+  assert.match(packageName ?? "", /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+  assert.equal(env.GITHUB_EVENT_NAME, "workflow_dispatch");
+  assert.equal(env.GITHUB_REF, "refs/heads/main");
+  assert.equal(env.GITHUB_WORKFLOW_REF,
+    `${env.GITHUB_REPOSITORY}/.github/workflows/publish-${packageName}.yml@refs/heads/main`);
+  assert.match(env.GITHUB_SHA ?? "", /^[a-f0-9]{40}$/);
+  assert.match(env.GITHUB_REPOSITORY ?? "", /^[\w.-]+\/[\w.-]+$/);
+  assert.match(env.RELEASE_PUBLIC_KEY ?? "", /^-----BEGIN PGP PUBLIC KEY BLOCK-----\r?\n/);
+
+  if (operation === "publish") {
+    verifyPublicationPolicy({
+      enabled: env.RELEASE_ENABLED,
+      repository: env.GITHUB_REPOSITORY,
+      repositoryId: env.RELEASE_REPOSITORY_ID,
+      environment: env.RELEASE_ENVIRONMENT
+    });
+  }
+
+  const scratch = mkdtempSync(join(env.RUNNER_TEMP, "release-signer."));
+  try {
+    const certificate = join(scratch, "signer.asc");
+    writeFileSync(certificate, env.RELEASE_PUBLIC_KEY, { mode: 0o600 });
+    const args = [
+      "--repository", env.GITHUB_REPOSITORY,
+      "--prefix", packageName,
+      "--version", env.RELEASE_VERSION,
+      "--commit", env.GITHUB_SHA,
+      "--ci-run-id", env.RELEASE_CI_RUN_ID,
+      "--public-key", certificate,
+      "--fingerprint", env.RELEASE_FINGERPRINT
+    ];
+    if (env.RELEASE_TAG_OBJECT) args.push("--tag-object", env.RELEASE_TAG_OBJECT);
+    const { tagObject } = JSON.parse(runScript("verify-tag.mjs", args));
+    assert.match(tagObject, /^[a-f0-9]{40}$/);
+    runScript("check-rules.mjs", [
+      "verify", env.GITHUB_REPOSITORY, env.RELEASE_REPOSITORY_ID, env.RELEASE_OWNER_ID,
+      packageName, tagObject
+    ]);
+    const main = readApi(`repos/${env.GITHUB_REPOSITORY}/branches/main`);
+    assert.ok(main.name === "main" && main.protected === true && main.commit?.sha === env.GITHUB_SHA,
+      "Protected main advanced during release authorization");
+    if (!env.RELEASE_TAG_OBJECT) appendFileSync(env.GITHUB_OUTPUT, `tag-object=${tagObject}\n`);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    authorize(process.argv[2], process.env);
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

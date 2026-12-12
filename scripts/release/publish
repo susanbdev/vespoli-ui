@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[[ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]]
+[[ "$RELEASE_TAG_OBJECT" =~ ^[a-f0-9]{40}$ ]]
+source_dir="$PWD"
+scratch="$RUNNER_TEMP/vui-release"
+archive="$scratch/artifact/package.tgz"
+node scripts/release/archive.mjs verify "$archive" "$RELEASE_SHA256" "$RELEASE_INTEGRITY"
+node scripts/release/authorize.mjs publish
+
+registry=(node "$source_dir/scripts/release/registry.mjs")
+read_registry() {
+  env -u GH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+    "${registry[@]}" "$1" "$archive" "$RELEASE_VERSION" "$GITHUB_SHA"
+}
+state=$(read_registry preflight)
+case "$state" in
+  verified)
+    echo 'The exact release is already published and verified.'
+    ;;
+  absent)
+    mkdir "$scratch/npm-publish"
+    : > "$scratch/npm-publish/user.npmrc"
+    : > "$scratch/npm-publish/global.npmrc"
+    node scripts/release/archive.mjs verify "$archive" "$RELEASE_SHA256" "$RELEASE_INTEGRITY"
+    node scripts/release/authorize.mjs publish
+    cd "$scratch/npm-publish"
+    if ! node "$source_dir/scripts/release/trusted-npm.mjs" "$archive"; then
+      echo 'npm reported a publish failure. Checking the exact version before allowing a retry.' >&2
+    fi
+    read_registry verify
+    ;;
+  *)
+    echo 'Registry preflight did not authorize publication.' >&2
+    exit 1
+    ;;
+esac

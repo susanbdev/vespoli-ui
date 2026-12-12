@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+
+destination="$RUNNER_TEMP/vui-release-node"
+sh scripts/install-node "$destination"
+export PATH="$destination/bin:$PATH"
+test "$(node --version)" = "$RELEASE_NODE_VERSION"
+test "$(npm --version)" = "$RELEASE_NPM_VERSION"
+printf '%s\n' "$destination/bin" >> "$GITHUB_PATH"

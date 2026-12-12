@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+package_dir="packages/$RELEASE_PACKAGE"
+scratch="$RUNNER_TEMP/vui-release"
+mkdir -p "$scratch/first" "$scratch/second" "$scratch/artifact"
+
+pack() {
+  local output="$1"
+  npm pack "./$package_dir" --ignore-scripts --pack-destination "$output" --json > "$output/npm-pack.json"
+  local filename
+  filename=$(node -p 'require(process.argv[1])[0].filename' "$output/npm-pack.json")
+  [[ "$filename" =~ ^[a-z0-9][a-z0-9.-]*\.tgz$ ]]
+  mv -- "$output/$filename" "$output/package.tgz"
+}
+
+npm ci --ignore-scripts --no-audit --no-fund
+npm --prefix "$package_dir" test
+pack "$scratch/first"
+mv -- "$package_dir/dist" "$scratch/first-dist"
+npm --prefix "$package_dir" run build
+pack "$scratch/second"
+cmp "$scratch/first/package.tgz" "$scratch/second/package.tgz"
+cp -- "$scratch/first/package.tgz" "$scratch/artifact/package.tgz"
+npm --prefix "$package_dir" run test:package -- "$scratch/artifact/package.tgz"
+cmp "$scratch/second/package.tgz" "$scratch/artifact/package.tgz"
+git diff --exit-code HEAD --
+node scripts/release/archive.mjs record "$scratch/artifact/package.tgz"
