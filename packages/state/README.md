@@ -62,8 +62,13 @@ unsubscribe();
 ```
 
 Declare each top-level field in the state factory, including fields whose
-initial value is `undefined`. Object patches are shallow. Replace nested arrays
-and objects, for example `this.items = [...this.items, item]`, to notify React.
+initial value is `undefined`. Object patches are shallow. Replace nested
+values through a top-level assignment, for example
+`this.items = [...this.items, item]`. Treat nested values as immutable after
+passing them to a store. TypeScript exposes nested state and getter results
+as read-only. The runtime freezes the top-level snapshot and shares nested
+references, including binary buffers. Avoid mutation through aliases,
+callbacks, or custom object methods. Copy a nested value before editing it.
 An action or function patch publishes its synchronous writes together. Writes
 after an `await` publish separately unless grouped with another `$patch`. Writes
 made before an action throws are committed. Function patches return their
@@ -73,23 +78,34 @@ handle rejections.
 When an operation and a synchronous subscriber both fail, the caller receives
 an `AggregateError` with the operation error as its `cause` and the first subscriber
 error as its second entry. A single failure is reported directly.
+Subscribers run synchronously. A write from a subscriber starts another
+round after the current one. Subscription changes take effect in the next
+round, and disposal can be called more than once.
 
 ## Isolated stores and SSR
 
+Without a scope, each store definition has one lazy singleton for its lifetime.
 Use a fresh `createStoreScope()` for each server request, test, or independent
 tree. Pass the same scope to hooks and imperative calls within that tree.
-When hydrating, create a client scope and seed it with the same serialized
-initial state before rendering. In React Server Components frameworks, import
-the package from client modules.
+When hydrating, initialize the server and client scopes with the same seed.
+Pass a synchronous initializer to `createStoreScope` for per-request data.
+Load request data before creating the scope and move any SSR seed `$patch`
+calls into the initializer. The scope captures the seed when the initializer
+finishes. Stores created outside an initializer use their state factory for
+the seed. Later writes update the live store, even before the first client
+hydration read. Each
+Suspense boundary reads the seed during hydration and then catches up to the
+live store. In React Server Components frameworks, import the package from
+client modules.
 
 ```tsx
 import { createStoreScope, type StoreScope } from "@vespoli/state";
 import { useCounterStore } from "./counter";
 
 export function createCounterScope(count: number) {
-  const scope = createStoreScope();
-  useCounterStore.getStore(scope).$patch({ count });
-  return scope;
+  return createStoreScope((scope) => {
+    useCounterStore.getStore(scope).$patch({ count });
+  });
 }
 
 export function ScopedCounter({ scope }: { scope: StoreScope }) {
@@ -124,19 +140,23 @@ function CustomerName({ id }: { id: string }) {
 
 Pass an iterable to `createRecordStore` to seed records. Use `get(id)` for
 imperative lookup and `useIds()` or `getIds()` for the insertion-ordered ID
-list. IDs can be strings or numbers. `upsertMany(records)` inserts or
-replaces by ID. The last record wins when a batch repeats an ID. The store
-shallow-freezes each accepted record object, including the reference passed
-by the caller. Pass a new record object for an edit and replace any nested
-values that changed.
-Use `removeMany(ids)` to delete records in batches.
+list. Each record needs its own `id` data property with a string or finite
+number value. `upsertMany(records)` inserts or replaces by ID, and the last
+record wins for duplicate IDs. The store shallow-freezes each accepted object
+in place. Pass a new record object for edits and replace any nested values
+that changed. A failed iterable or invalid record leaves the index unchanged.
+Use `removeMany(ids)` to delete records in batches. Both operations publish
+the complete batch before notifying rows or ID-list subscribers.
 
 For long tables, use the ID list to render a page or visible window, then
 subscribe each visible row with `useRecord(id)`. Batch insertions and
 deletions so the ID snapshot only needs to rebuild once per batch. Each
 collection is an in-memory instance. For server rendering, create one per
-request and seed the client with the same records in the same order before
-hydration.
+request and pass the same records in the same order to the client
+`createRecordStore(initial)` call. Move seed records supplied by an early
+`upsertMany` into that constructor call. In the browser, the store retains
+original values for changed seed records and the original ID order for delayed
+boundaries, for the life of that instance. Unmounted rows release their subscriptions.
 
 Run `npm --prefix packages/state run bench:records` to measure workloads
 with 10,000 and 50,000 records. [Record benchmarks](bench/RECORDS.md)

@@ -13,9 +13,7 @@ function Counter({ label, scope }: { label: string; scope: StoreScope }) {
 }
 
 function createCounterScope(count: number) {
-  const scope = createStoreScope();
-  useCounter.getStore(scope).$patch({ count });
-  return scope;
+  return createStoreScope((scope) => { useCounter.getStore(scope).$patch({ count }); });
 }
 
 export function ScopedCounters() {

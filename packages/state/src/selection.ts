@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 type SnapshotSource<S> = {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => S;
+  getServerSnapshot: () => S;
 };
 
 export function useSelection<S, T>(
@@ -11,13 +12,12 @@ export function useSelection<S, T>(
   equal: (left: T, right: T) => boolean
 ): T {
   const committed = useRef<{ value: T } | undefined>(undefined);
-  const read = useMemo(() => {
+  const [read, readServer] = useMemo(() => {
     let hasSnapshot = false;
     let snapshot: S;
     let selection: T;
 
-    return () => {
-      const next = source.getSnapshot();
+    function selectSnapshot(next: S): T {
       if (hasSnapshot && Object.is(snapshot, next)) return selection;
 
       const value = select(next);
@@ -30,9 +30,13 @@ export function useSelection<S, T>(
       snapshot = next;
       hasSnapshot = true;
       return selection;
-    };
+    }
+    return [
+      () => selectSnapshot(source.getSnapshot()),
+      () => selectSnapshot(source.getServerSnapshot())
+    ] as const;
   }, [source, select, equal]);
-  const value = useSyncExternalStore(source.subscribe, read, read);
+  const value = useSyncExternalStore(source.subscribe, read, readServer);
   useEffect(() => {
     committed.current = { value };
   }, [value]);
