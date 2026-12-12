@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { bumpVersion, checkRelease, prepareRelease } from "../scripts/release/prepare.mjs";
+
+const manifestPath = "packages/state/package.json";
+const changelogPath = "packages/state/CHANGELOG.md";
+const originalLog = "# Changelog\n\n## [0.1.0]\n\n- Initial state package.\n";
+const manifest = { name: "@vespoli/state", version: "0.1.0", description: "Stores." };
+
+function fixture(t: TestContext, log = true) {
+  const output = join(import.meta.dirname, "../packages/state/dist");
+  mkdirSync(output, { recursive: true });
+  const repo = mkdtempSync(join(output, "release-test-"));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+
+  function git(...args: string[]) {
+    return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
+  }
+  function commit() {
+    git("add", ".");
+    git("-c", "user.name=Release Test", "-c", "user.email=release@example.invalid",
+      "commit", "--quiet", "--no-gpg-sign", "-m", "Release fixture");
+    return git("rev-parse", "HEAD");
+  }
+  function write(file: string, value: string) {
+    writeFileSync(join(repo, file), value);
+  }
+
+  mkdirSync(join(repo, "packages/state"), { recursive: true });
+  git("init", "--quiet");
+  write(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+  if (log) write(changelogPath, originalLog);
+  const base = commit();
+  return { repo, base, git, commit, write };
+}
+
+test("increments one stable SemVer level exactly", () => {
+  assert.equal(bumpVersion("0.1.0", "patch"), "0.1.1");
+  assert.equal(bumpVersion("2.9.15", "minor"), "2.10.0");
+  assert.equal(bumpVersion("2.9.15", "major"), "3.0.0");
+  for (const value of ["v1.2.3", "01.2.3", "1.2.3\n", "1.2.3-beta", "1.2.3+build", "1.2", "9007199254740992.0.1"]) {
+    assert.throws(() => bumpVersion(value, "patch"));
+  }
+  assert.throws(() => bumpVersion("1.2.3", "invented"), /Choose patch, minor, or major/);
+  assert.throws(() => bumpVersion("1.2.9007199254740991", "patch"), /safe integer range/);
+});
+
+test("prepares two release files and validates the release PR and merged revision", (t) => {
+  const context = fixture(t);
+  const notes = "Improve the state runtime.\r\n- Document use of record collections.\r\n";
+  const release = prepareRelease({ ...context, bump: "minor", notes });
+  assert.deepEqual(release, {
+    release: true, version: "0.2.0", tag: "state/v0.2.0",
+    branch: "chore/release/state-v0.2.0", bump: "minor"
+  });
+  assert.equal(context.git("diff", "--name-only"), changelogPath + "\n" + manifestPath);
+  assert.deepEqual(JSON.parse(readFileSync(join(context.repo, manifestPath), "utf8")), {
+    ...manifest, version: "0.2.0"
+  });
+  assert.equal(readFileSync(join(context.repo, changelogPath), "utf8"),
+    "# Changelog\n\n## [0.2.0]\n\n- Improve the state runtime.\n- Document use of record collections.\n\n" +
+    originalLog.slice("# Changelog\n\n".length));
+  assert.throws(() => prepareRelease({ ...context, bump: "patch", notes }), /clean checkout/);
+  const head = context.commit();
+  assert.deepEqual(checkRelease({ ...context, head, branch: release.branch }), release);
+  assert.deepEqual(checkRelease({ ...context, head }), release);
+  assert.throws(() => checkRelease({ ...context, head, branch: "feature/state" }), /Expected release branch/);
+  assert.throws(() => checkRelease({ ...context, head: "HEAD" }), /full Git commit ID/);
+});
+
+test("checks an initial changelog adoption and ordinary package changes", (t) => {
+  const context = fixture(t, false);
+  context.write(changelogPath, originalLog);
+  const adopted = context.commit();
+  assert.deepEqual(checkRelease({ ...context, head: adopted, branch: "chore/state-pipeline" }),
+    { release: false, adoptedChangelog: true });
+
+  context.write(manifestPath, JSON.stringify({ ...manifest, description: "Updated description" }, null, 2) + "\n");
+  const ordinary = context.commit();
+  assert.deepEqual(checkRelease({ ...context, base: adopted, head: ordinary, branch: "feature/docs" }),
+    { release: false });
+  assert.throws(() => checkRelease({ ...context, base: adopted, head: ordinary, branch: "chore/release/state-v0.1.1" }),
+    /release branch must advance/);
+
+  context.write(changelogPath, originalLog.replace("Initial", "Changed"));
+  const changed = context.commit();
+  assert.throws(() => checkRelease({ ...context, base: adopted, head: changed }), /require a version bump/);
+});
+
+test("rejects skipped versions, altered manifest fields, and release side edits", (t) => {
+  const context = fixture(t);
+  const version = "0.1.1";
+  const end = originalLog.slice("# Changelog\n\n".length);
+  context.write(manifestPath, JSON.stringify({ ...manifest, version: "0.1.3" }, null, 2) + "\n");
+  context.write(changelogPath, "# Changelog\n\n## [0.1.3]\n\n- Change.\n\n" + end);
+  const skipped = context.commit();
+  assert.throws(() => checkRelease({ ...context, head: skipped }), /exact patch, minor, or major/);
+
+  context.write(manifestPath, JSON.stringify({ ...manifest, version, description: "Unexpected" }, null, 2) + "\n");
+  context.write(changelogPath, "# Changelog\n\n## [0.1.1]\n\n- Change.\n\n" + end);
+  const manifestEdit = context.commit();
+  assert.throws(() => checkRelease({ ...context, head: manifestEdit }), /Only the package version/);
+
+  context.write(manifestPath, JSON.stringify({ ...manifest, version }, null, 2) + "\n");
+  context.write("unrelated.md", "Extra change.\n");
+  const unrelated = context.commit();
+  assert.throws(() => checkRelease({ ...context, head: unrelated }), /may change only/);
+});
+
+test("requires the current protected base and exact changelog history", (t) => {
+  const context = fixture(t);
+  prepareRelease({ ...context, bump: "patch", notes: "Release notes." });
+  const release = context.commit();
+  context.write(changelogPath, readFileSync(join(context.repo, changelogPath), "utf8").replace("Initial", "Edited"));
+  const changedHistory = context.commit();
+  assert.throws(() => checkRelease({ ...context, head: changedHistory }), /Preserve the existing changelog history/);
+
+  context.git("checkout", "--quiet", "--detach", context.base);
+  context.write("README.md", "Main advanced.\n");
+  const advanced = context.commit();
+  assert.throws(() => checkRelease({ ...context, base: advanced, head: release }), /current protected base/);
+});
+
+test("rejects missing and malformed notes before touching release metadata", (t) => {
+  const context = fixture(t);
+  for (const notes of ["\n ", "line\0control", "non-ASCII \u00e9"]) {
+    assert.throws(() => prepareRelease({ ...context, bump: "patch", notes }), /release note|Release notes/);
+  }
+  assert.equal(context.git("status", "--porcelain=v1"), "");
+});

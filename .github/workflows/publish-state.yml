@@ -1,78 +1,144 @@
-name: Publish @vespoli/state
+name: Release @vespoli/state
 
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: Version of @vespoli/state to publish
+      operation:
+        description: Prepare a release PR, verify a signed release, or authorize publication
+        type: choice
+        options: [prepare, verify, publish]
+        default: verify
         required: true
+      bump:
+        description: SemVer classification for prepare
+        type: choice
+        options: [none, patch, minor, major]
+        default: none
+      notes:
+        description: Release notes for prepare, one change per line
         type: string
-      dry_run:
-        description: Verify the release archive without publishing it
-        type: boolean
-        default: true
+      version:
+        description: Manifest version for verify or publish
+        type: string
+      ci_run_id:
+        description: Successful main push CI run ID for the signed commit
+        type: string
 
 permissions:
   contents: read
 
+env:
+  RELEASE_PACKAGE: state
+  RELEASE_NAME: '@vespoli/state'
+  RELEASE_REPOSITORY_ID: '1455515324'
+  RELEASE_OWNER_ID: '355701240'
+  RELEASE_ENVIRONMENT: npm-state
+  RELEASE_OPERATION: ${{ inputs.operation }}
+  RELEASE_VERSION: ${{ inputs.version }}
+  RELEASE_CI_RUN_ID: ${{ inputs.ci_run_id }}
+  RELEASE_NODE_VERSION: v24.22.3
+  RELEASE_NPM_VERSION: '11.19.1'
+  GIT_NO_REPLACE_OBJECTS: '1'
+
 jobs:
-  publish:
-    if: github.repository == 'susanbdev/vespoli-ui' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+  prepare:
+    if: github.repository == 'susanbdev/vespoli-ui' && github.ref == 'refs/heads/main' && inputs.operation == 'prepare'
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
+    concurrency:
+      group: release-prepare-state
+      cancel-in-progress: false
     permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install pinned Node and npm
+        run: sh scripts/release/install-node
+      - name: Prepare the classified release pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_BUMP: ${{ inputs.bump }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+        run: bash scripts/release/open-pr
+
+  artifact:
+    if: github.repository == 'susanbdev/vespoli-ui' && github.ref == 'refs/heads/main' && (inputs.operation == 'verify' || inputs.operation == 'publish')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tag-object: ${{ steps.authorization.outputs.tag-object }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+      id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned Node and npm
+        run: sh scripts/release/install-node
+      - name: Verify the owner-signed tag and exact CI
+        id: authorization
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PUBLIC_KEY: ${{ vars.STATE_SIGNER_PUBLIC_KEY }}
+          RELEASE_FINGERPRINT: ${{ vars.STATE_SIGNER_FINGERPRINT }}
+          RELEASE_ENABLED: ${{ vars.STATE_PUBLICATION_ENABLED }}
+        run: node scripts/release/authorize.mjs "$RELEASE_OPERATION"
+      - name: Build, reproduce and test the archive
+        id: pack
+        run: bash scripts/release/pack
+      - name: Retain the tested archive
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: state-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vui-release/artifact/package.tgz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    if: github.repository == 'susanbdev/vespoli-ui' && github.ref == 'refs/heads/main' && inputs.operation == 'publish'
+    needs: artifact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: npm-publish-state
+      cancel-in-progress: false
+    environment: npm-state
+    permissions:
+      actions: read
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
-
-      - name: Install the pinned Node toolchain
-        run: |
-          sh scripts/install-node "$RUNNER_TEMP/state-node"
-          echo "$RUNNER_TEMP/state-node/bin" >> "$GITHUB_PATH"
-
-      - name: Verify source visibility for publication
-        if: ${{ !inputs.dry_run }}
-        run: |
-          node -e '
-            const { repository } = require(process.env.GITHUB_EVENT_PATH);
-            if (repository?.private !== false) {
-              console.error("npm provenance requires a public source repository. Use dry_run to verify an archive from this checkout.");
-              process.exitCode = 1;
-            }
-          '
-
-      - name: Verify the version and build the state package
+      - name: Install pinned Node and npm
+        run: sh scripts/release/install-node
+      - name: Fetch the exact tested archive
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.artifact.outputs.id }}
+          path: ${{ runner.temp }}/vui-release/artifact
+      - name: Verify the artifact, publish through OIDC and verify the registry
         env:
-          RELEASE_VERSION: ${{ inputs.version }}
-        run: |
-          node scripts/require-node.mjs
-          test "$(node -p 'require("./packages/state/package.json").version')" = "$RELEASE_VERSION"
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm --prefix packages/state test
-
-      - name: Pack and test the release archive
-        id: archive
-        run: |
-          npm pack ./packages/state --ignore-scripts --pack-destination "$RUNNER_TEMP" --json > "$RUNNER_TEMP/state-pack.json"
-          filename=$(node -p 'require(process.argv[1])[0].filename' "$RUNNER_TEMP/state-pack.json")
-          archive="$RUNNER_TEMP/$filename"
-          npm --prefix packages/state run test:package -- "$archive"
-          sha256sum "$archive"
-          echo "path=$archive" >> "$GITHUB_OUTPUT"
-
-      - name: Preview npm publication
-        if: inputs.dry_run
-        env:
-          ARCHIVE: ${{ steps.archive.outputs.path }}
-        run: |
-          unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
-          npm publish "$ARCHIVE" --dry-run --ignore-scripts --access public
-
-      - name: Publish using npm Trusted Publishing
-        if: ${{ !inputs.dry_run }}
-        env:
-          ARCHIVE: ${{ steps.archive.outputs.path }}
-        run: npm publish "$ARCHIVE" --ignore-scripts --access public --provenance
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PUBLIC_KEY: ${{ vars.STATE_SIGNER_PUBLIC_KEY }}
+          RELEASE_FINGERPRINT: ${{ vars.STATE_SIGNER_FINGERPRINT }}
+          RELEASE_ENABLED: ${{ vars.STATE_PUBLICATION_ENABLED }}
+          RELEASE_TAG_OBJECT: ${{ needs.artifact.outputs.tag-object }}
+          RELEASE_SHA256: ${{ needs.artifact.outputs.sha256 }}
+          RELEASE_INTEGRITY: ${{ needs.artifact.outputs.integrity }}
+        run: bash scripts/release/publish

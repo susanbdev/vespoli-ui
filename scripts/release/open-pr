@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+main=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq 'select(.protected == true) | .commit.sha')
+[[ "$main" == "$GITHUB_SHA" ]] || { echo 'Dispatch from the current protected main branch.' >&2; exit 1; }
+[[ -n "$RELEASE_NOTES" ]] || { echo 'Release notes are required.' >&2; exit 1; }
+scratch=$(mktemp -d "$RUNNER_TEMP/release-pr.XXXXXX")
+printf '%s\n' "$RELEASE_NOTES" > "$scratch/notes"
+node scripts/release/prepare.mjs prepare --package "$RELEASE_PACKAGE" --base "$main" \
+  --bump "$RELEASE_BUMP" --notes-file "$scratch/notes" > "$scratch/plan.json"
+branch=$(node -p 'require(process.argv[1]).branch' "$scratch/plan.json")
+version=$(node -p 'require(process.argv[1]).version' "$scratch/plan.json")
+[[ "$branch" == "chore/release/$RELEASE_PACKAGE-v$version" ]]
+git add -- "packages/$RELEASE_PACKAGE/package.json" "packages/$RELEASE_PACKAGE/CHANGELOG.md"
+git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+  -c commit.gpgsign=false commit -m "Release $RELEASE_NAME $version"
+
+# The short-lived workflow credential is used only for the release branch.
+remote_git() { git -c credential.helper= -c 'credential.helper=!gh auth git-credential' "$@"; }
+if remote_git ls-remote --exit-code origin "refs/heads/$branch" > "$scratch/branch"; then
+  remote_git fetch --no-tags origin "refs/heads/$branch"
+  [[ "$(git rev-parse 'FETCH_HEAD^')" == "$main" ]]
+  git diff --exit-code HEAD FETCH_HEAD --
+else
+  status=$?
+  [[ "$status" == 2 ]] || exit "$status"
+  remote_git push origin "HEAD:refs/heads/$branch"
+fi
+
+pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --state open --json url --jq '.[0].url // empty')
+if [[ -z "$pr" ]]; then
+  printf 'SemVer bump is **%s**.\n\nSee the package changelog for release notes.\n' "$RELEASE_BUMP" > "$scratch/body"
+  gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+    --title "Release $RELEASE_NAME $version" --body-file "$scratch/body"
+else
+  printf '%s\n' "$pr"
+fi
