@@ -10,10 +10,11 @@
     "packages/lifecycle",
     "packages/data",
     "packages/contracts",
+    "packages/state",
     "packages/docs"
   ],
   "scripts": {
-    "build": "node --experimental-strip-types scripts/build.ts",
+    "build": "node --experimental-strip-types scripts/build.ts && npm run build --workspace @vespoli/state",
     "fonts:import": "node --import ./scripts/require-node.mjs --experimental-strip-types scripts/vui-fonts.ts",
     "contracts:check": "node --import ./scripts/require-node.mjs --experimental-strip-types scripts/check-contracts.ts",
     "docs:build": "node --import ./scripts/require-node.mjs --experimental-strip-types scripts/build-docs.ts",
@@ -23,7 +24,7 @@
     "test:unit": "node --import ./scripts/require-node.mjs --experimental-strip-types --import ./bench/register-react.ts --test tests/*.test.ts",
     "test:runtime": "node --import ./scripts/require-node.mjs --experimental-strip-types --test tests/runtime/*.test.ts",
     "test:browser": "node --import ./scripts/require-node.mjs --experimental-strip-types tests/browser/run-browser-tests.ts",
-    "test": "node --experimental-strip-types scripts/build.ts && node --experimental-strip-types --import ./bench/register-react.ts --test tests/*.test.ts && node --experimental-strip-types --test tests/runtime/*.test.ts",
+    "test": "node --experimental-strip-types scripts/build.ts && node --experimental-strip-types --import ./bench/register-react.ts --test tests/*.test.ts && node --experimental-strip-types --test tests/runtime/*.test.ts && npm test --workspace @vespoli/state",
     "bench": "node --import ./scripts/require-node.mjs --experimental-strip-types bench/run-bench.ts",
     "bench:competitive": "node --import ./scripts/require-node.mjs --experimental-strip-types bench/competitive/run-competitive.ts",
     "benchmarks:refresh": "node --import ./scripts/require-node.mjs scripts/refresh-benchmarks.mjs",

@@ -96,4 +96,7 @@ node --experimental-strip-types "$REPO_ROOT/tests/browser/run-browser-tests.ts"
 node --experimental-strip-types "$REPO_ROOT/tests/browser/run-package-tests.ts"
 node --experimental-strip-types "$REPO_ROOT/bench/agent-dx/run-agent-dx.ts"
 
+echo "==> Standalone React state package"
+npm --prefix "$REPO_ROOT" test --workspace @vespoli/state
+
 echo "ALL 7 ARCHITECTURAL LAWS & V1 VERIFICATION GATES PASSED."

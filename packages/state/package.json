@@ -1,0 +1,44 @@
+{
+  "name": "@vespoli/state",
+  "version": "0.1.0",
+  "description": "Small, provider-free React state stores with Pinia-style state, getters, and actions.",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/susanbdev/vespoli-ui.git",
+    "directory": "packages/state"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./records": {
+      "types": "./dist/records.d.ts",
+      "default": "./dist/records.js"
+    }
+  },
+  "files": ["dist/index.js", "dist/index.d.ts", "dist/store.d.ts", "dist/records.js", "dist/records.d.ts"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && esbuild src/index.ts src/records.ts --bundle --minify --format=esm --target=es2022 --external:react --outdir=dist",
+    "test": "npm run build && npm run test:unit && npm run test:e2e",
+    "test:unit": "tsc --noEmit --target ES2022 --module NodeNext --strict --skipLibCheck test/types.ts test/records-types.ts && node --test test/*.test.ts",
+    "test:e2e": "node --test test/*.e2e.ts",
+    "test:package": "sh test/package.sh",
+    "bench": "npm run build && node bench/run.ts",
+    "bench:records": "npm run build && node bench/records.ts",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "keywords": ["react", "state", "store", "pinia"]
+}
