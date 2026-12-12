@@ -79,8 +79,12 @@ error as its second entry. A single failure is reported directly.
 Use a fresh `createStoreScope()` for each server request, test, or independent
 tree. Pass the same scope to hooks and imperative calls within that tree.
 When hydrating, create a client scope and seed it with the same serialized
-initial state before rendering. In React Server Components frameworks, import
-the package from client modules.
+initial state before rendering. The first hydration read pins that store's
+seed for later Suspense boundaries. Updates after that read go to the live
+store and reach a delayed boundary once it hydrates. If a store is used only
+in a delayed boundary, start external writes after its first hydration read
+or subscribe to the same store in the eager tree. In React Server Components
+frameworks, import the package from client modules.
 
 ```tsx
 import { createStoreScope, type StoreScope } from "@vespoli/state";
@@ -128,7 +132,8 @@ list. IDs can be strings or numbers. `upsertMany(records)` inserts or
 replaces by ID. The last record wins when a batch repeats an ID. The store
 shallow-freezes each accepted record object, including the reference passed
 by the caller. Pass a new record object for an edit and replace any nested
-values that changed.
+values that changed. A retained record whose ID changed while the iterable
+was consumed fails the batch before any records are written.
 Use `removeMany(ids)` to delete records in batches.
 
 For long tables, use the ID list to render a page or visible window, then
@@ -136,7 +141,9 @@ subscribe each visible row with `useRecord(id)`. Batch insertions and
 deletions so the ID snapshot only needs to rebuild once per batch. Each
 collection is an in-memory instance. For server rendering, create one per
 request and seed the client with the same records in the same order before
-hydration.
+hydration. The first hydration read from either record hook pins the
+collection's seed for delayed boundaries. The store retains the original
+values of changed records and the original ID list for those reads.
 
 Run `npm --prefix packages/state run bench:records` to measure workloads
 with 10,000 and 50,000 records. [Record benchmarks](bench/RECORDS.md)

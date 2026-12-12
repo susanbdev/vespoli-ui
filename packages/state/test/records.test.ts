@@ -106,6 +106,73 @@ test("rejects invalid record IDs before applying a batch", () => {
   assert.equal(Object.isFrozen(addition), false);
 });
 
+test("rejects reusable or changed IDs before freezing or inserting records", () => {
+  const existing = { id: 1, label: "first" };
+  const store = createRecordStore<Row>([existing]);
+  const ids = store.getIds();
+  const ingest = [
+    (rows: Iterable<Row>) => createRecordStore(rows),
+    (rows: Iterable<Row>) => store.upsertMany(rows)
+  ];
+
+  for (const apply of ingest) {
+    for (const reuse of [false, true]) {
+      const changed = { id: 2, label: "changed" };
+      const unaffected = { id: 4, label: "unaffected" };
+      function* rows() {
+        yield unaffected;
+        yield changed;
+        changed.id = 3;
+        if (reuse) yield changed;
+      }
+
+      assert.throws(() => apply(rows()), /Record ID changed/);
+      assert.equal(Object.isFrozen(changed), false);
+      assert.equal(Object.isFrozen(unaffected), false);
+      assert.equal(store.get(1), existing);
+      assert.equal(store.get(2), undefined);
+      assert.equal(store.get(3), undefined);
+      assert.equal(store.get(4), undefined);
+      assert.equal(store.getIds(), ids);
+    }
+  }
+});
+
+test("validates the retained record when a batch repeats an ID", () => {
+  const discarded = { id: 1, label: "discarded" };
+  const retained = { id: 1, label: "retained" };
+  function* rows() {
+    yield discarded;
+    yield retained;
+    discarded.id = 2;
+  }
+
+  const store = createRecordStore(rows());
+  assert.deepEqual(store.getIds(), [1]);
+  assert.equal(store.get(1), retained);
+  assert.equal(Object.isFrozen(retained), true);
+  assert.equal(Object.isFrozen(discarded), false);
+});
+
+test("accepts equivalent numeric IDs under Map key semantics", () => {
+  const zero = { id: -0, label: "zero" };
+  const nan = { id: NaN, label: "NaN" };
+  function* rows() {
+    yield zero;
+    zero.id = 0;
+    yield zero;
+    yield nan;
+  }
+
+  const store = createRecordStore(rows());
+  const ids = store.getIds();
+  store.upsertMany([zero, nan]);
+  assert.deepEqual(ids, [0, NaN]);
+  assert.equal(store.getIds(), ids);
+  assert.equal(store.get(-0), zero);
+  assert.equal(store.get(NaN), nan);
+});
+
 test("a record that cannot be frozen leaves store state unchanged", () => {
   const first = { id: 1, label: "first" };
   const blocked = new Proxy({ id: 2, label: "blocked" }, {

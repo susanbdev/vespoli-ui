@@ -21,13 +21,20 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<T>):
 
   function collectRecords(input?: Iterable<T>): Map<Id, Readonly<T>> {
     const collected = new Map<Id, Readonly<T>>();
-    if (input) {
-      for (const record of input) {
-        const id = record?.id;
-        if (typeof id !== "string" && typeof id !== "number") {
-          throw new TypeError("Record IDs must be strings or numbers");
-        }
-        collected.set(id, record);
+    if (!input) return collected;
+
+    for (const record of input) {
+      const id = record?.id;
+      if (typeof id !== "string" && typeof id !== "number") {
+        throw new TypeError("Record IDs must be strings or numbers");
+      }
+      collected.set(id, record);
+    }
+    // Iterators can reuse records or mutate them after yielding.
+    for (const [original, record] of collected) {
+      const current = record.id;
+      if (current !== original && !(Number.isNaN(current) && Number.isNaN(original))) {
+        throw new TypeError("Record ID changed while reading the input");
       }
     }
     return collected;
@@ -40,6 +47,8 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<T>):
   const pending = new Set<Channel>();
   let delivering: Set<Subscription> | undefined;
   let cachedIds: readonly Id[] | undefined;
+  let hydrationRecords: Map<Id, Readonly<T> | undefined> | undefined;
+  let hydrationIds: readonly Id[] | undefined;
 
   function subscribe(channel: Channel, listener: Listener, close?: () => void): () => void {
     const entry = { listener };
@@ -102,14 +111,27 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<T>):
     return cachedIds ??= Object.freeze([...records.keys()]);
   }
 
+  function getServerRecord(id: Id): Readonly<T> | undefined {
+    if (typeof window === "undefined") return get(id);
+    const original = hydrationRecords ??= new Map();
+    return original.has(id) ? original.get(id) : get(id);
+  }
+
+  function getServerIds(): readonly Id[] {
+    if (typeof window === "undefined") return getIds();
+    hydrationRecords ??= new Map();
+    return hydrationIds ??= getIds();
+  }
+
   function useRecord(id: Id): Readonly<T> | undefined {
     const listen = useCallback((listener: Listener) => subscribeRecord(id, listener), [id, subscribeRecord]);
     const read = useCallback(() => get(id), [id, get]);
-    return useSyncExternalStore(listen, read, read);
+    const readServer = useCallback(() => getServerRecord(id), [id, getServerRecord]);
+    return useSyncExternalStore(listen, read, readServer);
   }
 
   function useIds(): readonly Id[] {
-    return useSyncExternalStore(subscribeIds, getIds, getIds);
+    return useSyncExternalStore(subscribeIds, getIds, getServerIds);
   }
 
   function upsertMany(input: Iterable<T>): void {
@@ -122,6 +144,11 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<T>):
     for (const [id, record] of updates) {
       const previous = records.get(id);
       if (previous === record) continue;
+      if (hydrationRecords) {
+        // Remember the first value for each changed ID without copying the index.
+        if (!hydrationRecords.has(id)) hydrationRecords.set(id, previous);
+        if (previous === undefined) hydrationIds ??= getIds();
+      }
       if (previous === undefined) membershipChanged = true;
       records.set(id, record);
       queue(recordChannels.get(id));
@@ -133,7 +160,14 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<T>):
     const ids = new Set(input);
     let membershipChanged = false;
     for (const id of ids) {
-      if (!records.delete(id)) continue;
+      const previous = records.get(id);
+      if (previous === undefined) continue;
+      if (hydrationRecords) {
+        hydrationIds ??= getIds();
+        if (!hydrationRecords.has(id)) hydrationRecords.set(id, previous);
+        else if (hydrationRecords.get(id) === undefined) hydrationRecords.delete(id);
+      }
+      records.delete(id);
       membershipChanged = true;
       queue(recordChannels.get(id));
     }

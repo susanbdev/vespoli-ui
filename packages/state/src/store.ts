@@ -47,6 +47,7 @@ export function createStore<S extends object, G extends Getters<S>, A extends Ac
   let delivering: Set<Subscription<S>> | undefined;
   let viewedState: Readonly<S> | undefined;
   let view: StoreSnapshot<S, G, A>;
+  let hydrationView: StoreSnapshot<S, G, A> | undefined;
   const getterValues = new WeakMap<object, Map<string, unknown>>();
 
   function subscribe(listener: Listener<S>): () => void {
@@ -211,5 +212,11 @@ export function createStore<S extends object, G extends Getters<S>, A extends Ac
     return view;
   }
 
-  return { store, getSnapshot, subscribe };
+  function getServerSnapshot(): StoreSnapshot<S, G, A> {
+    if (typeof window === "undefined") return getSnapshot();
+    // Keep the seeded view for boundaries that hydrate after later writes.
+    return hydrationView ??= getSnapshot();
+  }
+
+  return { store, getSnapshot, getServerSnapshot, subscribe };
 }
