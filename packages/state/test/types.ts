@@ -1,7 +1,10 @@
 import { createStoreScope, defineStore } from "@vespoli/state";
 
 const useCounter = defineStore("counter", {
-  state: () => ({ count: 0, label: "", nested: { count: 0 }, values: [1], lookup: new Map<string, number>() }),
+  state: () => ({
+    count: 0, label: "", nested: { count: 0 }, values: [1],
+    lookup: new Map<string, number>(), bytes: new Uint8Array([1])
+  }),
   getters: {
     double: (state) => state.count * 2,
     valuesCopy: (state) => [...state.values],
@@ -21,6 +24,9 @@ const useCounter = defineStore("counter", {
     replace() {
       this.nested = { ...this.nested, count: 1 };
       this.values = [...this.values, 2];
+      const bytes = this.bytes.slice();
+      bytes.set([2]);
+      this.bytes = bytes;
       // @ts-expect-error Actions replace nested values.
       this.nested.count++;
       // @ts-expect-error Published maps expose a readonly interface.
@@ -54,6 +60,10 @@ function useExample() {
   whole.valuesCopy.push(4);
   // @ts-expect-error Snapshot state includes nested readonly fields.
   whole.$state.nested.count++;
+  // @ts-expect-error Published typed arrays expose a readonly view.
+  whole.$state.bytes.set([2]);
+  // @ts-expect-error Subarrays share the underlying buffer.
+  whole.$state.bytes.subarray(0).fill(2);
   // @ts-expect-error Subscribers must be synchronous.
   whole.$subscribe(async (state) => state.count);
   // @ts-expect-error Scope initializers must be synchronous.

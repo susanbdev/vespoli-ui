@@ -67,7 +67,8 @@ values through a top-level assignment, for example
 `this.items = [...this.items, item]`. Treat nested values as immutable after
 passing them to a store. TypeScript exposes nested state and getter results
 as read-only. The runtime freezes the top-level snapshot and shares nested
-references, so the same rule applies to JavaScript and custom objects.
+references, including binary buffers. Avoid mutation through aliases,
+callbacks, or custom object methods. Copy a nested value before editing it.
 An action or function patch publishes its synchronous writes together. Writes
 after an `await` publish separately unless grouped with another `$patch`. Writes
 made before an action throws are committed. Function patches return their
@@ -88,10 +89,11 @@ Use a fresh `createStoreScope()` for each server request, test, or independent
 tree. Pass the same scope to hooks and imperative calls within that tree.
 When hydrating, initialize the server and client scopes with the same seed.
 Pass a synchronous initializer to `createStoreScope` for per-request data.
-Load request data before creating the scope. The scope captures the seed
-when the initializer finishes. Stores created
-outside an initializer use their state factory for the seed. Later writes
-update the live store, even before the first client hydration read. Each
+Load request data before creating the scope and move any SSR seed `$patch`
+calls into the initializer. The scope captures the seed when the initializer
+finishes. Stores created outside an initializer use their state factory for
+the seed. Later writes update the live store, even before the first client
+hydration read. Each
 Suspense boundary reads the seed during hydration and then catches up to the
 live store. In React Server Components frameworks, import the package from
 client modules.
@@ -151,10 +153,10 @@ subscribe each visible row with `useRecord(id)`. Batch insertions and
 deletions so the ID snapshot only needs to rebuild once per batch. Each
 collection is an in-memory instance. For server rendering, create one per
 request and pass the same records in the same order to the client
-`createRecordStore(initial)` call. That initial collection supplies the
-hydration seed. In the browser, the store retains original values for changed
-seed records and the original ID order for delayed boundaries, for the life
-of that instance. Unmounted rows release their subscriptions.
+`createRecordStore(initial)` call. Move seed records supplied by an early
+`upsertMany` into that constructor call. In the browser, the store retains
+original values for changed seed records and the original ID order for delayed
+boundaries, for the life of that instance. Unmounted rows release their subscriptions.
 
 Run `npm --prefix packages/state run bench:records` to measure workloads
 with 10,000 and 50,000 records. [Record benchmarks](bench/RECORDS.md)

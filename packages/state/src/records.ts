@@ -27,17 +27,19 @@ function checkId(id: unknown): asserts id is string | number {
   }
 }
 
-function readId(record: KeyedRecord): KeyedRecord["id"] {
+function readId(record: KeyedRecord): unknown {
   const property = record == null ? undefined : Object.getOwnPropertyDescriptor(record, "id");
   if (!property || !Object.hasOwn(property, "value")) {
     throw new TypeError("Records must have their own ID data property");
   }
-  const id: unknown = property.value;
-  checkId(id);
-  return id;
+  return property.value;
 }
 
-function freezeRecord(id: KeyedRecord["id"], record: KeyedRecord): void {
+function validateRecord(record: KeyedRecord, id: KeyedRecord["id"]): void {
+  if (readId(record) !== id) throw new TypeError("Record ID changed while reading the input");
+}
+
+function freezeRecord(record: KeyedRecord, id: KeyedRecord["id"]): void {
   Object.freeze(record);
   if (readId(record) !== id) throw new TypeError("Record ID changed while freezing the input");
 }
@@ -49,19 +51,17 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<Reco
   function collectRecords(input: Iterable<RecordInput<T>>): Map<Id, Snapshot> {
     const collected = new Map<Id, Snapshot>();
     for (const record of input) {
-      collected.set(readId(record) as Id, record as Snapshot);
+      const id = readId(record);
+      checkId(id);
+      collected.set(id as Id, record as Snapshot);
     }
     // Iterators can reuse records or mutate them after yielding.
-    for (const [original, record] of collected) {
-      if (readId(record) !== original) {
-        throw new TypeError("Record ID changed while reading the input");
-      }
-    }
+    collected.forEach(validateRecord);
     return collected;
   }
 
   const records = initial === undefined ? new Map<Id, Snapshot>() : collectRecords(initial);
-  for (const [id, record] of records) freezeRecord(id, record);
+  records.forEach(freezeRecord);
   const recordChannels = new Map<Id, Channel>();
   const idsChannel: Channel = { subscriptions: new Set() };
   const pending = new Set<Channel>();
@@ -156,7 +156,7 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<Reco
     const updates = collectRecords(input);
     // Freeze every replacement before publishing any part of the batch.
     for (const [id, record] of updates) {
-      if (records.get(id) !== record) freezeRecord(id, record);
+      if (records.get(id) !== record) freezeRecord(record, id);
     }
     let membershipChanged = false;
     for (const [id, record] of updates) {

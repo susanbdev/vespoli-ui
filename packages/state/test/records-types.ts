@@ -23,7 +23,9 @@ function useRows() {
   return { selected, members };
 }
 
-const nested = createRecordStore([{ id: "nested", details: { tags: ["ready"], flags: { active: true } } }]);
+const nested = createRecordStore([{
+  id: "nested", details: { tags: ["ready"], flags: { active: true } }, bytes: new Uint8Array([1])
+}]);
 const snapshot = nested.get("nested");
 if (snapshot) {
   const shape: { readonly details: { readonly tags: readonly string[]; readonly flags: { readonly active: boolean } } } = snapshot;
@@ -34,6 +36,8 @@ if (snapshot) {
   snapshot.details.tags.push("changed");
   // @ts-expect-error Nested properties are read-only.
   snapshot.details.flags.active = false;
+  // @ts-expect-error Published typed arrays expose a readonly view.
+  snapshot.bytes.fill(2);
 }
 
 void first;
