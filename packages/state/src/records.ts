@@ -1,54 +1,75 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import type { Immutable } from "./immutable.js";
 
 type KeyedRecord = { readonly id: string | number };
+type RecordSnapshot<T extends KeyedRecord> = {
+  readonly [K in keyof T]: K extends "id" ? T[K] : Immutable<T[K]>;
+};
+type RecordInput<T extends KeyedRecord> = T | RecordSnapshot<T>;
 type Listener = () => void;
 type Subscription = { listener: Listener };
 type Channel = { subscriptions: Set<Subscription> };
 
 export type RecordStore<T extends KeyedRecord> = {
-  get(id: T["id"]): Readonly<T> | undefined;
+  get(id: T["id"]): RecordSnapshot<T> | undefined;
   getIds(): readonly T["id"][];
-  useRecord(id: T["id"]): Readonly<T> | undefined;
+  useRecord(id: T["id"]): RecordSnapshot<T> | undefined;
   useIds(): readonly T["id"][];
-  upsertMany(records: Iterable<T>): void;
+  upsertMany(records: Iterable<RecordInput<T>>): void;
   removeMany(ids: Iterable<T["id"]>): void;
 };
 
-export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<T>): RecordStore<T> {
+function checkId(id: unknown): asserts id is string | number {
+  if (typeof id !== "string" && (typeof id !== "number" || !Number.isFinite(id))) {
+    throw new TypeError("Record IDs must be strings or finite numbers");
+  }
+}
+
+function readId(record: KeyedRecord): KeyedRecord["id"] {
+  const property = record == null ? undefined : Object.getOwnPropertyDescriptor(record, "id");
+  if (!property || !Object.hasOwn(property, "value")) {
+    throw new TypeError("Records must have their own ID data property");
+  }
+  const id: unknown = property.value;
+  checkId(id);
+  return id;
+}
+
+function freezeRecord(id: KeyedRecord["id"], record: KeyedRecord): void {
+  Object.freeze(record);
+  if (readId(record) !== id) throw new TypeError("Record ID changed while freezing the input");
+}
+
+export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<RecordInput<T>>): RecordStore<T> {
   type Id = T["id"];
+  type Snapshot = RecordSnapshot<T>;
 
-  function collectRecords(input?: Iterable<T>): Map<Id, Readonly<T>> {
-    const collected = new Map<Id, Readonly<T>>();
-    if (!input) return collected;
-
+  function collectRecords(input: Iterable<RecordInput<T>>): Map<Id, Snapshot> {
+    const collected = new Map<Id, Snapshot>();
     for (const record of input) {
-      const id = record?.id;
-      if (typeof id !== "string" && typeof id !== "number") {
-        throw new TypeError("Record IDs must be strings or numbers");
-      }
-      collected.set(id, record);
+      collected.set(readId(record) as Id, record as Snapshot);
     }
     // Iterators can reuse records or mutate them after yielding.
     for (const [original, record] of collected) {
-      const current = record.id;
-      if (current !== original && !(Number.isNaN(current) && Number.isNaN(original))) {
+      if (readId(record) !== original) {
         throw new TypeError("Record ID changed while reading the input");
       }
     }
     return collected;
   }
 
-  const records = collectRecords(initial);
-  for (const record of records.values()) Object.freeze(record);
+  const records = initial === undefined ? new Map<Id, Snapshot>() : collectRecords(initial);
+  for (const [id, record] of records) freezeRecord(id, record);
   const recordChannels = new Map<Id, Channel>();
   const idsChannel: Channel = { subscriptions: new Set() };
   const pending = new Set<Channel>();
+  const initialSize = typeof window === "undefined" ? undefined : records.size;
   let delivering: Set<Subscription> | undefined;
   let cachedIds: readonly Id[] | undefined;
-  let hydrationRecords: Map<Id, Readonly<T> | undefined> | undefined;
-  let hydrationIds: readonly Id[] | undefined;
+  let hydrationRecords: Map<Id, Snapshot | undefined> | undefined;
+  let hydrationIds: readonly Id[] | undefined = initialSize === 0 ? getIds() : undefined;
 
   function subscribe(channel: Channel, listener: Listener, close?: () => void): () => void {
     const entry = { listener };
@@ -103,7 +124,7 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<T>):
     if (failure) throw failure.error;
   }
 
-  function get(id: Id): Readonly<T> | undefined {
+  function get(id: Id): Snapshot | undefined {
     return records.get(id);
   }
 
@@ -111,19 +132,16 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<T>):
     return cachedIds ??= Object.freeze([...records.keys()]);
   }
 
-  function getServerRecord(id: Id): Readonly<T> | undefined {
-    if (typeof window === "undefined") return get(id);
-    const original = hydrationRecords ??= new Map();
-    return original.has(id) ? original.get(id) : get(id);
+  function getServerRecord(id: Id): Snapshot | undefined {
+    if (initialSize === 0) return undefined;
+    return hydrationRecords?.has(id) ? hydrationRecords.get(id) : get(id);
   }
 
   function getServerIds(): readonly Id[] {
-    if (typeof window === "undefined") return getIds();
-    hydrationRecords ??= new Map();
-    return hydrationIds ??= getIds();
+    return hydrationIds ?? getIds();
   }
 
-  function useRecord(id: Id): Readonly<T> | undefined {
+  function useRecord(id: Id): Snapshot | undefined {
     const listen = useCallback((listener: Listener) => subscribeRecord(id, listener), [id, subscribeRecord]);
     const read = useCallback(() => get(id), [id, get]);
     const readServer = useCallback(() => getServerRecord(id), [id, getServerRecord]);
@@ -134,19 +152,20 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<T>):
     return useSyncExternalStore(subscribeIds, getIds, getServerIds);
   }
 
-  function upsertMany(input: Iterable<T>): void {
+  function upsertMany(input: Iterable<RecordInput<T>>): void {
     const updates = collectRecords(input);
     // Freeze every replacement before publishing any part of the batch.
     for (const [id, record] of updates) {
-      if (records.get(id) !== record) Object.freeze(record);
+      if (records.get(id) !== record) freezeRecord(id, record);
     }
     let membershipChanged = false;
     for (const [id, record] of updates) {
       const previous = records.get(id);
       if (previous === record) continue;
-      if (hydrationRecords) {
-        // Remember the first value for each changed ID without copying the index.
-        if (!hydrationRecords.has(id)) hydrationRecords.set(id, previous);
+      if (initialSize) {
+        // Preserve the initial value even if this is the first write before hydration.
+        const original = hydrationRecords ??= new Map();
+        if (!original.has(id)) original.set(id, previous);
         if (previous === undefined) hydrationIds ??= getIds();
       }
       if (previous === undefined) membershipChanged = true;
@@ -157,15 +176,20 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<T>):
   }
 
   function removeMany(input: Iterable<Id>): void {
-    const ids = new Set(input);
+    const ids = new Set<Id>();
+    for (const id of input) {
+      checkId(id);
+      ids.add(id);
+    }
     let membershipChanged = false;
     for (const id of ids) {
       const previous = records.get(id);
       if (previous === undefined) continue;
-      if (hydrationRecords) {
+      if (initialSize) {
         hydrationIds ??= getIds();
-        if (!hydrationRecords.has(id)) hydrationRecords.set(id, previous);
-        else if (hydrationRecords.get(id) === undefined) hydrationRecords.delete(id);
+        const original = hydrationRecords ??= new Map();
+        if (!original.has(id)) original.set(id, previous);
+        else if (original.get(id) === undefined) original.delete(id);
       }
       records.delete(id);
       membershipChanged = true;

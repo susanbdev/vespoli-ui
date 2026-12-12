@@ -1,16 +1,29 @@
 "use client";
 
 import { useSelection } from "./selection.js";
-import { createStore } from "./store.js";
-import type { Actions, Getters, Store, StoreOptions, StoreSnapshot } from "./store.js";
+import { createStore, requireSynchronous } from "./store.js";
+import type { Actions, Getters, Store, StoreOptions, StoreSnapshot, Synchronous } from "./store.js";
 
 export type { Store, StoreOptions, StoreSnapshot } from "./store.js";
 
 declare const scopeBrand: unique symbol;
 export type StoreScope = { readonly [scopeBrand]: true };
 
-export function createStoreScope(): StoreScope {
-  return {} as StoreScope;
+const initializations = new WeakMap<StoreScope, (() => void)[]>();
+
+export function createStoreScope<T>(initialize?: (scope: StoreScope) => Synchronous<T>): StoreScope {
+  const scope = {} as StoreScope;
+  if (initialize) {
+    const captures: (() => void)[] = [];
+    initializations.set(scope, captures);
+    try {
+      requireSynchronous(initialize(scope), "Store scope initialization");
+      for (const capture of captures) capture();
+    } finally {
+      initializations.delete(scope);
+    }
+  }
+  return scope;
 }
 
 export type SelectionOptions<T> = {
@@ -45,6 +58,7 @@ export function defineStore<
     if (!instance) {
       instance = createStore(id, options);
       instances.set(scope, instance);
+      initializations.get(scope)?.push(instance.captureSeed);
     }
     return instance;
   }

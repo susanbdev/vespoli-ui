@@ -23,6 +23,19 @@ function useRows() {
   return { selected, members };
 }
 
+const nested = createRecordStore([{ id: "nested", details: { tags: ["ready"], flags: { active: true } } }]);
+const snapshot = nested.get("nested");
+if (snapshot) {
+  const shape: { readonly details: { readonly tags: readonly string[]; readonly flags: { readonly active: boolean } } } = snapshot;
+  nested.upsertMany([snapshot]);
+  createRecordStore<{ id: string; details: { tags: string[]; flags: { active: boolean } } }>([snapshot]);
+  nested.upsertMany([{ ...snapshot, details: { ...snapshot.details, tags: [...shape.details.tags, "new"] } }]);
+  // @ts-expect-error Nested arrays can only be replaced.
+  snapshot.details.tags.push("changed");
+  // @ts-expect-error Nested properties are read-only.
+  snapshot.details.flags.active = false;
+}
+
 void first;
 void ids;
 void useRows;

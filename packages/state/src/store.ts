@@ -1,51 +1,81 @@
-type Listener<S> = (state: Readonly<S>) => void;
+import type { Immutable } from "./immutable.js";
+
+type StateFields<S> = { -readonly [K in keyof S]: Immutable<S[K]> };
+type ReadonlyState<S> = Readonly<StateFields<S>>;
+type Listener<S> = (state: ReadonlyState<S>) => unknown;
 type Subscription<S> = { listener: Listener<S> };
-type Patch<S, T> = Partial<S> | ((state: S) => T);
-export type Getters<S> = Record<string, (state: Readonly<S>) => unknown>;
+type Patch<S, T> = Partial<StateFields<S>> | ((state: StateFields<S>) => T);
+export type Synchronous<T> = T & (Extract<T, PromiseLike<unknown>> extends never ? unknown : never);
+export type Getters<S> = Record<string, (state: ReadonlyState<S>) => unknown>;
 export type Actions = Record<string, (...args: never[]) => unknown>;
-type GetterValues<G> = { readonly [K in keyof G]: G[K] extends (...args: never[]) => infer R ? R : never };
+type GetterValues<G> = { readonly [K in keyof G]: G[K] extends (...args: never[]) => infer R ? Immutable<R> : never };
 type BoundActions<A> = { readonly [K in keyof A]: OmitThisParameter<A[K]> };
 
 type StoreMethods<S> = {
   readonly $id: string;
-  readonly $state: Readonly<S>;
-  $patch<T>(update: (state: S) => T): T;
-  $patch(update: Partial<S>): void;
+  readonly $state: ReadonlyState<S>;
+  $patch<T>(update: (state: StateFields<S>) => T): T;
+  $patch(update: Partial<StateFields<S>>): void;
   $patch<T>(update: Patch<S, T>): T | void;
   $reset(): void;
-  $subscribe(listener: Listener<S>): () => void;
+  $subscribe<T>(listener: (state: ReadonlyState<S>) => Synchronous<T>): () => void;
 };
 
-export type Store<S, G, A> = S & GetterValues<G> & BoundActions<A> & StoreMethods<S>;
+export type Store<S, G, A> = StateFields<S> & GetterValues<G> & BoundActions<A> & StoreMethods<S>;
 export type StoreSnapshot<S, G, A> = Readonly<Store<S, G, A>>;
 
 export type StoreOptions<S, G extends Getters<S>, A extends Actions> = {
   state: () => S;
-  getters?: G & Getters<S> & ThisType<Readonly<S> & GetterValues<G>>;
+  getters?: G & Getters<S> & ThisType<ReadonlyState<S> & GetterValues<G>>;
   actions?: A & ThisType<Store<S, G, A>>;
 };
+
+type Then = (resolve: (value: unknown) => void, reject: (reason: unknown) => void) => unknown;
+
+function readThen(value: unknown): Then | undefined {
+  if (value == null || (typeof value !== "object" && typeof value !== "function")) return;
+  const then = Reflect.get(value, "then");
+  if (typeof then === "function") return then as Then;
+}
+
+function settleThen(value: unknown, then: Then): Promise<unknown> {
+  return Promise.resolve({
+    then(resolve: (value: unknown) => void, reject: (reason: unknown) => void) {
+      Reflect.apply(then, value, [resolve, reject]);
+    }
+  });
+}
+
+export function requireSynchronous(result: unknown, name: string): void {
+  const then = readThen(result);
+  if (then) {
+    void settleThen(result, then).catch(() => {});
+    throw new TypeError(`${name} must be synchronous`);
+  }
+}
 
 export function createStore<S extends object, G extends Getters<S>, A extends Actions>(
   id: string,
   options: StoreOptions<S, G, A>
 ) {
-  function readState(): S {
+  function readState(): StateFields<S> {
     const value = options.state();
     const prototype = value == null ? undefined : Object.getPrototypeOf(value);
     if ((prototype !== Object.prototype && prototype !== null) ||
         Reflect.ownKeys(value).length !== Object.keys(value).length) {
       throw new TypeError(`[${id}] State must be a plain object with enumerable string keys`);
     }
-    return { ...value };
+    return { ...value } as StateFields<S>;
   }
 
   let state = Object.freeze(readState());
+  let hydrationState = typeof window === "undefined" ? undefined : state;
   const keys = Object.keys(state) as (keyof S)[];
-  let draft: S | undefined;
+  let draft: StateFields<S> | undefined;
   let depth = 0;
   let listeners = new Set<Subscription<S>>();
   let delivering: Set<Subscription<S>> | undefined;
-  let viewedState: Readonly<S> | undefined;
+  let viewedState: ReadonlyState<S> | undefined;
   let view: StoreSnapshot<S, G, A>;
   let hydrationView: StoreSnapshot<S, G, A> | undefined;
   const getterValues = new WeakMap<object, Map<string, unknown>>();
@@ -62,19 +92,20 @@ export function createStore<S extends object, G extends Getters<S>, A extends Ac
     };
   }
 
-  function publish(next: S): void {
+  function publish(next: StateFields<S>): void {
     state = Object.freeze(next);
     if (delivering || !listeners.size) return;
 
     let failure: { error: unknown } | undefined;
     try {
-      let delivered: Readonly<S>;
+      let delivered: ReadonlyState<S>;
       do {
         delivered = state;
         delivering = listeners;
         for (const { listener } of delivering) {
           try {
-            listener(delivered);
+            const result = listener(delivered);
+            if (result !== undefined) requireSynchronous(result, "Store subscribers");
           } catch (error) {
             failure ??= { error };
           }
@@ -86,7 +117,7 @@ export function createStore<S extends object, G extends Getters<S>, A extends Ac
     if (failure) throw failure.error;
   }
 
-  function write<K extends keyof S>(key: K, value: S[K]): void {
+  function write<K extends keyof S>(key: K, value: StateFields<S>[K]): void {
     if (Object.is((draft ?? state)[key], value)) return;
     if (depth) {
       (draft ??= { ...state })[key] = value;
@@ -127,8 +158,14 @@ export function createStore<S extends object, G extends Getters<S>, A extends Ac
       commitBatch();
     } catch (subscriber) {
       // Keep an asynchronous operation observable when synchronous delivery fails.
-      if (typeof (result as PromiseLike<unknown> | null | undefined)?.then === "function") {
-        return Promise.resolve(result).then(
+      let then: Then | undefined;
+      try {
+        then = readThen(result);
+      } catch (operation) {
+        throw combineErrors(operation, subscriber);
+      }
+      if (then) {
+        return settleThen(result, then).then(
           () => { throw subscriber; },
           (operation: unknown) => { throw combineErrors(operation, subscriber); }
         ) as T;
@@ -145,7 +182,7 @@ export function createStore<S extends object, G extends Getters<S>, A extends Ac
       if (!Object.hasOwn(state, key)) throw new TypeError(`[${id}] Unknown state key: ${String(key)}`);
     }
     batch(() => {
-      for (const key of updates) write(key, update[key] as S[typeof key]);
+      for (const key of updates) write(key, update[key] as StateFields<S>[typeof key]);
     });
   }
 
@@ -197,26 +234,37 @@ export function createStore<S extends object, G extends Getters<S>, A extends Ac
     Object.defineProperty(store, key, {
       enumerable: true,
       get: () => (draft ?? state)[key],
-      set: (value: S[typeof key]) => write(key, value)
+      set: (value: StateFields<S>[typeof key]) => write(key, value)
     });
   }
   Object.seal(store);
 
+  function createSnapshot(value: ReadonlyState<S>): StoreSnapshot<S, G, A> {
+    const next = Object.assign(Object.create(methods), value);
+    Object.defineProperty(next, "$state", { value });
+    return Object.freeze(next);
+  }
+
   function getSnapshot(): StoreSnapshot<S, G, A> {
     if (viewedState !== state) {
-      const next = Object.assign(Object.create(methods), state);
-      Object.defineProperty(next, "$state", { value: state });
-      view = Object.freeze(next);
+      view = createSnapshot(state);
       viewedState = state;
     }
     return view;
   }
 
-  function getServerSnapshot(): StoreSnapshot<S, G, A> {
-    if (typeof window === "undefined") return getSnapshot();
-    // Keep the seeded view for boundaries that hydrate after later writes.
-    return hydrationView ??= getSnapshot();
+  function captureSeed(): void {
+    if (hydrationState) {
+      hydrationState = state;
+      hydrationView = undefined;
+    }
   }
 
-  return { store, getSnapshot, getServerSnapshot, subscribe };
+  function getServerSnapshot(): StoreSnapshot<S, G, A> {
+    if (!hydrationState) return getSnapshot();
+    // Read the initialization state even if writes precede every hydrated subscriber.
+    return hydrationView ??= state === hydrationState ? getSnapshot() : createSnapshot(hydrationState);
+  }
+
+  return { store, getSnapshot, getServerSnapshot, captureSeed, subscribe };
 }

@@ -98,12 +98,50 @@ test("rejects invalid record IDs before applying a batch", () => {
   const addition = { id: 2, label: "addition" };
   const store = createRecordStore<Row>([first]);
   const ids = store.getIds();
-  assert.throws(() => createRecordStore<Row>([first, missingId]), TypeError);
-  assert.throws(() => store.upsertMany([addition, invalidId]), TypeError);
+  for (const invalid of [missingId, invalidId, { id: NaN, label: "NaN" },
+    { id: Infinity, label: "infinite" }, { id: -Infinity, label: "negative infinite" }]) {
+    assert.throws(() => createRecordStore<Row>([addition, invalid]), TypeError);
+    assert.throws(() => store.upsertMany([addition, invalid]), TypeError);
+  }
+  for (const invalid of [NaN, Infinity, -Infinity]) {
+    assert.throws(() => store.removeMany([1, invalid]), TypeError);
+  }
   assert.equal(store.get(1), first);
   assert.equal(store.get(2), undefined);
   assert.equal(store.getIds(), ids);
   assert.equal(Object.isFrozen(addition), false);
+});
+
+test("requires an own ID data property without invoking getters", () => {
+  let getterReads = 0;
+  function readAccessor() {
+    getterReads++;
+    return 2;
+  }
+
+  const accessor = { get id() { return readAccessor(); }, label: "accessor" };
+  const inherited = Object.create(accessor) as Row;
+  const first = { id: 1, label: "first" };
+  const store = createRecordStore<Row>([first]);
+  const ids = store.getIds();
+  const replacement = { id: 1, label: "replacement" };
+  for (const invalid of [accessor, inherited]) {
+    assert.throws(() => createRecordStore<Row>([replacement, invalid]), /own ID data property/);
+    assert.throws(() => store.upsertMany([replacement, invalid]), /own ID data property/);
+  }
+
+  function* records() {
+    const changing = { id: 2, label: "changing" };
+    yield replacement;
+    yield changing;
+    Object.defineProperty(changing, "id", { get: readAccessor });
+  }
+
+  assert.throws(() => store.upsertMany(records()), /own ID data property/);
+  assert.equal(getterReads, 0);
+  assert.equal(Object.isFrozen(replacement), false);
+  assert.equal(store.get(1), first);
+  assert.equal(store.getIds(), ids);
 });
 
 test("rejects reusable or changed IDs before freezing or inserting records", () => {
@@ -154,23 +192,22 @@ test("validates the retained record when a batch repeats an ID", () => {
   assert.equal(Object.isFrozen(discarded), false);
 });
 
-test("accepts equivalent numeric IDs under Map key semantics", () => {
+test("treats signed zero as the same ID", () => {
   const zero = { id: -0, label: "zero" };
-  const nan = { id: NaN, label: "NaN" };
   function* rows() {
     yield zero;
     zero.id = 0;
     yield zero;
-    yield nan;
   }
 
   const store = createRecordStore(rows());
   const ids = store.getIds();
-  store.upsertMany([zero, nan]);
-  assert.deepEqual(ids, [0, NaN]);
+  store.upsertMany([zero]);
+  assert.deepEqual(ids, [0]);
   assert.equal(store.getIds(), ids);
   assert.equal(store.get(-0), zero);
-  assert.equal(store.get(NaN), nan);
+  store.removeMany([-0]);
+  assert.deepEqual(store.getIds(), []);
 });
 
 test("a record that cannot be frozen leaves store state unchanged", () => {
@@ -186,6 +223,27 @@ test("a record that cannot be frozen leaves store state unchanged", () => {
   assert.equal(store.getIds(), ids);
 });
 
+test("an ID changed by freezing leaves store state unchanged", () => {
+  function changingRecord() {
+    return new Proxy({ id: 2, label: "changing" }, {
+      preventExtensions(target) {
+        target.id = 3;
+        return Reflect.preventExtensions(target);
+      }
+    });
+  }
+
+  const first = { id: 1, label: "first" };
+  const store = createRecordStore<Row>([first]);
+  const ids = store.getIds();
+  assert.throws(() => createRecordStore([changingRecord()]), /ID changed while freezing/);
+  assert.throws(() => store.upsertMany([{ id: 1, label: "replacement" }, changingRecord()]), /ID changed while freezing/);
+  assert.equal(store.get(1), first);
+  assert.equal(store.get(2), undefined);
+  assert.equal(store.get(3), undefined);
+  assert.equal(store.getIds(), ids);
+});
+
 test("renders record and membership snapshots on the server", () => {
   const store = createRecordStore<Row>([{ id: 1, label: "first" }, { id: "2", label: "second" }]);
 
@@ -197,4 +255,27 @@ test("renders record and membership snapshots on the server", () => {
   }
 
   assert.equal(renderToString(createElement(Rows)), "<output>1,2:first:missing</output>");
+});
+
+test("an empty browser seed remains empty for delayed hydration reads", () => {
+  Object.defineProperty(globalThis, "window", { value: {}, configurable: true });
+  try {
+    const store = createRecordStore<Row>([]);
+    const loaded = Array.from({ length: 1_000 }, (_, id) => ({ id, label: String(id) }));
+    store.upsertMany(loaded);
+    store.removeMany([0, 999]);
+    store.upsertMany([{ id: 0, label: "reinserted" }]);
+    assert.equal(store.getIds().length, 999);
+    assert.equal(store.get(0)?.label, "reinserted");
+
+    function Rows() {
+      const ids = store.useIds();
+      const row = store.useRecord(0);
+      return createElement("output", null, `${ids.length}:${row?.label ?? "missing"}`);
+    }
+
+    assert.equal(renderToString(createElement(Rows)), "<output>0:missing</output>");
+  } finally {
+    Reflect.deleteProperty(globalThis, "window");
+  }
 });

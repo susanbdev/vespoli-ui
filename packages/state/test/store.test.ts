@@ -189,6 +189,82 @@ test("preserves operation failures when subscribers also fail", async () => {
   assert.deepEqual(seen, [1, 2, 3, 4]);
 });
 
+test("preserves failures from a thenable action result during subscriber delivery", async () => {
+  const operation = new Error("thenable failed");
+  const subscriber = new Error("subscriber failed");
+  const counter = defineStore("thenable", { state: () => ({ count: 0 }) }).getStore();
+  counter.$subscribe(() => { throw subscriber; });
+
+  function includesBoth(error: unknown): boolean {
+    assert.ok(error instanceof AggregateError);
+    assert.equal(error.cause, operation);
+    assert.deepEqual(error.errors, [operation, subscriber]);
+    return true;
+  }
+
+  assert.throws(() => counter.$patch((state) => {
+    state.count++;
+    return { get then(): never { throw operation; } };
+  }), includesBoth);
+
+  let reads = 0;
+  const pending = counter.$patch((state) => {
+    state.count++;
+    return {
+      get then() {
+        assert.equal(++reads, 1);
+        return (_resolve: unknown, reject: (error: unknown) => void) => reject(operation);
+      }
+    };
+  });
+  await assert.rejects(Promise.resolve(pending), includesBoth);
+  assert.equal(counter.count, 2);
+});
+
+test("reports invalid async callbacks without dropping other subscribers", async () => {
+  const invalid = (async () => { throw new Error("async callback failed"); }) as unknown as () => void;
+  assert.throws(() => createStoreScope(invalid), /initialization must be synchronous/);
+
+  const counter = defineStore("async-subscriber", { state: () => ({ count: 0 }) }).getStore();
+  const stop = counter.$subscribe(invalid);
+  const seen: number[] = [];
+  counter.$subscribe(({ count }) => seen.push(count));
+  assert.throws(() => { counter.count++; }, /subscribers must be synchronous/);
+  stop();
+  counter.count++;
+  assert.deepEqual(seen, [1, 2]);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+});
+
+test("publishes nested replacements without changing prior snapshots", () => {
+  const useCart = defineStore("cart", {
+    state: () => ({ line: { quantity: 1 }, items: ["pear"] }),
+    getters: { prices: ({ items }) => items.map(() => 5) },
+    actions: {
+      add(item: string) {
+        this.line = { ...this.line, quantity: this.line.quantity + 1 };
+        this.items = [...this.items, item];
+      }
+    }
+  });
+  const cart = useCart.getStore();
+  const initial = cart.$state;
+  const initialPrices = cart.prices;
+  const seen: (typeof initial)[] = [];
+  cart.$subscribe((state) => seen.push(state));
+
+  cart.add("apple");
+  assert.deepEqual(cart.$state, { line: { quantity: 2 }, items: ["pear", "apple"] });
+  assert.deepEqual(initial, { line: { quantity: 1 }, items: ["pear"] });
+  assert.deepEqual(initialPrices, [5]);
+  assert.deepEqual(cart.prices, [5, 5]);
+  assert.deepEqual(seen, [cart.$state]);
+
+  cart.$patch({ line: cart.line, items: cart.items });
+  assert.equal(cart.$state, seen[0]);
+  assert.equal(seen.length, 1);
+});
+
 test("rejects unknown state fields and duplicate members", () => {
   const store = defineStore("shape", { state: () => ({ count: 0 }) }).getStore();
   assert.throws(() => store.$patch({ count: 1, extra: 1 } as { count: number }), /Unknown state key: extra/);

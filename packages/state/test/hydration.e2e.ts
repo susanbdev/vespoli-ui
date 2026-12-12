@@ -1,59 +1,114 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
-import { createElement as h, Suspense } from "react";
+import { createElement as h } from "react";
 import { renderToString } from "react-dom/server";
 import { build } from "esbuild";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
+import { createHydrationScene, HydrationScene, type SceneKind } from "./hydration-scene.ts";
 
 type HydrationPage = Window & {
   hydration: {
-    eager: Element;
-    deferred: Element;
+    nodes: Record<string, Element>;
     ready?: boolean;
-    resume?: () => void;
+    resume: Record<string, () => void>;
     errors: string[];
   };
 };
 
-const scenarios = [
-  {
-    name: "a seeded scoped store",
-    initial: "7",
-    updated: "8",
-    resumed: "8",
-    final: "9",
-    setup: `
-      const useCounter = defineStore("hydration", { state: () => ({ count: 0 }) });
-      const scope = createStoreScope();
-      const counter = useCounter.getStore(scope);
-      counter.$patch({ count: 7 });
-      const useView = () => useCounter((snapshot) => snapshot.count, { scope });
-      function advance() { counter.count++; }
-    `
-  },
-  {
-    name: "record and membership snapshots",
-    initial: "7 / counter,stale",
-    updated: "8 / counter,row-8",
-    resumed: "missing / counter,row-8",
-    final: "missing / counter,row-8,row-9",
-    setup: `
-      const records = createRecordStore([{ id: "counter", count: 7 }, { id: "stale", count: 7 }]);
-      function useView(deferred) {
-        const count = records.useRecord(deferred ? "stale" : "counter")?.count ?? "missing";
-        return count + " / " + records.useIds().join(",");
-      }
-      function advance() {
-        const count = records.get("counter").count + 1;
-        records.removeMany(["stale"]);
-        records.upsertMany([{ id: "counter", count }, { id: "row-" + count, count: 0 }]);
-      }
-    `
-  }
-];
+const values = {
+  core: ["7 / 40", "8 / 50", "9 / 60", "10 / 70"],
+  records: [
+    "7 / 70 / missing | counter,stale",
+    "8 / missing / 8 | counter,row-8",
+    "9 / missing / 8 | counter,row-8,row-9",
+    "10 / missing / 8 | counter,row-8,row-9,row-10"
+  ]
+} as const;
 
-test("preserves server DOM when a store changes before a Suspense boundary hydrates", async (suite) => {
+async function runHydration(page: Page, kind: SceneKind, eager: boolean): Promise<void> {
+  const [initial, updated, secondUpdate, final] = values[kind];
+  const html = renderToString(h(HydrationScene, { scene: createHydrationScene(kind), eager }));
+  const { outputFiles: [bundle] } = await build({
+    stdin: {
+      contents: `
+        import { createElement as h, lazy } from "react";
+        import { hydrateRoot } from "react-dom/client";
+        import { createHydrationScene, HydrationOutput, HydrationScene } from "./hydration-scene.ts";
+
+        const eager = ${eager};
+        const scene = createHydrationScene(${JSON.stringify(kind)});
+        const host = document.querySelector("main");
+        const status = window.hydration = {
+          nodes: Object.fromEntries(["advance", "first", "second"].map((id) => [id, host.querySelector("#" + id)])),
+          resume: {},
+          errors: []
+        };
+        function delay(id) {
+          return lazy(() => new Promise((resolve) => {
+            status.resume[id] = () => resolve({ default: () => h(HydrationOutput, { id, scene }) });
+          }));
+        }
+        if (!eager) scene.advance();
+        hydrateRoot(host, h(HydrationScene, {
+          scene, eager,
+          onReady() { status.ready = true; },
+          delayed: { first: delay("first"), second: delay("second") }
+        }), {
+          onRecoverableError(error) { status.errors.push(error.message); }
+        });
+      `,
+      resolveDir: import.meta.dirname
+    },
+    bundle: true,
+    format: "iife",
+    define: { "process.env.NODE_ENV": '"production"' },
+    write: false
+  });
+  assert.ok(bundle);
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.setContent(`<main>${html}</main>`);
+  await page.addScriptTag({ content: bundle.text });
+  await page.waitForFunction(() => {
+    const { ready, resume } = (window as HydrationPage).hydration;
+    return Boolean(ready && resume.first && resume.second);
+  });
+
+  const advance = page.getByRole("button", { name: "Advance stores", exact: true });
+  async function expectText(id: string, value: string) {
+    await page.waitForFunction(({ id, value }) => document.getElementById(id)?.textContent === value, { id, value });
+  }
+  async function resume(id: "first" | "second") {
+    await page.evaluate((id) => (window as HydrationPage).hydration.resume[id]?.(), id);
+  }
+
+  if (eager) {
+    await advance.click();
+    await expectText("eager", updated);
+  }
+  assert.equal(await page.locator("#first").textContent(), initial);
+  assert.equal(await page.locator("#second").textContent(), initial);
+  await resume("first");
+  await expectText("first", updated);
+  await advance.click();
+  await expectText("first", secondUpdate);
+  assert.equal(await page.locator("#second").textContent(), initial);
+  await resume("second");
+  await expectText("second", secondUpdate);
+  await advance.click();
+  await expectText("first", final);
+  await expectText("second", final);
+
+  assert.deepEqual(await page.evaluate(() => {
+    const { nodes, errors } = (window as HydrationPage).hydration;
+    const reused = Object.fromEntries(Object.entries(nodes).map(([id, node]) => [id, node === document.getElementById(id)]));
+    return { reused, errors };
+  }), { reused: { advance: true, first: true, second: true }, errors: [] });
+  assert.deepEqual(pageErrors, []);
+}
+
+test("preserves seeded SSR DOM across delayed Suspense boundaries", async (suite) => {
   const executablePath = [
     "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium",
     "/usr/bin/chromium-browser", chromium.executablePath()
@@ -62,82 +117,17 @@ test("preserves server DOM when a store changes before a Suspense boundary hydra
 
   const browser = await chromium.launch({ executablePath });
   try {
-    for (const { name, initial, updated, resumed, final, setup } of scenarios) {
-      await suite.test(name, async () => {
-        const html = renderToString(h("section", null,
-          h("button", { id: "advance", type: "button" }, initial),
-          h(Suspense, { fallback: h("span", null, "Waiting") },
-            h("output", { id: "deferred" }, initial))
-        ));
-        const { outputFiles: [bundle] } = await build({
-          stdin: {
-            contents: `
-              import { createElement as h, lazy, Suspense, useEffect } from "react";
-              import { hydrateRoot } from "react-dom/client";
-              import { createStoreScope, defineStore } from "@vespoli/state";
-              import { createRecordStore } from "@vespoli/state/records";
-
-              const host = document.querySelector("main");
-              const status = window.hydration = {
-                eager: host.querySelector("#advance"),
-                deferred: host.querySelector("#deferred"),
-                errors: []
-              };
-              ${setup}
-              function Eager() {
-                const value = useView(false);
-                useEffect(() => { status.ready = true; }, []);
-                return h("button", { id: "advance", type: "button", onClick: advance }, value);
-              }
-              function Deferred() {
-                return h("output", { id: "deferred" }, useView(true));
-              }
-              const Delayed = lazy(() => new Promise((resolve) => {
-                status.resume = () => resolve({ default: Deferred });
-              }));
-              hydrateRoot(host, h("section", null, h(Eager),
-                h(Suspense, { fallback: h("span", null, "Waiting") }, h(Delayed))), {
-                onRecoverableError(error) { status.errors.push(error.message); }
-              });
-            `,
-            resolveDir: import.meta.dirname
-          },
-          bundle: true,
-          format: "iife",
-          define: { "process.env.NODE_ENV": '"production"' },
-          write: false
+    for (const kind of ["core", "records"] as const) {
+      for (const eager of [true, false]) {
+        await suite.test(`${kind}, ${eager ? "eager and delayed" : "delayed only"}`, async () => {
+          const page = await browser.newPage();
+          try {
+            await runHydration(page, kind, eager);
+          } finally {
+            await page.close();
+          }
         });
-        assert.ok(bundle);
-        const page = await browser.newPage();
-        try {
-          const errors: string[] = [];
-          page.on("pageerror", (error) => errors.push(error.message));
-          await page.setContent(`<main>${html}</main>`);
-          await page.addScriptTag({ content: bundle.text });
-          await page.waitForFunction(() => {
-            const { ready, resume } = (window as HydrationPage).hydration;
-            return Boolean(ready && resume);
-          });
-          await page.getByRole("button", { name: initial, exact: true }).click();
-          await page.getByRole("button", { name: updated, exact: true }).waitFor();
-          assert.equal(await page.locator("#deferred").textContent(), initial);
-          await page.evaluate(() => (window as HydrationPage).hydration.resume?.());
-          await page.waitForFunction((value) => document.querySelector("#deferred")?.textContent === value, resumed);
-          assert.deepEqual(await page.evaluate(() => {
-            const { eager, deferred, errors } = (window as HydrationPage).hydration;
-            return {
-              eager: eager === document.querySelector("#advance"),
-              deferred: deferred === document.querySelector("#deferred"),
-              errors
-            };
-          }), { eager: true, deferred: true, errors: [] });
-          await page.getByRole("button", { name: updated, exact: true }).click();
-          await page.waitForFunction((value) => document.querySelector("#deferred")?.textContent === value, final);
-          assert.deepEqual(errors, []);
-        } finally {
-          await page.close();
-        }
-      });
+      }
     }
   } finally {
     await browser.close();
