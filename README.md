@@ -185,6 +185,7 @@ Full prop, element, and SCSS variable signatures are cataloged in [`packages/ui/
 - `packages/styled` -- `@vespoli/styled` authoring tags (`styled`, `css`, `media`, `t`, `configure`) and 42 semantic design tokens.
 - `packages/styled-compiler` -- `@vespoli/styled-compiler` TypeScript AST extractor, SCSS partial emitter, CSS bundle builder, and Vite/esbuild plugins.
 - `packages/ui` -- `vespoli-ui` stateless primitives, View Transition origin tracking, roving-focus keyboard navigation, and `OffscreenCanvas` workers.
+- `packages/state` -- [`@vespoli/state`](packages/state/README.md), an independently packaged React store with Pinia-style state, getters, and actions.
 - `bench/` -- Bundle measurements, consumer workload budgets, React `<Profiler>` row-isolation, strict CSP, and accessibility verification benchmarks.
 - `scripts/` -- Deterministic build (`build.ts`), package/CSP gate (`check-package.ts`), SCSS partial gate (`check-scss.ts`), and end-to-end `./scripts/check`.
 
