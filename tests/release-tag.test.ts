@@ -83,6 +83,12 @@ exec gpg --no-options --batch --homedir "$TAG_FIXTURE_KEYS" "$@"
   const change = (path: string, response: unknown) => new Map(api).set(path, response);
   const withTag = (object: string, type = "tag") => change(tagPath, { ref, object: { type, sha: object } });
 
+  await context.test("distinguishes invalid package selectors from invalid RC versions before GitHub lookup", async () => {
+    for (const prefix of ["STATE", "state/v0.1.1-rc.1", "unknown"]) {
+      await assert.rejects(verify({ prefix, version: "0.1.1-rc.1" }, new Map()), /Unknown release package/);
+    }
+    await assert.rejects(verify({ version: "0.1.1-rc.0" }, new Map()), /X.Y.Z-rc.N/);
+  });
   await context.test("accepts a verified signing subkey of the pinned primary certificate", async () => {
     assert.deepEqual(await verify(), { repository, tag, tagObject, commit, signer, owner, ciRunId: 11, ciRunAttempt: 2, ciJobId: 12 });
   });
