@@ -4,7 +4,7 @@ import * as UI from "../../../ui/dist/esm/index.js";
 
 function renderInContext(name, props, ctx) {
   const { prefix = "../", keyPrefix = "p", interactive = false } = ctx;
-  const uid = (suffix) => `${keyPrefix}-${name.toLowerCase()}-${suffix}`;
+  const buildPreviewId = (suffix) => `${keyPrefix}-${name.toLowerCase()}-${suffix}`;
   const tabIndex = interactive ? undefined : -1;
 
   switch (name) {
@@ -52,30 +52,30 @@ function renderInContext(name, props, ctx) {
         h("option", { value: "dense" }, "Dense Ops"));
     case "Checkbox":
       return h(UI.Toolbar, null,
-        h(UI.Checkbox, { id: uid("cb"), defaultChecked: true, "aria-label": "Strict CSP", tabIndex, ...props }),
-        h(UI.Label, { htmlFor: uid("cb") }, "Strict CSP"));
+        h(UI.Checkbox, { id: buildPreviewId("cb"), defaultChecked: true, "aria-label": "Strict CSP", tabIndex, ...props }),
+        h(UI.Label, { htmlFor: buildPreviewId("cb") }, "Strict CSP"));
     case "Radio":
       return h(UI.Toolbar, null,
-        h(UI.Radio, { id: uid("rad"), name: uid("grp"), defaultChecked: true, "aria-label": "Static extraction", tabIndex, ...props }),
-        h(UI.Label, { htmlFor: uid("rad") }, "Static CSS"));
+        h(UI.Radio, { id: buildPreviewId("rad"), name: buildPreviewId("grp"), defaultChecked: true, "aria-label": "Static extraction", tabIndex, ...props }),
+        h(UI.Label, { htmlFor: buildPreviewId("rad") }, "Static CSS"));
     case "Switch":
       return h(UI.Toolbar, null,
-        h(UI.Switch, { id: uid("sw"), defaultChecked: true, "aria-label": "Prefetch chunks", tabIndex, ...props }),
-        h(UI.Label, { htmlFor: uid("sw") }, "Prefetch"));
+        h(UI.Switch, { id: buildPreviewId("sw"), defaultChecked: true, "aria-label": "Prefetch chunks", tabIndex, ...props }),
+        h(UI.Label, { htmlFor: buildPreviewId("sw") }, "Prefetch"));
     case "Range":
       return h(UI.Range, { min: 0, max: 100, defaultValue: 72, "aria-label": "Cache budget", tabIndex, ...props });
     case "RangeField":
       return h(UI.RangeField, { compact: true, ...props },
-        h(UI.Label, { htmlFor: uid("rf") }, "Scale"),
-        h(UI.Range, { id: uid("rf"), min: 100, max: 5000, defaultValue: 1000, tabIndex }));
+        h(UI.Label, { htmlFor: buildPreviewId("rf") }, "Scale"),
+        h(UI.Range, { id: buildPreviewId("rf"), min: 100, max: 5000, defaultValue: 1000, tabIndex }));
     case "FileInput":
       return h(UI.FileInput, { "aria-label": "Upload bundle", tabIndex, ...props });
     case "Label":
       return h(UI.Label, { ...props }, props.children ?? "Workspace email");
     case "Field":
       return h(UI.Field, { ...props },
-        h(UI.Label, { htmlFor: uid("fld") }, "Target host"),
-        h(UI.Input, { id: uid("fld"), compact: true, defaultValue: "vui.susanb.dev", tabIndex }));
+        h(UI.Label, { htmlFor: buildPreviewId("fld") }, "Target host"),
+        h(UI.Input, { id: buildPreviewId("fld"), compact: true, defaultValue: "vui.susanb.dev", tabIndex }));
     case "FieldHint":
       return h(UI.FieldHint, { ...props }, props.children ?? "Zero runtime style injection.");
     case "FieldError":
@@ -140,10 +140,10 @@ function renderInContext(name, props, ctx) {
         h(UI.TableHead, { ...props }, h(UI.TableRow, null, h(UI.HeaderCell, { scope: "col" }, "Module"), h(UI.HeaderCell, { scope: "col" }, "Cost"))));
     case "TableBody":
       return h(UI.Table, { "aria-label": "Body preview" },
-        h(UI.TableBody, { ...props }, h(UI.TableRow, null, h(UI.TableCell, null, "state"), h(UI.TableCell, null, "1.4 KB"))));
+        h(UI.TableBody, { ...props }, h(UI.TableRow, null, h(UI.TableCell, null, "state"), h(UI.TableCell, null, "1.7 KiB"))));
     case "TableRow":
       return h(UI.Table, { "aria-label": "Row preview" },
-        h(UI.TableBody, null, h(UI.TableRow, { selected: true, ...props }, h(UI.TableCell, null, "Button"), h(UI.TableCell, null, "625 B"))));
+        h(UI.TableBody, null, h(UI.TableRow, { selected: true, ...props }, h(UI.TableCell, null, "Button"), h(UI.TableCell, null, "991 B"))));
     case "HeaderCell":
       return h(UI.Table, { "aria-label": "HeaderCell preview" },
         h(UI.TableHead, null, h(UI.TableRow, null, h(UI.HeaderCell, { scope: "col", ...props }, props.children ?? "Latency (ms)"))));
@@ -190,10 +190,10 @@ function renderInContext(name, props, ctx) {
         h(UI.Text, null, "0 dynamic styles"));
     case "DagRail":
       return h(UI.DagRail, { ...props },
-        h(UI.DagLane, { edge: "vertical", node: "commit" }),
+        h(UI.DagLane, { edge: "straight", node: "commit" }),
         h(UI.Code, null, "main+1"));
     case "DagLane":
-      return h(UI.DagRail, null, h(UI.DagLane, { edge: "branch", node: "merge", ...props }), h(UI.Code, null, "v1.0.0"));
+      return h(UI.DagRail, null, h(UI.DagLane, { edge: "fork-right", node: "merge", ...props }), h(UI.Code, null, "v1.0.0"));
     case "Code":
       return h(UI.Code, { ...props }, props.children ?? "defineStore()");
     case "CodeBlock":
@@ -209,7 +209,7 @@ function renderInContext(name, props, ctx) {
     case "Caption":
       return h(UI.Figure, null, h(UI.Caption, { ...props }, props.children ?? "Figure 1. Stream coalescing"));
     case "Image":
-      return h(UI.Image, { src: `${prefix}preview-sample.png`, alt: "Vespoli botanical swatch", rounded: true, ...props });
+      return h(UI.Image, { src: `${prefix}preview-sample.png`, alt: "Vespoli botanical swatch", rounded: "md", ...props });
     case "Paragraph":
       return h(UI.Paragraph, { ...props }, props.children ?? "Four zero-runtime modules in one stack.");
     case "Quote":
@@ -241,7 +241,7 @@ function renderInContext(name, props, ctx) {
       return interactive
         ? h("div", { className: "docs-dialog-demo" },
           h(UI.Button, { type: "button", variant: "secondary", id: "ref-open-dialog" }, "Open Inspector drawer"),
-          h(UI.Inspector, { open: false, drawer: true, id: "ref-dialog-el", "aria-labelledby": "ref-inspector-title", ...props },
+          h(UI.Inspector, { open: false, drawer: "right", id: "ref-dialog-el", "aria-labelledby": "ref-inspector-title", ...props },
             h(UI.Heading, { level: 3, id: "ref-inspector-title" }, "Node Inspector"),
             h(UI.Paragraph, null, "Top-layer drawer surface for telemetry inspection."),
             h(UI.Button, { type: "button", variant: "primary", id: "ref-close-dialog" }, "Close")))
@@ -308,7 +308,7 @@ function renderInContext(name, props, ctx) {
     case "ProofBadge":
       return h(UI.ProofBadge, { tone: "success", verified: true, ...props }, props.children ?? "SHA-256 verified");
     case "Skeleton":
-      return h(UI.Skeleton, { shape: "text", ...props }, "Loading row");
+      return h(UI.Skeleton, { shape: "line", ...props }, "Loading row");
 
     case "Card":
       return h(UI.Card, { padding: "sm", ...props }, h(UI.Text, null, "Card surface"));
@@ -322,7 +322,7 @@ function renderInContext(name, props, ctx) {
       return h(UI.Row, { gutter: 2 },
         h(UI.Col, { xs: 12, ...props }, h(UI.Badge, { tone: "neutral" }, "12-col Grid Track")));
     case "Grid":
-      return h(UI.Grid, { columns: 2, gap: 2, ...props },
+      return h(UI.Grid, { columns: 2, gap: "sm", ...props },
         h(UI.Badge, { tone: "neutral" }, "A"),
         h(UI.Badge, { tone: "neutral" }, "B"));
     case "Stack":
@@ -411,17 +411,17 @@ export function buildSamplePngBytes() {
     for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
     crcTable[n] = c >>> 0;
   }
-  function crc32(buf) {
+  function computeCrc32(buf) {
     let c = 0xffffffff;
     for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
     return (c ^ 0xffffffff) >>> 0;
   }
-  function chunk(type, data) {
+  function encodePngChunk(type, data) {
     const len = Buffer.alloc(4);
     len.writeUInt32BE(data.length, 0);
     const t = Buffer.from(type, "ascii");
     const crc = Buffer.alloc(4);
-    crc.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
+    crc.writeUInt32BE(computeCrc32(Buffer.concat([t, data])), 0);
     return Buffer.concat([len, t, data, crc]);
   }
   // Uncompressed zlib stored blocks (deterministic across all platforms/zlib versions!)
@@ -448,5 +448,5 @@ export function buildSamplePngBytes() {
   ihdr[8] = 8; // bit depth
   ihdr[9] = 6; // RGBA
   const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  return Buffer.concat([sig, chunk("IHDR", ihdr), chunk("IDAT", idat), chunk("IEND", Buffer.alloc(0))]);
+  return Buffer.concat([sig, encodePngChunk("IHDR", ihdr), encodePngChunk("IDAT", idat), encodePngChunk("IEND", Buffer.alloc(0))]);
 }

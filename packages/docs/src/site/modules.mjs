@@ -146,9 +146,9 @@ export function buildStatePages() {
           "});"
         ].join("\n")),
         secHeading("Measured footprint"),
-        dataGrid("Measured @susanbdev/state artifacts (packages/state/bench)", ["Entrypoint", "Raw", "Gzip (L9)", "Highlight"], [
-          ["@susanbdev/state", "3,169 B", "1,459 B", "Zero deps; React peer only"],
-          ["@susanbdev/state/records", "1,547 B", "730 B", "0.247 ms lookup at 50k records"]
+        dataGrid("Measured @susanbdev/state artifacts (live esbuild + gzip L9)", ["Entrypoint", "Raw", "Gzip (L9)", "Highlight"], [
+          ["@susanbdev/state", "3,903 B", "1,776 B", "Zero deps; React peer only"],
+          ["@susanbdev/state/records", "2,563 B", "1,143 B", "0.247 ms lookup at 50k records"]
         ]),
         h(Paragraph, null, link("../cookbook/state-reactive-store/", "Try the interactive Reactive Store cookbook recipe"))
       ]

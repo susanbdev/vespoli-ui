@@ -241,8 +241,8 @@ html[data-theme="light"] body {
 /* Explicit high-contrast keyboard focus indicators */
 .docs-brand-link:focus-visible,
 .docs-module-pill:focus-visible,
-.docs-util-btn:focus-visible,
-.docs-util-link:focus-visible,
+.docs-action-btn:focus-visible,
+.docs-action-link:focus-visible,
 .docs-drawer-btn:focus-visible,
 .docs-drawer-close:focus-visible,
 .docs-sidebar-link:focus-visible,
@@ -350,13 +350,13 @@ html[data-theme="light"] body {
   border-color: var(--docs-lime-border);
   font-weight: 700;
 }
-.docs-util-group {
+.docs-action-group {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
-.docs-util-btn,
+.docs-action-btn,
 .docs-drawer-btn,
 .docs-drawer-close {
   appearance: none;
@@ -374,19 +374,19 @@ html[data-theme="light"] body {
   font-weight: 500;
   cursor: pointer;
 }
-.docs-util-btn:hover,
+.docs-action-btn:hover,
 .docs-drawer-btn:hover,
 .docs-drawer-close:hover {
   background: var(--docs-raised);
   border-color: var(--docs-lime-border);
 }
-.docs-util-btn[aria-pressed="true"] {
+.docs-action-btn[aria-pressed="true"] {
   border-color: var(--docs-lime);
   background: var(--docs-lime-tint);
   color: var(--docs-lime);
   font-weight: 700;
 }
-.docs-util-link {
+.docs-action-link {
   display: inline-flex;
   align-items: center;
   padding: 6px 10px;
@@ -399,7 +399,7 @@ html[data-theme="light"] body {
   text-decoration: none;
   color: var(--docs-text);
 }
-.docs-util-link:hover {
+.docs-action-link:hover {
   border-color: var(--docs-lime-border);
   color: var(--docs-lime);
 }
@@ -1520,14 +1520,14 @@ html[data-theme="light"] body {
 }
 .bench-arena {
   margin-top: 12px;
-  scroll-margin-top: 84px;
-  padding: 16px;
+  scroll-margin-top: 72px;
+  padding: 14px;
   min-width: 0;
   border: 1px solid var(--docs-lime-border);
   border-radius: var(--vui-radius-lg);
   background: var(--docs-inset);
   display: grid;
-  gap: 12px;
+  gap: 10px;
 }
 .bench-arena[hidden] {
   display: none;
@@ -1541,7 +1541,7 @@ html[data-theme="light"] body {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 10px 14px;
+  gap: 8px 12px;
   min-width: 0;
 }
 .bench-arena-controls > *,
@@ -1551,14 +1551,14 @@ html[data-theme="light"] body {
 }
 .bench-lane-stack {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 .bench-lane {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  padding: 12px;
+  padding: 10px 12px;
   border-radius: var(--vui-radius-md);
   border: 1px solid var(--docs-border);
   background: var(--docs-surface);
@@ -1588,7 +1588,7 @@ html[data-theme="light"] body {
 }
 .bench-lane-frame {
   width: 100%;
-  height: 76px;
+  height: 60px;
   border: 1px solid var(--docs-border-strong);
   border-radius: var(--vui-radius-sm);
   background: var(--docs-inset);
@@ -1605,7 +1605,7 @@ html[data-theme="light"] body {
 /* Race Lane Isolated Document */
 .race-lane-body {
   margin: 0;
-  padding: 8px 10px;
+  padding: 6px 10px;
   background: #0b1410;
   color: #edf3ec;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -1613,7 +1613,7 @@ html[data-theme="light"] body {
   overflow-x: clip;
 }
 .race-lane-title {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   font-size: 12px;
   font-weight: 700;
   color: #c4e456;
@@ -1622,7 +1622,7 @@ html[data-theme="light"] body {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  max-height: 44px;
+  max-height: 28px;
   overflow: hidden;
 }
 .race-chip {
@@ -1675,8 +1675,8 @@ html[data-theme="light"] body {
     padding: 4px 8px;
     font-size: 0.8rem;
   }
-  .docs-util-btn,
-  .docs-util-link {
+  .docs-action-btn,
+  .docs-action-link {
     padding: 5px 8px;
     font-size: 0.78rem;
   }
@@ -1736,8 +1736,8 @@ html[data-theme="light"] body {
   }
   .docs-shell .vui-button,
   .docs-shell .vui-button--variant-primary,
-  .docs-util-btn,
-  .docs-util-btn:hover,
+  .docs-action-btn,
+  .docs-action-btn:hover,
   .docs-drawer-btn,
   .docs-drawer-btn:hover,
   .docs-drawer-close,
@@ -1798,8 +1798,8 @@ html[data-theme="light"] body {
   .docs-sidebar-link:hover,
   .docs-toc-link,
   .docs-toc-link:hover,
-  .docs-util-link,
-  .docs-util-link:hover,
+  .docs-action-link,
+  .docs-action-link:hover,
   .docs-comp-link,
   .docs-comp-link:hover,
   .docs-search-item,
@@ -1819,7 +1819,7 @@ html[data-theme="light"] body {
   }
   .docs-cat-chip[aria-pressed="true"],
   .bench-tab-btn[aria-selected="true"],
-  .docs-util-btn[aria-pressed="true"],
+  .docs-action-btn[aria-pressed="true"],
   .docs-search-item[aria-selected="true"],
   .docs-knob-radio:has(input:checked) {
     background: SelectedItem;

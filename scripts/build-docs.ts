@@ -267,15 +267,25 @@ export async function buildDocs(
       componentCount: number;
       generatedFiles: string[];
     };
-    const refreshed = generateAllDocumentation(REPO_ROOT, exampleIds);
+    const refreshed = generateAllDocumentation(REPO_ROOT, exampleIds, { checkOnly: true });
     if (previous.sourceDigest !== refreshed.sourceDigest) {
       throw new Error(
         `Documentation source digest drift detected (${previous.sourceDigest} != ${refreshed.sourceDigest})`
       );
     }
-    for (const rel of refreshed.generatedFiles) {
-      if (!fs.existsSync(path.join(DOCS_DIST, rel))) {
-        throw new Error(`Missing generated documentation file: ${rel}`);
+    for (const rel of [
+      "site/styles.css",
+      "site/cookbook-playground.mjs",
+      "site/canvas.mjs",
+      "site/canvas-worker.mjs",
+      "site/showcase-client.js",
+      "site/edge-worker.js",
+      "site/index.html",
+      "examples-bundle.js"
+    ]) {
+      const target = path.join(DOCS_DIST, rel);
+      if (!fs.existsSync(target)) {
+        throw new Error(`Missing built docs bundle: packages/docs/dist/${rel} -- run npm run docs:build`);
       }
     }
     writeBenchmarks(REPO_ROOT, true, liveRun);

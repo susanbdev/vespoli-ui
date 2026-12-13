@@ -27,6 +27,7 @@ const siteAssets = [
   "benchmarks/index.html",
   "benchmarks/controls.mjs",
   "benchmarks/qualification.json",
+  "benchmarks/evidence.json",
   "benchmarks/race-lane.html",
   "benchmarks/race-lane.js"
 ];
@@ -34,6 +35,7 @@ const componentReference = /^reference\/components\/([A-Z][A-Za-z0-9]*)\.md$/;
 const SAFE_ROUTE = /^(?:|[a-z0-9-]+(?:\/[a-z0-9-]+)*\/)$/;
 const SAFE_EXAMPLE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SAFE_SEARCH_HREF = /^(?:\.\/|[A-Za-z0-9_-][A-Za-z0-9_./-]*)$/;
+const SUBPATH_REEXPORT = /from\s+"(\.\.\/[^"]+)"/;
 
 const renderList = (items, className) => h(List, { className }, items.map((item, index) => h(ListItem, { key: index }, item)));
 const formatImports = (record) => [
@@ -44,7 +46,16 @@ const formatImports = (record) => [
 const renderHeading = (title) => h(Heading, { level: 2, id: slugifyHeading(title) }, title);
 const renderParagraph = (text) => h(Paragraph, null, text);
 
-function buildVisualDirectory({ names, recordsByName, sizes, prefix }) {
+function resolveComponentJsAsset(readFile, name, sizes) {
+  const shim = readFile(`dist/esm/subpaths/${name}.js`).toString("utf8");
+  const match = SUBPATH_REEXPORT.exec(shim);
+  const targetPath = match ? `esm/${match[1].slice(3)}` : `esm/subpaths/${name}.js`;
+  const targetAsset = sizes.get(targetPath);
+  assert.ok(targetAsset, `Missing compiled JS asset ${targetPath} for ${name}`);
+  return targetAsset;
+}
+
+function buildVisualDirectory({ names, recordsByName, sizes, readFile, prefix }) {
   const counts = new Map(UI_CATEGORIES.map((c) => [c.id, 0]));
   for (const name of names) {
     const cat = classifyComponent(name);
@@ -89,7 +100,7 @@ function buildVisualDirectory({ names, recordsByName, sizes, prefix }) {
       const record = recordsByName.get(name);
       const catId = classifyComponent(name);
       const css = sizes.get(record.styles.cssAsset.replace(/^@susanbdev\/ui\//, ""));
-      const js = sizes.get(`esm/subpaths/${name}.js`);
+      const js = resolveComponentJsAsset(readFile, name, sizes);
       const gzipBytes = (css?.gzipBytes ?? 0) + (js?.gzipBytes ?? 0);
       const summary = describeComponent(name, record.element);
       return h("article", {
@@ -156,7 +167,7 @@ export function assembleSite(root, write) {
   const navContext = { componentNames: names, examples };
 
   const emitPage = (route, {
-    title, eyebrow, lead, section, toc = [], children, scripts = [], layout = "docs",
+    title, eyebrow, lead, section, activeRoute, toc = [], children, scripts = [], layout = "docs",
     allowFrames = false, allowWorkers = false
   }) => {
     assert.match(route, SAFE_ROUTE, `Invalid docs route: ${route}`);
@@ -164,7 +175,7 @@ export function assembleSite(root, write) {
     const prefix = "../".repeat(depth);
     const sidebar = buildSidebarGroups(section, navContext);
     write(route + "index.html", renderPage({
-      title, eyebrow, lead, prefix, section, activeRoute: route || "./", sidebar, toc, layout,
+      title, eyebrow, lead, prefix, section, activeRoute: activeRoute ?? (route || "./"), sidebar, toc, layout,
       scripts, allowFrames, allowWorkers, versionLabel, componentCount: names.length, children
     }));
   };
@@ -193,11 +204,12 @@ export function assembleSite(root, write) {
     emitPage(route, {
       title: "UI Primitives Directory",
       eyebrow: `Submodule 1 of 4 -- @susanbdev/ui (${names.length} primitives)`,
-      lead: "Every card renders the actual live @susanbdev/ui component inside a dot-grid preview stage with its exact gzipped CSS+JS footprint. Click any card for live prop knobs and variants.",
+      lead: "Every card renders the actual live @susanbdev/ui component inside a dot-grid preview stage with its compiled gzipped CSS+JS module footprint. Click any card for live prop knobs and variants.",
       section: "ui/",
+      activeRoute: "ui/",
       toc: dirToc,
       scripts: ["../catalog.mjs"],
-      children: buildVisualDirectory({ names, recordsByName, sizes, prefix: "../" })
+      children: buildVisualDirectory({ names, recordsByName, sizes, readFile, prefix: "../" })
     });
   }
 
@@ -306,7 +318,7 @@ export function assembleSite(root, write) {
     write(`reference/components/${name}.md`, readDocsAsset(`reference/components/${name}.md`));
     const relatedExamples = examples.filter(({ tags }) => tags.has(name));
     const cssAssetInfo = sizes.get(record.styles.cssAsset.replace(/^@susanbdev\/ui\//, ""));
-    const jsAssetInfo = sizes.get(`esm/subpaths/${name}.js`);
+    const jsAssetInfo = resolveComponentJsAsset(readFile, name, sizes);
     const refPage = buildReferenceContent({
       record,
       importSnippet: formatImports(record),
@@ -334,9 +346,9 @@ export function assembleSite(root, write) {
   const searchEntries = [
     { title: "Ecosystem Overview", href: "./", module: "Overview", summary: "4-submodule Vespoli React stack" },
     { title: `UI Primitives Directory (${names.length})`, href: "ui/", module: "UI", summary: `Visual 3-column catalog of all ${names.length} stateless primitives` },
-    { title: "Performance Benchmarks & Live Race Arena", href: "benchmarks/", module: "Benchmarks", summary: "46 metrics across ui, state, router, compiler + live iframe race" },
+    { title: "Performance Benchmarks & Live Race Arena", href: "benchmarks/", module: "Benchmarks", summary: "Submodule benchmarks across ui, state, router, compiler + live iframe race" },
     { title: "Full-Stack Ecosystem Cookbook", href: "cookbook/", module: "Cookbook", summary: "Interactive split-pane TSX/SCSS recipes with 1.3s debounce" },
-    { title: "Foundations & Design Tokens", href: "foundations/", module: "Foundations", summary: "126 CSS/SCSS tokens, WOFF2 fonts, 12-column grid" },
+    { title: "Foundations & Design Tokens", href: "foundations/", module: "Foundations", summary: `${manifest.tokenCount} CSS/SCSS tokens, WOFF2 fonts, 12-column grid` },
     { title: "Seven Architectural Laws", href: "architecture/", module: "Architecture", summary: "Stateless primitives, zero runtime CSS, zero SVG, strict CSP" },
     ...statePages.map((p) => ({ title: p.title, href: p.route, module: "State", summary: p.lead })),
     ...routerPages.map((p) => ({ title: p.title, href: p.route, module: "Router", summary: p.lead })),

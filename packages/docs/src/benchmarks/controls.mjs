@@ -38,7 +38,7 @@ if (selector && search && toggle && body && status && medianLabel && p95Label) {
     const sorted = rows.slice().sort((a, b) => {
       const first = a.samples[selected]?.[0] ?? Infinity;
       const second = b.samples[selected]?.[0] ?? Infinity;
-      return first - second || a.searchText.localeCompare(b.searchText);
+      return first - second || (a.searchText < b.searchText ? -1 : a.searchText > b.searchText ? 1 : 0);
     });
     let visible = 0;
     for (const entry of sorted) {
@@ -70,6 +70,101 @@ const totalMetricsCount = Number(expandAllBtn?.dataset.totalMetrics) || document
 let activeTab = "ui";
 let expandedAll = false;
 
+// Live Browser Race Arena (MessageChannel-authenticated sandbox="allow-scripts" swim lanes)
+const arena = document.querySelector("#bench-race-arena");
+const arenaTitle = document.querySelector("#race-arena-title");
+const arenaStatus = document.querySelector("#race-arena-status");
+const targetSelect = document.querySelector("#race-target");
+const scaleSelect = document.querySelector("#race-scale");
+const runBtn = document.querySelector("#race-run-btn");
+const closeBtn = document.querySelector("#race-close-btn");
+const lanesHost = document.querySelector("#race-lanes-host");
+
+const LANE_PROFILES = new Map([
+  ["button", [
+    { lib: "vespoli", label: "Vespoli model (static CSS, 0-level nesting)", vespoli: true },
+    { lib: "radix", label: "Static wrapper model (1-level nesting, 0 runtime CSS)", vespoli: false },
+    { lib: "mui", label: "Runtime CSS-in-JS model (1-level nesting + style hash)", vespoli: false },
+    { lib: "antd", label: "Nested CSSinJS model (2-level nesting + style hash)", vespoli: false }
+  ]],
+  ["datatable", [
+    { lib: "vespoli", label: "Vespoli model (VirtualTable 40-row window + static CSS)", vespoli: true },
+    { lib: "radix", label: "Unvirtualized static table model (1-level nesting)", vespoli: false },
+    { lib: "mui", label: "Unvirtualized CSS-in-JS table model (1-level + hash)", vespoli: false },
+    { lib: "antd", label: "Unvirtualized nested table model (2-level + hash)", vespoli: false }
+  ]],
+  ["select", [
+    { lib: "vespoli", label: "Vespoli model (native <select> + <option>)", vespoli: true },
+    { lib: "radix", label: "Composite listbox model (0 runtime CSS, 1-level item)", vespoli: false },
+    { lib: "mui", label: "Composite listbox + runtime CSS-in-JS model", vespoli: false },
+    { lib: "antd", label: "Composite listbox + nested CSSinJS model", vespoli: false }
+  ]],
+  ["state", [
+    { lib: "vespoli", label: "Vespoli model (O(1) indexed slice dispatch)", vespoli: true },
+    { lib: "mobx", label: "Proxy-wrapped slice lookup model", vespoli: false },
+    { lib: "zustand", label: "Linear subscriber scan model (single pass)", vespoli: false },
+    { lib: "redux", label: "Broad linear subscriber scan model", vespoli: false }
+  ]],
+  ["router", [
+    { lib: "vespoli", label: "Vespoli model (O(1) static FS route trie)", vespoli: true },
+    { lib: "tanstack", label: "Segment-split trie match model", vespoli: false },
+    { lib: "react-router", label: "Compiled RegExp table scan model", vespoli: false },
+    { lib: "nextjs", label: "Dynamic RegExp route table scan model", vespoli: false }
+  ]],
+  ["compiler", [
+    { lib: "vespoli", label: "Vespoli model (1 coalesced bundle lookup, 0ms CSS)", vespoli: true },
+    { lib: "nextjs-swc", label: "Split static manifest model (11 chunks, 0ms CSS)", vespoli: false },
+    { lib: "vite-emotion", label: "Split chunks + runtime CSS hashing model (9 chunks)", vespoli: false },
+    { lib: "webpack", label: "Multi-chunk + runtime CSS hashing model (14 chunks)", vespoli: false }
+  ]]
+]);
+
+let laneStateMap = new Map();
+let lastArenaTrigger = null;
+let raceTimeoutId = 0;
+let raceRunSeq = 0;
+let raceTimedOut = false;
+
+function generateLaneId() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function clearRaceSession() {
+  window.clearTimeout(raceTimeoutId);
+  raceTimeoutId = 0;
+  raceTimedOut = false;
+  for (const entry of laneStateMap.values()) {
+    try {
+      entry.port.onmessage = null;
+      entry.port.close();
+    } catch {
+      // Ignore already-closed port1.
+    }
+    if (!entry.transferred) {
+      try {
+        entry.port2.close();
+      } catch {
+        // Ignore already-closed port2.
+      }
+    }
+  }
+  laneStateMap.clear();
+  lanesHost?.replaceChildren();
+}
+
+function closeRaceArena(restoreFocus = false) {
+  if (!arena) return;
+  clearRaceSession();
+  arena.hidden = true;
+  const sectionCard = document.querySelector("#submodule-benchmarks");
+  sectionCard?.append(arena);
+  if (restoreFocus && lastArenaTrigger && lastArenaTrigger.isConnected) {
+    lastArenaTrigger.focus();
+  }
+}
+
 function syncTabs(announce = false) {
   for (const btn of tabButtons) {
     const isCurrent = btn.dataset.benchTab === activeTab;
@@ -90,9 +185,7 @@ function syncTabs(announce = false) {
   if (arena && !arena.hidden) {
     const hostPanel = arena.closest(".bench-panel");
     if (hostPanel && hostPanel.hidden) {
-      cleanupRaceSession();
-      arena.hidden = true;
-      document.querySelector("#submodule-benchmarks")?.append(arena);
+      closeRaceArena(false);
     }
   }
 }
@@ -124,80 +217,6 @@ expandAllBtn?.addEventListener("click", () => {
   syncTabs(true);
 });
 
-// Live Browser Race Arena (MessageChannel-authenticated sandbox="allow-scripts" swim lanes)
-const arena = document.querySelector("#bench-race-arena");
-const arenaTitle = document.querySelector("#race-arena-title");
-const arenaStatus = document.querySelector("#race-arena-status");
-const targetSelect = document.querySelector("#race-target");
-const scaleSelect = document.querySelector("#race-scale");
-const runBtn = document.querySelector("#race-run-btn");
-const closeBtn = document.querySelector("#race-close-btn");
-const lanesHost = document.querySelector("#race-lanes-host");
-
-const LANE_PROFILES = new Map([
-  ["button", [
-    { lib: "vespoli", label: "Vespoli (@susanbdev/ui -- static CSS, 0 B runtime)", vespoli: true },
-    { lib: "radix", label: "Headless / Radix baseline (styled wrapper)", vespoli: false },
-    { lib: "mui", label: "MUI / Emotion runtime CSS-in-JS model", vespoli: false },
-    { lib: "antd", label: "Ant Design nested wrapper + CSSinJS model", vespoli: false }
-  ]],
-  ["datatable", [
-    { lib: "vespoli", label: "Vespoli (@susanbdev/ui VirtualTable + static CSS)", vespoli: true },
-    { lib: "radix", label: "shadcn / Radix unvirtualized table model", vespoli: false },
-    { lib: "mui", label: "MUI Emotion table model", vespoli: false },
-    { lib: "antd", label: "Ant Design heavy table cell wrapper model", vespoli: false }
-  ]],
-  ["select", [
-    { lib: "vespoli", label: "Vespoli (native <Select>, 0 JS portal overhead)", vespoli: true },
-    { lib: "radix", label: "Radix / React Aria composite listbox model", vespoli: false },
-    { lib: "mui", label: "MUI Emotion Select model", vespoli: false },
-    { lib: "antd", label: "Ant Design Select model", vespoli: false }
-  ]],
-  ["state", [
-    { lib: "vespoli", label: "Vespoli (@susanbdev/state -- O(1) slice subscribe)", vespoli: true },
-    { lib: "zustand", label: "Zustand / Jotai selector scan model", vespoli: false },
-    { lib: "mobx", label: "MobX / Valtio proxy tracking model", vespoli: false },
-    { lib: "redux", label: "Redux Toolkit broad subscriber fan-out model", vespoli: false }
-  ]],
-  ["router", [
-    { lib: "vespoli", label: "Vespoli (@susanbdev/router -- static FS trie + cache hit)", vespoli: true },
-    { lib: "tanstack", label: "TanStack Router match model", vespoli: false },
-    { lib: "react-router", label: "React Router v7 route scan model", vespoli: false },
-    { lib: "nextjs", label: "Next.js App Router RSC waterfall model", vespoli: false }
-  ]],
-  ["compiler", [
-    { lib: "vespoli", label: "Vespoli (@susanbdev/compiler -- 1 cache hit, 0ms CSS)", vespoli: true },
-    { lib: "vite-emotion", label: "Vite + Emotion runtime CSS generation model", vespoli: false },
-    { lib: "nextjs-swc", label: "Next.js SWC + 11 split chunk waterfall model", vespoli: false },
-    { lib: "webpack", label: "Webpack 14-chunk + runtime CSS-in-JS model", vespoli: false }
-  ]]
-]);
-
-let laneStateMap = new Map();
-let lastArenaTrigger = null;
-let raceTimeoutId = 0;
-
-function generateLaneId() {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function cleanupRaceSession() {
-  window.clearTimeout(raceTimeoutId);
-  raceTimeoutId = 0;
-  for (const entry of laneStateMap.values()) {
-    try {
-      entry.port.onmessage = null;
-      entry.port.close();
-    } catch {
-      // Ignore already-closed port.
-    }
-  }
-  laneStateMap.clear();
-  lanesHost?.replaceChildren();
-}
-
 function selectOptionIfPresent(selectEl, value) {
   if (!selectEl) return;
   const exists = Array.from(selectEl.options).some((opt) => opt.value === value);
@@ -209,6 +228,7 @@ function readActiveTheme() {
 }
 
 function summarizeCompletedRace() {
+  if (raceTimedOut) return;
   const all = Array.from(laneStateMap.values());
   if (all.length === 0 || !all.every((item) => item.done) || !arenaStatus) return;
   window.clearTimeout(raceTimeoutId);
@@ -216,28 +236,41 @@ function summarizeCompletedRace() {
   const sorted = all.slice().sort((a, b) => a.execMs - b.execMs);
   const winner = sorted[0];
   const slowest = sorted[sorted.length - 1];
-  const speedText = winner.execMs < 0.05
-    ? (slowest.execMs >= 0.5 ? ">10x faster" : "fastest")
-    : `${(slowest.execMs / winner.execMs).toFixed(1)}x faster`;
-  arenaStatus.textContent = `Race complete -- Fastest: ${winner.profile.label} (${winner.execMs.toFixed(2)} ms exec / ${winner.paintMs.toFixed(2)} ms paint, ${speedText} than slowest lane).`;
+  const spread = slowest.execMs - winner.execMs;
+  const winnerPaint = winner.paintTimedOut
+    ? "paint paused (offscreen)"
+    : `${winner.paintMs.toFixed(2)} ms paint`;
+
+  if (spread < 0.1) {
+    arenaStatus.textContent = `Race complete -- Within timer resolution (tie: ${winner.execMs.toFixed(2)} ms to ${slowest.execMs.toFixed(2)} ms exec; ranked by exec time).`;
+    return;
+  }
+  const marginText = winner.execMs < 0.05
+    ? (slowest.execMs >= 0.5 ? ">10x faster than slowest lane" : `${spread.toFixed(2)} ms faster than slowest lane`)
+    : `${(slowest.execMs / winner.execMs).toFixed(1)}x faster than slowest lane`;
+  arenaStatus.textContent = `Race complete -- Fastest by exec: ${winner.profile.label} (${winner.execMs.toFixed(2)} ms exec / ${winnerPaint}, ${marginText}).`;
 }
 
 function launchRace(labelText) {
   if (!arena || !lanesHost || !targetSelect || !scaleSelect) return;
-  cleanupRaceSession();
+  clearRaceSession();
   const target = LANE_PROFILES.has(targetSelect.value) ? targetSelect.value : "button";
+  const targetLabel = targetSelect.selectedOptions?.[0]?.textContent || target;
   const scale = Math.max(50, Math.min(5000, Number(scaleSelect.value) || 1000));
   const profiles = LANE_PROFILES.get(target) || LANE_PROFILES.get("button");
   const activeTheme = readActiveTheme();
+  const rotation = raceRunSeq % profiles.length;
+  raceRunSeq += 1;
 
   arena.hidden = false;
-  if (arenaTitle && labelText) {
-    arenaTitle.textContent = `Live Browser Race Arena -- ${labelText}`;
+  if (arenaTitle) {
+    arenaTitle.textContent = `Live Browser Race Arena -- ${labelText || targetLabel}`;
   }
   if (arenaStatus) {
     arenaStatus.textContent = `Running fresh isolated sandbox="allow-scripts" swim lanes (${target}, scale=${scale.toLocaleString("en-US")})...`;
   }
 
+  const pendingLaunch = [];
   for (const profile of profiles) {
     const laneId = generateLaneId();
     const channel = new MessageChannel();
@@ -272,13 +305,17 @@ function launchRace(labelText) {
       progress,
       frame,
       port: channel.port1,
+      port2: channel.port2,
+      transferred: false,
       done: false,
+      paintTimedOut: false,
       paintMs: null,
       execMs: null
     };
     laneStateMap.set(laneId, entry);
 
     channel.port1.onmessage = (event) => {
+      if (raceTimedOut) return;
       const data = event.data;
       if (!data || typeof data !== "object" || data.laneId !== laneId || entry.done) return;
       if (data.type === "race-progress") {
@@ -288,21 +325,27 @@ function launchRace(labelText) {
         if (Number.isFinite(elapsed) && elapsed >= 0) entry.timeEl.textContent = `${elapsed.toFixed(2)} ms...`;
       } else if (data.type === "race-done") {
         const execMs = Number(data.execMs);
-        const paintMs = Number(data.paintMs);
-        if (!Number.isFinite(execMs) || execMs < 0 || !Number.isFinite(paintMs) || paintMs < 0) return;
+        const timedOut = Boolean(data.paintTimedOut);
+        const paintMs = timedOut ? null : Number(data.paintMs);
+        if (!Number.isFinite(execMs) || execMs < 0) return;
+        if (!timedOut && (!Number.isFinite(paintMs) || paintMs < 0)) return;
         entry.done = true;
         entry.execMs = execMs;
         entry.paintMs = paintMs;
+        entry.paintTimedOut = timedOut;
         entry.progress.value = 100;
-        entry.timeEl.textContent = `exec ${execMs.toFixed(2)} ms | paint ${paintMs.toFixed(2)} ms`;
+        entry.timeEl.textContent = timedOut
+          ? `exec ${execMs.toFixed(2)} ms | paint paused (offscreen)`
+          : `exec ${execMs.toFixed(2)} ms | paint ${paintMs.toFixed(2)} ms`;
         channel.port1.close();
         summarizeCompletedRace();
       }
     };
 
-    frame.addEventListener("load", () => {
-      if (!laneStateMap.has(laneId)) return;
+    const onLoad = () => {
+      if (!laneStateMap.has(laneId) || raceTimedOut) return;
       try {
+        entry.transferred = true;
         frame.contentWindow?.postMessage(
           { type: "race-init", laneId, lib: profile.lib, target, scale, theme: activeTheme },
           "*",
@@ -311,17 +354,36 @@ function launchRace(labelText) {
       } catch {
         // Frame may have been removed before load completed.
       }
-    }, { once: true });
+    };
 
-    frame.src = "race-lane.html";
-    card.append(head, progress, frame);
+    card.append(head, progress);
     lanesHost.append(card);
+    pendingLaunch.push({ card, frame, onLoad });
+  }
+
+  // Rotate iframe mount/load order across runs to reduce top-lane launch bias
+  // without triggering a premature about:blank load event.
+  for (let i = 0; i < pendingLaunch.length; i++) {
+    const item = pendingLaunch[(i + rotation) % pendingLaunch.length];
+    item.frame.addEventListener("load", item.onLoad, { once: true });
+    item.frame.src = "race-lane.html";
+    item.card.append(item.frame);
   }
 
   raceTimeoutId = window.setTimeout(() => {
     const pending = Array.from(laneStateMap.values()).filter((item) => !item.done);
     if (pending.length > 0 && arenaStatus) {
-      arenaStatus.textContent = "Race timed out waiting for background tab animation frames. Keep the tab active and retry.";
+      raceTimedOut = true;
+      for (const item of pending) {
+        try {
+          item.port.onmessage = null;
+          item.port.close();
+        } catch {
+          // Ignore already-closed port.
+        }
+        item.timeEl.textContent = "timed out";
+      }
+      arenaStatus.textContent = "One or more sandboxed swim lanes did not complete within 10s. Keep the tab active and click Run Fresh Race to retry.";
     }
   }, 10000);
 }
@@ -335,13 +397,15 @@ function mountArenaForButton(btn) {
   selectOptionIfPresent(targetSelect, target);
   selectOptionIfPresent(scaleSelect, scale);
 
-  // Always mount outside horizontally scrolling tables so 320px/360px/768px never clip the arena.
-  const hostPanel = btn.closest(".bench-panel");
+  // Mount inside the active submodule panel (outside horizontal scroll tables) so
+  // 320px/360px/768px viewports never clip and tab switches clean up consistently.
+  const sub = btn.dataset.raceSubmodule || btn.dataset.runSection || activeTab;
+  const hostPanel = btn.closest(".bench-panel")
+    || document.querySelector(`.bench-panel[data-bench-panel="${CSS.escape(sub)}"]`);
   if (hostPanel) {
     hostPanel.append(arena);
   } else {
-    const sectionCard = document.querySelector("#submodule-benchmarks");
-    sectionCard?.append(arena);
+    document.querySelector("#submodule-benchmarks")?.append(arena);
   }
   launchRace(label);
   arena.scrollIntoView({ behavior: "auto", block: "start" });
@@ -359,14 +423,13 @@ document.addEventListener("click", (event) => {
   mountArenaForButton(trigger);
 });
 
-runBtn?.addEventListener("click", () => launchRace());
-closeBtn?.addEventListener("click", () => {
-  if (!arena) return;
-  cleanupRaceSession();
-  arena.hidden = true;
-  const sectionCard = document.querySelector("#submodule-benchmarks");
-  sectionCard?.append(arena);
-  if (lastArenaTrigger && lastArenaTrigger.isConnected) {
-    lastArenaTrigger.focus();
+runBtn?.addEventListener("click", () => {
+  launchRace();
+  if (arena) {
+    const rect = arena.getBoundingClientRect();
+    if (rect.top < 64 || rect.bottom > window.innerHeight) {
+      arena.scrollIntoView({ behavior: "auto", block: "start" });
+    }
   }
 });
+closeBtn?.addEventListener("click", () => closeRaceArena(true));

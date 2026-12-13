@@ -68,7 +68,7 @@ export function buildCookbookRecipePage(example) {
       h("section", { className: "docs-pane", "aria-label": "Editable TSX and SCSS code editor" },
         h("div", { className: "docs-pane-head" },
           h("span", { className: "docs-pane-title" }, `${example.id}.tsx`),
-          h("div", { className: "docs-util-group" },
+          h("div", { className: "docs-action-group" },
             h("output", {
               id: "editor-sync-status",
               className: "docs-sync-pill",
@@ -78,7 +78,7 @@ export function buildCookbookRecipePage(example) {
             h("button", {
               type: "button",
               id: "editor-reset-btn",
-              className: "docs-util-btn"
+              className: "docs-action-btn"
             }, "Reset")
           )
         ),
@@ -99,7 +99,7 @@ export function buildCookbookRecipePage(example) {
           h("button", {
             type: "button",
             id: "preview-surface-toggle",
-            className: "docs-util-btn",
+            className: "docs-action-btn",
             "aria-pressed": "false"
           }, "Light surface")
         ),

@@ -247,7 +247,7 @@ export function describeComponent(name, element) {
 
 export function formatFootprint(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
   return `${Math.round(bytes)} B`;
 }
 
@@ -289,23 +289,25 @@ export const COMPILER_NAV = [
   ] }
 ];
 
-export const OVERVIEW_NAV = [
-  { title: "Vespoli Stack", items: [
-    { href: "./", label: "Ecosystem Overview" },
-    { href: "foundations/", label: "Foundations & Tokens" },
-    { href: "architecture/", label: "Seven Architectural Laws" }
-  ] },
-  { title: "Submodules", items: [
-    { href: "ui/", label: "@susanbdev/ui (104 Primitives)" },
-    { href: "state/", label: "@susanbdev/state (Reactive Stores)" },
-    { href: "router/", label: "@susanbdev/router (FS & Hooks)" },
-    { href: "compiler/", label: "@susanbdev/compiler (Zero-Runtime)" }
-  ] },
-  { title: "Hands-On", items: [
-    { href: "cookbook/", label: "Full-Stack Cookbook" },
-    { href: "benchmarks/", label: "Benchmarks & Race Arena" }
-  ] }
-];
+function buildOverviewSidebar(componentCount) {
+  return [
+    { title: "Vespoli Stack", items: [
+      { href: "./", label: "Ecosystem Overview" },
+      { href: "foundations/", label: "Foundations & Tokens" },
+      { href: "architecture/", label: "Seven Architectural Laws" }
+    ] },
+    { title: "Submodules", items: [
+      { href: "ui/", label: `@susanbdev/ui (${componentCount} Primitives)` },
+      { href: "state/", label: "@susanbdev/state (Reactive Stores)" },
+      { href: "router/", label: "@susanbdev/router (FS & Hooks)" },
+      { href: "compiler/", label: "@susanbdev/compiler (Zero-Runtime)" }
+    ] },
+    { title: "Hands-On", items: [
+      { href: "cookbook/", label: "Full-Stack Cookbook" },
+      { href: "benchmarks/", label: "Benchmarks & Race Arena" }
+    ] }
+  ];
+}
 
 export const COOKBOOK_GROUPS = [
   {
@@ -342,8 +344,8 @@ export const COOKBOOK_GROUPS = [
   },
   {
     id: "fullstack",
-    title: "Full-Stack Showcase",
-    summary: "Operational dashboard uniting ui, state, router, and compiler in one screen.",
+    title: "Operational Showcase",
+    summary: "Filterable, paginated operations table paired with live @susanbdev/state and router playground controls.",
     ids: ["operations-dashboard"]
   }
 ];
@@ -394,5 +396,5 @@ export function buildSidebarGroups(section, { componentNames = [], examples = []
   if (section === "router/") return ROUTER_NAV;
   if (section === "compiler/") return COMPILER_NAV;
   if (section === "cookbook/") return buildCookbookSidebar(examples);
-  return OVERVIEW_NAV;
+  return buildOverviewSidebar(componentNames.length || 104);
 }

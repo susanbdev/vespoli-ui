@@ -118,11 +118,11 @@ export function renderPage({
           })
         )
       ),
-      h("div", { className: "docs-util-group" },
+      h("div", { className: "docs-action-group" },
         h("button", {
           type: "button",
           id: "docs-search-trigger",
-          className: "docs-util-btn",
+          className: "docs-action-btn",
           "aria-haspopup": "dialog",
           "aria-controls": "docs-search-dialog",
           "aria-keyshortcuts": "Control+K Meta+K"
@@ -130,12 +130,12 @@ export function renderPage({
         h("button", {
           type: "button",
           id: "docs-surface-toggle",
-          className: "docs-util-btn",
+          className: "docs-action-btn",
           "aria-pressed": "false"
         }, "Light surface"),
         h(Link, {
           href: "https://github.com/susanbdev/vespoli-ui",
-          className: "docs-util-link"
+          className: "docs-action-link"
         }, "GitHub")
       )
     )
@@ -216,7 +216,7 @@ export function renderPage({
   h("div", { className: "docs-search-body" },
     h("div", { className: "docs-search-head" },
       h("p", { id: "docs-search-heading", className: "docs-search-heading" }, "Search Vespoli Ecosystem"),
-      h("button", { type: "button", id: "docs-search-close", className: "docs-util-btn" },
+      h("button", { type: "button", id: "docs-search-close", className: "docs-action-btn" },
         "Close ", h("kbd", { className: "docs-kbd", "aria-hidden": "true" }, "Esc"))
     ),
     h("label", { htmlFor: "docs-search-input", className: "docs-sr-only" }, "Search components, modules, cookbook, and benchmarks"),

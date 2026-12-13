@@ -104,6 +104,8 @@ export async function verifySite(directory) {
       if (message.type() === "error") errors.push(message.text());
     });
     const routes = [...files.keys()].filter((path) => path.endsWith(".html"));
+    const idsByRoute = new Map();
+    const pendingFragments = [];
     for (const path of routes) {
       errors = [];
       const response = await page.goto(origin + path);
@@ -130,6 +132,7 @@ export async function verifySite(directory) {
       assert.equal(result.headingCount, 1, path);
       assert.equal(result.overflow, false, `Horizontal page overflow: ${path}`);
       assert.equal(new Set(result.ids).size, result.ids.length, `Duplicate IDs: ${path}`);
+      idsByRoute.set(path, new Set(result.ids));
       assertStrictCsp(result.csp, path);
       for (const [href, tag] of result.links) {
         const url = new URL(href);
@@ -137,14 +140,14 @@ export async function verifySite(directory) {
         if (url.origin !== origin) continue;
         const normalizedTarget = url.pathname.replace(/\/$/, "/index.html");
         assert.ok(files.has(normalizedTarget), `Broken link in ${path}: ${url.pathname}`);
-        if (normalizedTarget === path && url.hash) {
+        if (url.hash) {
           let decoded = "";
           try {
             decoded = decodeURIComponent(url.hash.slice(1));
           } catch {
             assert.fail(`Malformed hash encoding in ${path}: ${url.hash}`);
           }
-          assert.ok(result.ids.includes(decoded), `Broken fragment #${decoded} in ${path}`);
+          pendingFragments.push([path, normalizedTarget, decoded]);
         }
       }
       if (!path.startsWith("/docs/reference/") || AUDITED_REFERENCE_ROUTES.has(path)) {
@@ -158,6 +161,24 @@ export async function verifySite(directory) {
         await page.emulateMedia({ forcedColors: null });
       }
       assert.deepEqual(errors, [], path);
+    }
+
+    // Validate all same-page AND cross-page #fragment anchors across the entire site
+    for (const [sourcePath, targetPath, fragment] of pendingFragments) {
+      const targetIds = idsByRoute.get(targetPath);
+      if (targetIds) {
+        assert.ok(targetIds.has(fragment), `Broken fragment #${fragment} from ${sourcePath} -> ${targetPath}`);
+      }
+    }
+
+    // Validate every href in /docs/search-index.json resolves to an emitted file
+    const searchIndexRaw = files.get("/docs/search-index.json");
+    assert.ok(searchIndexRaw, "Missing /docs/search-index.json");
+    const searchEntries = JSON.parse(searchIndexRaw.toString("utf8"));
+    assert.ok(Array.isArray(searchEntries) && searchEntries.length > 100, "Search index must cover all docs routes.");
+    for (const entry of searchEntries) {
+      const resolved = new URL(entry.href, origin + "/docs/").pathname.replace(/\/$/, "/index.html");
+      assert.ok(files.has(resolved), `Broken search-index.json href: ${entry.href} -> ${resolved}`);
     }
 
     errors = [];
@@ -261,6 +282,21 @@ export async function verifySite(directory) {
       await page.goto(origin + path);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, path);
     }
+
+    // Exercise multiple Live Race Arena targets on desktop (verifying real paint completion and valid Select/State/Compiler lanes)
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto(origin + "/docs/benchmarks/");
+    await page.locator("#bench-hero-race-btn").click();
+    await page.waitForFunction(() => (document.querySelector("#race-arena-status")?.textContent || "").startsWith("Race complete"), null, { timeout: 10000 });
+    for (const target of ["select", "state", "compiler"]) {
+      await page.locator("#race-target").selectOption(target);
+      await page.locator("#race-run-btn").click();
+      await page.waitForFunction(() => (document.querySelector("#race-arena-status")?.textContent || "").startsWith("Race complete"), null, { timeout: 10000 });
+      const laneTimes = await page.locator("#race-lanes-host .bench-lane-time").allTextContents();
+      assert.equal(laneTimes.length, 4, `Expected 4 lanes for target ${target}`);
+      assert.ok(laneTimes.every((t) => t.includes("paint ") && !t.includes("paused")), `Expected real rAF paint on desktop for ${target}: ${laneTimes.join("; ")}`);
+    }
+
     assert.deepEqual(errors, []);
     console.log(`Static site validated in Chromium: ${routes.length} HTML routes.`);
     await browser.close();

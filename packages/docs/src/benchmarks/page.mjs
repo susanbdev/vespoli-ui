@@ -19,12 +19,23 @@ const scopeLabels = new Map([
 ]);
 
 function computeBarPercent(metric) {
+  if (!metric.comparative || !Number.isFinite(metric.vespoliValue)) return null;
   if (!metric.lowerIsBetter) {
-    return Math.max(8, Math.min(100, Math.round(metric.vespoliValue)));
+    return Math.max(0, Math.min(100, Math.round(metric.vespoliValue)));
   }
-  const denom = Math.max(metric.peerValue, metric.vespoliValue, 1);
-  const ratio = (metric.vespoliValue / denom) * 100;
-  return Math.max(4, Math.min(100, Math.round(ratio)));
+  const denom = Math.max(metric.peerValue ?? 0, metric.vespoliValue);
+  if (denom <= 0 || metric.vespoliValue <= 0) return 0;
+  return Math.max(2, Math.min(100, Math.round((metric.vespoliValue / denom) * 100)));
+}
+
+function computePeerBarPercent(metric) {
+  if (!metric.comparative || !Number.isFinite(metric.peerValue)) return null;
+  if (!metric.lowerIsBetter) {
+    return Math.max(0, Math.min(100, Math.round(metric.peerValue)));
+  }
+  const denom = Math.max(metric.peerValue, metric.vespoliValue ?? 0);
+  if (denom <= 0 || metric.peerValue <= 0) return 0;
+  return Math.max(2, Math.min(100, Math.round((metric.peerValue / denom) * 100)));
 }
 
 const PROSE_COLUMNS = new Set(["SHA-256", "Workload", "Method"]);
@@ -67,7 +78,7 @@ function HeroSummary({ heroMetrics, totalCount }) {
       h("button", {
         type: "button",
         id: "bench-expand-all",
-        className: "docs-util-btn",
+        className: "docs-action-btn",
         "aria-pressed": "false",
         "aria-controls": "bench-panel-ui bench-panel-state bench-panel-router bench-panel-compiler",
         "data-total-metrics": String(totalCount)
@@ -82,13 +93,13 @@ function HeroSummary({ heroMetrics, totalCount }) {
             h("span", { className: "bench-speedup" }, metric.speedup)),
           h("h3", { className: "bench-hero-name" }, metric.name),
           h("span", { className: "bench-hero-val" }, metric.vespoliDisplay),
-          h("progress", {
+          pct !== null && h("progress", {
             className: "bench-bar bench-bar--vespoli",
             max: 100,
             value: pct,
             "aria-hidden": "true"
           }),
-          h("span", { className: "bench-hero-sub" }, `Peers: ${metric.peerLabel}`),
+          h("span", { className: "bench-hero-sub" }, metric.peerLabel),
           h("div", { className: "docs-card-head" },
             h("span", { className: "bench-provenance" }, metric.provenance),
             h("button", {
@@ -109,7 +120,7 @@ function HeroSummary({ heroMetrics, totalCount }) {
 
 function SubmoduleArena({ submodules, totalCount }) {
   return h(Section, { id: "submodule-benchmarks", title: "Submodule Benchmarks (ui, state, router, compiler)" },
-    h(Paragraph, null, `Switch between all four Vespoli submodules or expand all ${totalCount} metrics at once. Retained repository measurements are labeled separately from published peer baselines. Clicking Test Live runs isolated sandbox="allow-scripts" architectural micro-benchmarks in your browser; see V1 qualification below for retained real-package Chromium trials.`),
+    h(Paragraph, null, `Switch between all four Vespoli submodules or expand all ${totalCount} metrics at once. Verified repository measurements are clearly separated from deferred architectural specs. Clicking Test Live runs isolated sandbox="allow-scripts" architectural micro-benchmarks in your browser; see V1 qualification below for retained real-package Chromium trials.`),
     h("div", { className: "bench-tabs", role: "tablist", "aria-label": "Vespoli submodule benchmarks" },
       ...submodules.map((sub, idx) =>
         h("button", {
@@ -138,7 +149,7 @@ function SubmoduleArena({ submodules, totalCount }) {
       },
       h(Stack, { gap: 3 },
         h("div", { className: "docs-card-head" },
-          h(Paragraph, { muted: true }, `Competitor baselines: ${sub.competitors}`),
+          h(Paragraph, { muted: true }, sub.competitors),
           h("button", {
             type: "button",
             className: "bench-test-btn",
@@ -153,13 +164,14 @@ function SubmoduleArena({ submodules, totalCount }) {
             h(TableHead, null, h(TableRow, null,
               h(HeaderCell, { scope: "col" }, "Metric"),
               h(HeaderCell, { scope: "col" }, "Vespoli"),
-              h(HeaderCell, { scope: "col" }, "Competitor Baselines"),
-              h(HeaderCell, { scope: "col" }, "Advantage"),
+              h(HeaderCell, { scope: "col" }, "Measured Peers / Scope"),
+              h(HeaderCell, { scope: "col" }, "Summary"),
               h(HeaderCell, { scope: "col" }, "Basis"),
               h(HeaderCell, { scope: "col" }, "Live Race")
             )),
             h(TableBody, null, ...sub.metrics.map((metric) => {
               const pct = computeBarPercent(metric);
+              const peerPct = computePeerBarPercent(metric);
               return h(TableRow, {
                 key: metric.id,
                 className: "bench-row-vespoli",
@@ -169,7 +181,7 @@ function SubmoduleArena({ submodules, totalCount }) {
               h(TableCell, { className: "bench-num" },
                 h("div", { className: "bench-metric-cell" },
                   h("span", null, metric.vespoliDisplay),
-                  h("progress", {
+                  pct !== null && h("progress", {
                     className: "bench-bar bench-bar--vespoli",
                     max: 100,
                     value: pct,
@@ -180,10 +192,10 @@ function SubmoduleArena({ submodules, totalCount }) {
               h(TableCell, { className: "bench-peer-cell" },
                 h("div", { className: "bench-metric-cell" },
                   h("span", null, metric.peerLabel),
-                  h("progress", {
+                  peerPct !== null && h("progress", {
                     className: "bench-bar",
                     max: 100,
-                    value: 100,
+                    value: peerPct,
                     "aria-hidden": "true"
                   })
                 )
@@ -217,9 +229,9 @@ function SubmoduleArena({ submodules, totalCount }) {
     },
     h("div", { className: "docs-card-head" },
       h("h3", { id: "race-arena-title", className: "bench-arena-title", tabIndex: -1 }, "Live Browser Race Arena"),
-      h("button", { type: "button", id: "race-close-btn", className: "docs-util-btn" }, "Close Arena")
+      h("button", { type: "button", id: "race-close-btn", className: "docs-action-btn" }, "Close Arena")
     ),
-    h(Paragraph, { muted: true }, "Architectural micro-benchmark comparing equal logical workloads (static CSS vs runtime CSS hashing, O(1) indexed subscriptions vs linear scan, static route trie vs pattern scan, 1 coalesced bundle vs multi-chunk split) inside sandboxed iframes. See V1 qualification below for retained real-package Chromium trials."),
+    h(Paragraph, { muted: true }, "Equal-count architectural micro-benchmark comparing static CSS vs runtime CSS hashing, O(1) indexed slice dispatch vs linear scan, static route trie vs regex scan, and coalesced bundle lookup vs split manifests inside sandboxed iframes. These are architectural simulations, not bundled vendor packages; see V1 qualification below for real-package Chromium trials."),
     h("div", { className: "bench-arena-controls" },
       h(Field, null,
         h(Label, { htmlFor: "race-target" }, "Target"),
@@ -386,6 +398,8 @@ export function renderBenchmarks(model) {
     layout: "wide",
     allowFrames: true,
     scripts: ["controls.mjs"],
+    versionLabel: model.siteMeta?.versionLabel ?? "v1.0.0",
+    componentCount: model.siteMeta?.componentCount ?? 104,
     children: h("div", { className: "docs-bench-stage" },
       h(Stack, { gap: 5 },
         h(Paragraph, null, `${historical ? "Historical comparison" : "Current source comparison"}. Checkout ${status}. Competitive run ${model.revision.slice(0, 12)} from ${model.competitive.timestamp.slice(0, 10)}.`),

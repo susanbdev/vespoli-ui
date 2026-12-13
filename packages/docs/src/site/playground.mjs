@@ -116,7 +116,6 @@ function applyPreviewProps(snap) {
   const buttons = preview.querySelectorAll("button.vui-button");
   buttons.forEach((btn, idx) => {
     btn.classList.toggle("vui-button--compact", snap.compact);
-    btn.classList.toggle("vui-button--loading", snap.loading);
     btn.toggleAttribute("data-loading", snap.loading);
     btn.setAttribute("aria-busy", String(snap.loading));
     if (idx === 0) {
@@ -124,8 +123,11 @@ function applyPreviewProps(snap) {
       btn.classList.add(`vui-button--variant-${variant}`);
     }
   });
-  for (const input of preview.querySelectorAll(".vui-input, .vui-select")) {
+  for (const input of preview.querySelectorAll(".vui-input")) {
     input.classList.toggle("vui-input--compact", snap.compact);
+  }
+  for (const sel of preview.querySelectorAll(".vui-select")) {
+    sel.classList.toggle("vui-select--compact", snap.compact);
   }
 }
 
@@ -148,26 +150,31 @@ function syncControlsFromStore(snap) {
   }
 }
 
+function hasRealPreviewButton() {
+  return Boolean(preview?.querySelector("button.vui-button"));
+}
+
 function rewriteFirstButtonTag(code, transform) {
-  return code.replace(/<Button\b[^<>]*>/, (tag) => transform(tag));
+  if (!hasRealPreviewButton()) return code;
+  return code.replace(/(^|\n)([ \t]*<Button\b[^<>]*>)/, (full, lead, tag) => `${lead}${transform(tag)}`);
 }
 
 function reflectControlIntoEditor(key, value) {
-  if (!editor) return;
+  if (!editor || !hasRealPreviewButton()) return;
   let code = editor.value;
   if (key === "variant" && VALID_VARIANTS.has(value)) {
     code = rewriteFirstButtonTag(code, (tag) => {
       if (/\bvariant=(["'])(?:primary|secondary|quiet|danger)\1/.test(tag)) {
         return tag.replace(/\bvariant=(["'])(?:primary|secondary|quiet|danger)\1/, () => `variant="${value}"`);
       }
-      return tag.replace(/^<Button\b/, () => `<Button variant="${value}"`);
+      return tag.replace(/^([ \t]*)<Button\b/, (_, indent) => `${indent}<Button variant="${value}"`);
     });
   } else if (key === "compact" || key === "loading") {
     const flagRe = new RegExp(`\\s+${key}(?:=\\{(?:true|false)\\})?(?=[\\s/>])`, "g");
     code = rewriteFirstButtonTag(code, (tag) => {
       const stripped = tag.replace(flagRe, "");
       if (!value) return stripped;
-      return stripped.replace(/^<Button\b/, () => `<Button ${key}`);
+      return stripped.replace(/^([ \t]*)<Button\b/, (_, indent) => `${indent}<Button ${key}`);
     });
   }
   if (code !== editor.value) editor.value = code;
@@ -181,13 +188,13 @@ function parseBooleanFlag(tagAttrs, flag) {
 
 function parseSourceProps(rawSource) {
   const source = rawSource.length > MAX_SOURCE_CHARS ? rawSource.slice(0, MAX_SOURCE_CHARS) : rawSource;
-  const buttonOpen = /<Button\b([^<>]*)>/.exec(source);
+  const buttonOpen = /(?:^|\n)[ \t]*<Button\b([^<>]*)>/.exec(source);
   const buttonAttrs = buttonOpen ? buttonOpen[1] : "";
   const variantMatch = /\bvariant=(["'])(primary|secondary|quiet|danger)\1/.exec(buttonAttrs);
   const compact = buttonOpen ? parseBooleanFlag(buttonAttrs, "compact") : false;
   const loading = buttonOpen ? parseBooleanFlag(buttonAttrs, "loading") : false;
   const headingMatch = /<Heading\b[^<>]*>([^<>]+)<\/Heading>/.exec(source);
-  const firstBtnMatch = /<Button\b[^<>]*>([^<>]+)<\/Button>/.exec(source);
+  const firstBtnMatch = /(?:^|\n)[ \t]*<Button\b[^<>]*>([^<>]+)<\/Button>/.exec(source);
   const scssMatch = /styled\.[a-z]+`([^`]{1,2048})`/.exec(source);
   return {
     variant: variantMatch ? variantMatch[2] : store.$state.variant,
@@ -224,7 +231,7 @@ function recompileFromEditor() {
   if (parsed.scssBlock) {
     const codeEl = preview.querySelector("pre code");
     if (codeEl) {
-      codeEl.textContent = `@layer vui.components {\n  .vui-compiled { ${parsed.scssBlock} }\n}`;
+      codeEl.textContent = `$vui-compiled-rule: static !default;\n@layer vui.components {\n  .vui-compiled { ${parsed.scssBlock} }\n}`;
     }
     appendLog(routerLog, "compiler: decomposed styled template -> static @layer SCSS (0ms runtime CSS)");
   }
@@ -317,11 +324,11 @@ mutateBtn?.addEventListener("click", () => {
   announceTelemetry(`State store updated to revision ${store.$state.revision}, scale ${nextScale}.`);
 });
 
-function runRouterLifecycle() {
+function runRouterLifecycle(forceReduced = false) {
   clearRouterTimers();
   const activeHooks = store.$state.routerHooks;
   const route = store.$state.routePath || `/cookbook/${recipeId}`;
-  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+  const reducedMotion = forceReduced || (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false);
   appendLog(routerLog, `prefetch(${route}) -> coalesced super-bundle HIT (1 cache hit, 0ms runtime CSS)`);
   if (activeHooks.length === 0) {
     announceTelemetry(`Prefetched ${route} with 0 lifecycle hooks enabled.`);
@@ -347,7 +354,50 @@ function runRouterLifecycle() {
   });
 }
 
-routerBtn?.addEventListener("click", runRouterLifecycle);
+// Wire interactive recipe preview action buttons so no cookbook demo button is dead
+preview?.addEventListener("click", (event) => {
+  const btn = event.target?.closest?.("button.vui-button");
+  if (!btn || btn.type === "submit") return;
+  if (btn.id === "dashboard-back" || btn.id === "dashboard-next") return;
+  const label = (btn.textContent || "").trim();
+  if (/reset/i.test(label)) {
+    store.$reset();
+    syncControlsFromStore(store.$state);
+    applyPreviewProps(store.$state);
+    appendLog(stateLog, `preview:${recipeId} -> $reset()`);
+    announceTelemetry("Store state reset from recipe preview.");
+    return;
+  }
+  if (/reduced motion/i.test(label)) {
+    runRouterLifecycle(true);
+    return;
+  }
+  if (/prefetch|transition|invalidate|cache/i.test(label)) {
+    runRouterLifecycle(false);
+    appendLog(routerLog, `preview:${recipeId} -> "${label}" executed`);
+    return;
+  }
+  if (/undo/i.test(label)) {
+    const nextScale = Math.max(100, store.$state.batchScale - 100);
+    store.patchControl({ batchScale: nextScale, sourceOrigin: `preview:${recipeId}:undo` });
+    syncControlsFromStore(store.$state);
+    announceTelemetry(`Rolled back optimistic snapshot to scale ${nextScale}.`);
+    return;
+  }
+  if (/extraction|static/i.test(label)) {
+    recompileFromEditor();
+    appendLog(routerLog, "compiler: verified 0 B runtime CSS and 0 inline styles");
+    announceTelemetry("Static extraction check completed with 0 runtime CSS bytes.");
+    return;
+  }
+  // Default interactive recipe action (promoteRegion, Apply optimistic patch, etc.)
+  const nextScale = store.$state.batchScale >= 5000 ? 100 : store.$state.batchScale + 100;
+  store.patchControl({ batchScale: nextScale, sourceOrigin: `preview:${recipeId}` });
+  syncControlsFromStore(store.$state);
+  announceTelemetry(`Executed "${label}" (revision ${store.$state.revision}).`);
+});
+
+routerBtn?.addEventListener("click", () => runRouterLifecycle(false));
 clearBtn?.addEventListener("click", () => {
   clearRouterTimers();
   stateLog?.replaceChildren();

@@ -408,14 +408,14 @@ export function TelemetryCanvasExample() {
   );
 }
 
-export function StateReactiveStoreExample() {
+export function ReactiveStoreDemo() {
   return (
     <Card>
       <Stack gap={3}>
         <Toolbar>
           <Badge tone="success">@susanbdev/state</Badge>
-          <Badge tone="accent">1,459 B gzip</Badge>
-          <Badge tone="neutral">10,000 subscribers / 1 updated</Badge>
+          <Badge tone="accent">1,776 B gzip</Badge>
+          <Badge tone="neutral">Selective slice notify</Badge>
         </Toolbar>
         <Heading level={3} size="md">Fine-grained store slices</Heading>
         <Paragraph>
@@ -456,7 +456,7 @@ export function StateReactiveStoreExample() {
   );
 }
 
-export function StateOptimisticUndoExample() {
+export function OptimisticUndoDemo() {
   return (
     <Card>
       <Stack gap={3}>
@@ -482,7 +482,7 @@ export function StateOptimisticUndoExample() {
   );
 }
 
-export function RouterFsPrefetchExample() {
+export function RoutePrefetchDemo() {
   return (
     <Card>
       <Stack gap={3}>
@@ -524,7 +524,7 @@ export function RouterFsPrefetchExample() {
   );
 }
 
-export function RouterTransitionHooksExample() {
+export function TransitionHooksDemo() {
   return (
     <Card>
       <Stack gap={3}>
@@ -554,7 +554,9 @@ export function RouterTransitionHooksExample() {
   );
 }
 
-export function CompilerScssInspectorExample() {
+export function ScssInspectorDemo() {
+  // Editable build-time template inspected by the 1.3s debounced playground:
+  // styled.button`padding: 8px 14px; border-radius: var(--vui-radius-md);`
   return (
     <Card>
       <Stack gap={3}>
@@ -573,12 +575,15 @@ export function CompilerScssInspectorExample() {
         <Alert severity="info">
           Static audit passed: 0 runtime style bytes, 0 inline styles, 0 SVG nodes.
         </Alert>
+        <Toolbar>
+          <Button type="button" variant="primary" compact>Run static extraction check</Button>
+        </Toolbar>
       </Stack>
     </Card>
   );
 }
 
-export function CompilerStreamCoalescingExample() {
+export function StreamCoalesceDemo() {
   return (
     <Card>
       <Stack gap={3}>
@@ -588,7 +593,7 @@ export function CompilerStreamCoalescingExample() {
         </Toolbar>
         <Heading level={3} size="md">Streamed chunk coalescing waterfall</Heading>
         <Paragraph>
-          Instead of chaining 10 separate CSS and JS chunk fetches on navigation, @susanbdev/compiler coalesces streamed route chunks into one cacheable payload.
+          Instead of chaining 10 separate CSS and JS chunk fetches on navigation, @susanbdev/compiler models coalescing streamed route chunks into one cacheable payload.
         </Paragraph>
         <Table aria-label="Coalesced bundle comparison">
           <TableHead>
@@ -612,6 +617,9 @@ export function CompilerStreamCoalescingExample() {
           </TableBody>
         </Table>
         <Progress value={100} max={100} tone="success" aria-label="Coalesced super-bundle cache readiness" />
+        <Toolbar>
+          <Button type="button" variant="primary" compact>Simulate warm cache hit</Button>
+        </Toolbar>
       </Stack>
     </Card>
   );
@@ -677,37 +685,37 @@ export const EXAMPLE_REGISTRY: readonly ExampleDescriptor[] = [
     id: "state-reactive-store",
     title: "Pinia-Style Reactive Store with Fine-Grained Selectors",
     category: "state",
-    render: () => <StateReactiveStoreExample />
+    render: () => <ReactiveStoreDemo />
   },
   {
     id: "state-optimistic-undo",
     title: "Optimistic Async Mutations and Undo Stack",
     category: "state",
-    render: () => <StateOptimisticUndoExample />
+    render: () => <OptimisticUndoDemo />
   },
   {
     id: "router-fs-prefetch",
     title: "FS Route Preloading and Asset Fetch Cache",
     category: "router",
-    render: () => <RouterFsPrefetchExample />
+    render: () => <RoutePrefetchDemo />
   },
   {
     id: "router-transition-hooks",
     title: "Animated Route Transitions with Lifecycle Hooks",
     category: "router",
-    render: () => <RouterTransitionHooksExample />
+    render: () => <TransitionHooksDemo />
   },
   {
     id: "compiler-scss-inspector",
     title: "Zero-Runtime CSS-in-JS to SCSS Decomposition Inspector",
     category: "compiler",
-    render: () => <CompilerScssInspectorExample />
+    render: () => <ScssInspectorDemo />
   },
   {
     id: "compiler-stream-coalescing",
     title: "Streamed Chunk Coalescing and Single-Cache-Hit Waterfall",
     category: "compiler",
-    render: () => <CompilerStreamCoalescingExample />
+    render: () => <StreamCoalesceDemo />
   }
 ] as const;
 

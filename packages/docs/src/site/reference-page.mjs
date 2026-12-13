@@ -323,7 +323,7 @@ export function buildReferenceContent({ record, importSnippet, cssAssetInfo, jsA
       h("button", {
         type: "button",
         id: "ref-surface-toggle",
-        className: "docs-util-btn",
+        className: "docs-action-btn",
         "aria-pressed": "false"
       }, "Light stage")
     ),
@@ -372,12 +372,12 @@ export function buildReferenceContent({ record, importSnippet, cssAssetInfo, jsA
     h("div", { className: "docs-code-card" },
       h("div", { className: "docs-code-head" },
         h("span", { className: "docs-pane-title" }, `${record.import} -- ordered static CSS`),
-        h("div", { className: "docs-util-group" },
+        h("div", { className: "docs-action-group" },
           h("span", { id: "ref-copy-status", className: "docs-sr-only", role: "status", "aria-live": "polite" }),
           h("button", {
             type: "button",
             id: "ref-copy-import",
-            className: "docs-util-btn",
+            className: "docs-action-btn",
             "data-copy-text": importSnippet
           }, "Copy imports"))
       ),

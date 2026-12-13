@@ -5,9 +5,11 @@ import { renderBenchmarks, renderRaceLaneDocument } from "./page.mjs";
 import { loadBenchmarks } from "./report.mjs";
 
 export function writeBenchmarks(repository, checkOnly, liveRun) {
+  const evidence = loadBenchmarks(repository, liveRun);
   const files = [
-    ["index.html", renderBenchmarks(loadBenchmarks(repository, liveRun))],
-    ["race-lane.html", renderRaceLaneDocument()]
+    ["index.html", renderBenchmarks(evidence)],
+    ["race-lane.html", renderRaceLaneDocument()],
+    ["evidence.json", JSON.stringify(evidence, null, 2) + "\n"]
   ];
   for (const name of ["controls.mjs", "race-lane.js", "evidence/qualification.json"]) {
     const source = checkedPath(repository, `packages/docs/src/benchmarks/${name}`, "file");
