@@ -5,46 +5,19 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { verifyTag } from "../scripts/release/verify-tag.mjs";
 
-test("release tag requires pinned signature, exact protected main and successful CI", async (context) => {
+test("release tag requires a verified commit, protected main history and exact CI", async (context) => {
   const output = join(import.meta.dirname, "..", "dist");
   mkdirSync(output, { recursive: true });
   const cwd = mkdtempSync(join(output, "tag-test-"));
-  const keyHome = join(cwd, "keys");
-  mkdirSync(keyHome, { mode: 0o700 });
-  context.after(() => {
-    spawnSync("gpgconf", ["--homedir", keyHome, "--kill", "gpg-agent"]);
-    rmSync(cwd, { recursive: true, force: true });
-  });
-
-  const program = join(cwd, "fixture-gpg");
-  writeFileSync(program, `#!/bin/sh
-exec gpg --no-options --batch --homedir "$TAG_FIXTURE_KEYS" "$@"
-`, { mode: 0o700 });
-  const env = { ...process.env, TMPDIR: cwd, TAG_FIXTURE_KEYS: keyHome };
-  function execute(command: string, args: string[], input?: string): string {
-    const result = spawnSync(command, args, { cwd, env, input, encoding: "utf8" });
+  context.after(() => rmSync(cwd, { recursive: true, force: true }));
+  function git(...args: string[]) {
+    const result = spawnSync("git", ["--no-replace-objects", ...args], { cwd, encoding: "utf8" });
     assert.equal(result.status, 0, result.error?.message ?? result.stderr);
-    return result.stdout;
+    return result.stdout.trim();
   }
-  const gpg = (...args: string[]) => execute(program, args);
-  const git = (...args: string[]) => execute("git", ["--no-replace-objects", ...args]).trim();
-  const readFingerprints = () => gpg("--with-colons", "--list-secret-keys")
-    .split("\n").filter((line) => line.startsWith("fpr:")).map((line) => line.split(":")[9]!);
-  gpg("--pinentry-mode", "loopback", "--passphrase", "", "--quick-generate-key", "Fixture <owner@example.invalid>", "ed25519", "cert", "0");
-  const [owner] = readFingerprints();
-  assert.match(owner!, /^[A-F0-9]{40}$/);
-  gpg("--pinentry-mode", "loopback", "--passphrase", "", "--quick-add-key", owner!, "ed25519", "sign", "0");
-  const [, signer] = readFingerprints();
-  assert.match(signer!, /^[A-F0-9]{40}$/);
-  const publicKey = join(cwd, "owner.asc");
-  writeFileSync(publicKey, gpg("--armor", "--export", owner!));
-
   git("init", "--quiet", "--initial-branch=main");
   git("config", "user.name", "Release fixture");
   git("config", "user.email", "owner@example.invalid");
-  git("config", "user.signingkey", `${signer}!`);
-  git("config", "gpg.format", "openpgp");
-  git("config", "gpg.openpgp.program", program);
   git("config", "commit.gpgsign", "false");
   git("config", "tag.gpgsign", "false");
   mkdirSync(join(cwd, "packages", "state"), { recursive: true });
@@ -54,7 +27,7 @@ exec gpg --no-options --batch --homedir "$TAG_FIXTURE_KEYS" "$@"
   const commit = git("rev-parse", "HEAD");
   const tag = "state/v0.1.0";
   const ref = `refs/tags/${tag}`;
-  git("tag", "-s", "-m", "Fixture tag", tag, commit);
+  git("tag", "-a", "-m", "Fixture tag", tag, commit);
   const tagObject = git("rev-parse", ref);
 
   const repository = "susanbdev/fixture";
@@ -73,7 +46,17 @@ exec gpg --no-options --batch --homedir "$TAG_FIXTURE_KEYS" "$@"
       .map((name) => ({ name, status: "completed", conclusion: "success" })) };
   const api = new Map<string, unknown>([[repoPath, repo], [tagPath, { ref, object: { type: "tag", sha: tagObject } }],
     [branchPath, branch], [runPath, ci], [jobPath, { total_count: 1, jobs: [job] }]]);
-  const options = { repository, prefix: "state", commit, version: "0.1.0", ciRunId: "11", publicKey, fingerprint: owner };
+  const policyPath = repoPath + "/rulesets/27139927";
+  const policy = {
+    id: 27139927, source_type: "Organization", target: "tag", enforcement: "active",
+    conditions: { ref_name: { include: ["~ALL"], exclude: [] } }, bypass_actors: [],
+    rules: [{ type: "update" }, { type: "deletion" }]
+  };
+  api.set(policyPath, policy);
+  const commitPath = repoPath + "/commits/" + commit;
+  const verified = { sha: commit, commit: { verification: { verified: true } }, parents: [{}] };
+  api.set(commitPath, verified);
+  const options = { repository, prefix: "state", commit, version: "0.1.0", ciRunId: "11" };
   async function verify(overrides: Partial<typeof options> & { tagObject?: string } = {}, replies = api) {
     return verifyTag({ ...options, ...overrides }, { cwd, read: async (path: string) => {
       assert.ok(replies.has(path), `Unexpected GitHub API path ${path}`);
@@ -89,34 +72,38 @@ exec gpg --no-options --batch --homedir "$TAG_FIXTURE_KEYS" "$@"
     }
     await assert.rejects(verify({ version: "0.1.1-rc.0" }, new Map()), /X.Y.Z-rc.N/);
   });
-  await context.test("accepts a verified signing subkey of the pinned primary certificate", async () => {
-    assert.deepEqual(await verify(), { repository, tag, tagObject, commit, signer, owner, ciRunId: 11, ciRunAttempt: 2, ciJobId: 12 });
+  await context.test("requires the active inherited rule on every release authorization", async () => {
+    const { bypass_actors, ...visible } = policy;
+    const snapshot = { ...visible, updated_at: "2026-11-12T11:29:44.372-06:00" };
+    assert.equal((await verify({ tagObject }, change(policyPath, snapshot))).commit, commit);
+    await assert.rejects(verify({}, change(policyPath, { ...snapshot, bypass_actors: [{}] })), /organization protection/);
+    await assert.rejects(verify({}, change(policyPath, { ...snapshot, updated_at: "2026-11-12T17:29:44.373Z" })),
+      /organization protection/);
+    await assert.rejects(verify({}, change(policyPath, visible)), /organization protection/);
+    for (const changeToRule of [
+      { enforcement: "evaluate" }, { target: "branch" }, { bypass_actors: [{}] }, { bypass_actors: undefined },
+      { rules: [{ type: "update" }] }, { rules: [{ type: "deletion" }] },
+      { conditions: { ref_name: { include: ["~ALL"], exclude: [ref] } } },
+      { conditions: { ref_name: { include: ["refs/tags/ui/**"], exclude: [] } } }
+    ]) {
+      await assert.rejects(verify({ tagObject }, change(policyPath, { ...policy, ...changeToRule })), /organization protection/);
+    }
   });
-  await context.test("rejects unsigned and lightweight tags", async () => {
-    git("tag", "-f", "-a", "-m", "Unsigned fixture", tag, commit);
+  await context.test("accepts a native annotated or lightweight release tag only on verified commits", async () => {
+    assert.deepEqual(await verify(), { repository, tag, tagObject, commit, ciRunId: 11, ciRunAttempt: 2, ciJobId: 12 });
+    await assert.rejects(verify({}, change(commitPath, { ...verified, commit: {} })), /verified/);
+    await assert.rejects(verify({}, change(commitPath, { ...verified, parents: [{}, {}] })), /single-parent/);
+    git("update-ref", ref, commit);
     try {
-      await assert.rejects(verify({}, withTag(git("rev-parse", ref))), /git verify-tag/);
-      git("update-ref", ref, commit);
-      await assert.rejects(verify({}, withTag(commit, "commit")), /annotated tag object/);
+      assert.equal((await verify({}, withTag(commit, "commit"))).tagObject, commit);
+      await assert.rejects(verify({ tagObject }, withTag(commit, "commit")), /release object/);
     } finally {
       git("update-ref", ref, tagObject);
     }
-  });
-  await context.test("rejects tampering and signer fingerprint mismatches", async () => {
-    const body = git("cat-file", "tag", tagObject).replace("Fixture tag", "Altered fixture");
-    const altered = execute("git", ["hash-object", "-w", "-t", "tag", "--stdin"], body + "\n").trim();
-    git("update-ref", ref, altered);
-    try {
-      await assert.rejects(verify({}, withTag(altered)), /git verify-tag/);
-    } finally {
-      git("update-ref", ref, tagObject);
-    }
-    await assert.rejects(verify({ fingerprint: signer }), /primary fingerprint/);
-    await assert.rejects(verify({ fingerprint: owner!.slice(-16) }), /full fingerprint/);
   });
   await context.test("rejects ref mismatches and signed tags with the wrong name", async () => {
-    await assert.rejects(verify({ tagObject: "a".repeat(40) }), /exact annotated tag object/);
-    git("tag", "-s", "-m", "Other tag", "state/v0.1.1", commit);
+    await assert.rejects(verify({ tagObject: "a".repeat(40) }), /release object/);
+    git("tag", "-a", "-m", "Other tag", "state/v0.1.1", commit);
     const other = git("rev-parse", "refs/tags/state/v0.1.1");
     git("update-ref", ref, other);
     try {
@@ -129,15 +116,15 @@ exec gpg --no-options --batch --homedir "$TAG_FIXTURE_KEYS" "$@"
   await context.test("requires the exact checkout, signed target and manifest version", async () => {
     const otherCommit = git("commit-tree", git("rev-parse", "HEAD^{tree}"), "-p", commit, "-m", "Different commit");
     await assert.rejects(verify({ commit: otherCommit }), /checkout HEAD/);
-    git("tag", "-f", "-s", "-m", "Wrong target", tag, otherCommit);
+    git("tag", "-f", "-a", "-m", "Wrong target", tag, otherCommit);
     try {
-      await assert.rejects(verify({}, withTag(git("rev-parse", ref))), /canonical tag and release commit/);
+      await assert.rejects(verify({}, withTag(git("rev-parse", ref))), /identify the release commit/);
     } finally {
       git("update-ref", ref, tagObject);
     }
     const wrongVersionTag = "state/v1.0.0";
     const wrongVersionRef = `refs/tags/${wrongVersionTag}`;
-    git("tag", "-s", "-m", "Wrong version", wrongVersionTag, commit);
+    git("tag", "-a", "-m", "Wrong version", wrongVersionTag, commit);
     await assert.rejects(verify({ version: "1.0.0" }, change(`${repoPath}/git/ref/tags/${wrongVersionTag}`, {
       ref: wrongVersionRef, object: { type: "tag", sha: git("rev-parse", wrongVersionRef) }
     })), /package manifest/);
@@ -151,9 +138,15 @@ exec gpg --no-options --batch --homedir "$TAG_FIXTURE_KEYS" "$@"
       git("replace", "-d", tagObject);
     }
   });
-  await context.test("rejects an unprotected or moved main and a different default branch", async () => {
+  await context.test("allows later main commits only when the exact release remains in protected history", async () => {
     await assert.rejects(verify({}, change(branchPath, { ...branch, protected: false })), /protected main head/);
-    await assert.rejects(verify({}, change(branchPath, { ...branch, commit: { sha: "b".repeat(40) } })), /protected main head/);
+    const tip = "b".repeat(40);
+    const moved = change(branchPath, { ...branch, commit: { sha: tip } });
+    const compare = repoPath + "/compare/" + commit + "..." + tip;
+    moved.set(compare, { status: "diverged", merge_base_commit: { sha: tip } });
+    await assert.rejects(verify({}, moved), /protected main history/);
+    moved.set(compare, { status: "ahead", merge_base_commit: { sha: commit } });
+    assert.equal((await verify({}, moved)).commit, commit);
     await assert.rejects(verify({}, change(repoPath, { ...repo, default_branch: "development" })), /default branch/);
   });
   await context.test("rejects CI from the wrong commit, workflow, event or repository", async () => {

@@ -243,7 +243,6 @@ See the [baseline](bench/BASELINE.md) for workloads and comparison details.
 
 ### npm publication
 
-The [shared release guide](https://github.com/susanbdev/vespoli-ui/blob/main/RELEASING.md)
-covers clean consumer testing, private candidate downloads, owner controls
-and independent release approval. Select `state`. The release environment
-is `npm-state` and the signed tag prefix is `state/v`.
+The [release guide](https://github.com/susanbdev/vespoli-ui/blob/main/RELEASING.md)
+covers independent versioning, testing and publication. Select `state`.
+Only published GitHub releases tagged `state/v<version>` publish State.

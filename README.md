@@ -175,6 +175,11 @@ Full prop, element, and SCSS variable signatures are cataloged in [`packages/ui/
 
 ## Documentation site
 
+[Browse documentation](https://susanbdev.github.io/vespoli-ui/docs/) or
+[explore benchmarks](https://susanbdev.github.io/vespoli-ui/docs/benchmarks/).
+The Documentation workflow deploys each successful current main build.
+
+
 From a clean checkout, use Node 24+, the pinned Rust toolchain, and Chromium (a system
 installation or Playwright Chromium). Install both lockfiles before building:
 

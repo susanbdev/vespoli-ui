@@ -6,13 +6,12 @@ import { parseArgs } from "node:util";
 
 // This file is also run directly from the protected base by CI. Keep it standalone.
 export const packageIds = Object.freeze(["state", "ui", "contracts", "data", "lifecycle", "styled", "styled-compiler"]);
-export const releaseWorkflow = ".github/workflows/publish-state.yml";
+export const releaseWorkflow = ".github/workflows/publish.yml";
 
 export function resolveDistribution(id) {
   if (!packageIds.includes(id)) throw new Error("Unknown release package");
   return {
-    name: "@susanbdev/" + id, directory: "packages/" + id,
-    environment: "npm-" + id, variable: id.toUpperCase().replaceAll("-", "_")
+    name: "@susanbdev/" + id, directory: "packages/" + id
   };
 }
 
@@ -31,6 +30,16 @@ function parseVersion(version) {
 
 export function resolveDistTag(version) {
   return parseVersion(version).rc ? "next" : "latest";
+}
+
+// Only these two products have an approved initial distribution boundary.
+export function resolveRelease(tag, prerelease) {
+  const match = typeof tag === "string" && /^(ui|state)\/v(.+)$/.exec(tag);
+  if (!match || match[0] !== tag) throw new Error("Expected a UI or State release tag");
+  const [, packageId, version] = match;
+  const channel = resolveDistTag(version);
+  if ((channel === "next") !== prerelease) throw new Error("GitHub prerelease flag differs from the package version");
+  return { packageId, version, channel, ...resolveDistribution(packageId) };
 }
 
 function increment(value) {
@@ -248,6 +257,30 @@ function replaceReleaseFiles(repo, previous, nextManifest, nextLog, lock) {
   }
 }
 
+// Use the selected package's last version edit as its history boundary.
+// A release of another workspace cannot contribute a bump or a changelog entry.
+export function planRelease({ repo, base, packageId, bump = "auto" }) {
+  const { manifest, manifestPath } = readRelease(repo, base, packageId);
+  const previous = git(repo, ["log", "-1", "--format=%H", "-G", '^  "version":', base, "--", manifestPath]).trim();
+  if (!previous) throw new Error("Missing package version history");
+  // Classify all subjects in the range. The Git subprocess buffer rejects oversized output.
+  const changes = git(repo, ["log", "--no-merges", "--format=%s",
+    previous + ".." + base, "--", dirname(manifestPath)]).split("\n").filter(Boolean);
+  const rc = resolveDistTag(manifest.version) === "next";
+  if (bump === "auto") {
+    if (!changes.length) throw new Error("No package changes since the previous version");
+    const breaking = changes.some(line => /^[a-z]+(?:\([^)]+\))?!:/.test(line));
+    const feature = changes.some(line => /^feat(?:\([^)]+\))?:/.test(line));
+    bump = rc ? "rc" : breaking ? "major" : feature ? "minor" : "patch";
+  }
+  const version = bumpVersion(manifest.version, bump);
+  const notes = changes.map(subject => subject.replace(/[^\x20-\x7e]/g, " ").replace(/[<>]/g, "").trim().slice(0, 180))
+    .filter(Boolean);
+  if (!notes.length) notes.push((bump === "stable" ? "Promote " + manifest.version + " to " : "Prepare ") +
+    manifest.name + " " + version + ".");
+  return { bump, notes: [...new Set(notes)].join("\n") };
+}
+
 export function prepareRelease({ repo, base, bump, notes, packageId = "state" }) {
   const previous = readRelease(repo, base, packageId);
   if (git(repo, ["rev-parse", "HEAD"]).trim() !== base || git(repo, ["status", "--porcelain=v1", "--untracked-files=no"])) {
@@ -278,18 +311,21 @@ function run() {
       "notes-file": { type: "string" }
     }
   });
-  if (action === "target") {
-    const target = resolveDistribution(values.package);
-    return "variable=" + target.variable;
+  if (action === "released") {
+    const target = resolveRelease(process.env.RELEASE_TAG, process.env.RELEASE_PRERELEASE === "true");
+    return ["package=" + target.packageId, "version=" + target.version, "name=" + target.name].join("\n");
   }
+  if (action === "target") return resolveDistribution(values.package);
   const options = { repo: process.cwd(), base: values.base, packageId: values.package };
-  if (action === "prepare" && values.bump && values["notes-file"] && !values.head && !values.branch) {
-    return prepareRelease({ ...options, bump: values.bump, notes: readFileSync(values["notes-file"], "utf8") });
+  if (action === "prepare" && values.bump && !values.head && !values.branch) {
+    const plan = planRelease({ ...options, bump: values.bump });
+    if (values["notes-file"]) plan.notes = readFileSync(values["notes-file"], "utf8");
+    return prepareRelease({ ...options, ...plan });
   }
   if (action === "check" && values.head && !values.bump && !values["notes-file"]) {
     return checkRelease({ ...options, head: values.head, branch: values.branch });
   }
-  throw new Error("Use prepare --base SHA --bump LEVEL --notes-file FILE or check --base SHA --head SHA [--branch REF]");
+  throw new Error("Use prepare --base SHA --bump LEVEL [--notes-file FILE] or check --base SHA --head SHA [--branch REF]");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
