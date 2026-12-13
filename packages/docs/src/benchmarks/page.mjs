@@ -1,9 +1,9 @@
 import { createElement as h } from "react";
-import { renderPage } from "../site/page.mjs";
+import { localLink, renderPage } from "../site/page.mjs";
 import {
   Card, HeaderCell, Heading, Link, Paragraph,
   Stack, Table, TableBody, TableCell, TableHead, TableRow
-} from "vespoli-ui";
+} from "../../../ui/dist/esm/index.js";
 import { FrameworkComparison } from "./framework.mjs";
 import { evidenceUrl, relativeEvidenceUrl, snapshotRevision } from "./report.mjs";
 
@@ -32,6 +32,28 @@ function DataTable({ caption, columns, rows }) {
 
 function Section({ id, title, children }) {
   return h(Card, { id }, h(Stack, { gap: 3 }, h(Heading, { level: 2 }, title), children));
+}
+
+function Qualification({ record }) {
+  const { report, revision } = record;
+  const { nodeVersion, reactVersion, bundler, cpuModel } = report.environment;
+  return h(Section, { id: "qualification", title: "V1 qualification / 200 services" },
+    h(Paragraph, null, "The same server-rendered table has 200 names, IDs and status buttons. Hydration keeps the original button. A click activates the first paused service while another row stays unchanged."),
+    h(DataTable, {
+      caption: "Retained run at " + revision.slice(0, 12) + ". Times show median / p95 in milliseconds.",
+      columns: ["Implementation", "Button gzip", "Server render", "First contentful paint", "Hydration", "Click update"],
+      rows: report.browserTrials.map(row => {
+        const item = report.competitors.find(candidate => candidate.id === row.id);
+        return [scope.get(row.id) + " " + item.version, bytes(item.singleButton.totalGzipBytes),
+          cpu(item, "ssrRender200Rows"), cpu(row, "paint"), cpu(row, "hydration"), cpu(row, "update")];
+      })
+    }),
+    h(Paragraph, null, "Server rendering used five warmups and 30 samples. Chromium used four warmup rounds, then 20 fresh documents per library in rotating order. The median averages the center pair. The p95 uses nearest rank."),
+    h(Paragraph, null, "Button size sums JavaScript and CSS at gzip level 9, including all six VUI foundations and excluding React peers. The larger showcase fixtures differ and are excluded here."),
+    h(Paragraph, null, "In-memory responses exclude network latency. Hydration and click timing end at the layout effect, before display. This local run cannot establish field INP, hosted edge latency or performance on other machines."),
+    h(Paragraph, null, [report.timestamp, nodeVersion, "React " + reactVersion, bundler, "Chromium " + report.chromium, cpuModel].join(" / ")),
+    h(Paragraph, null, localLink("qualification.json", "Download the retained results and browser samples", { download: true }),
+      " / ", h(Link, { href: "https://github.com/susanbdev/vespoli-ui/tree/" + revision + "/bench/competitive" }, "View the exact benchmark source")));
 }
 
 function Competition({ report, historical }) {
@@ -100,7 +122,7 @@ function RuntimeEvidence({ model }) {
         ["Agent DX fixtures", agentDx.referencePassRate, "Offline deterministic fixture suite"]
       ]
     }),
-    h(Paragraph, null, "The retained evidence has no same-workload browser FCP, INP, hydration, or edge TTFB comparison for peers. It has no numeric canvas frame-rate result."),
+    h(Paragraph, null, "The earlier V1 snapshot below the browser trials has no peer browser, field INP, hosted TTFB or canvas cadence comparison."),
     h(Paragraph, null, h(Link, { href: evidenceUrl }, `Browser and edge run evidence / ${snapshotRevision.slice(0, 12)}`))
   );
 }
@@ -129,7 +151,7 @@ function ConsumerEvidence({ record }) {
           bytes(assets.get(`component:${name}:css`)?.gzipBytes), delta("js"), delta("css")];
       })
     }),
-    h(Link, { href: "evidence.json" }, "Download measurement evidence"));
+    localLink("evidence.json", "Download measurement evidence", { download: true }));
 }
 
 export function renderBenchmarks(model) {
@@ -148,6 +170,7 @@ export function renderBenchmarks(model) {
     scripts: ["controls.mjs"],
     children: h(Stack, { gap: 5 },
       h(Paragraph, null, `${historical ? "Historical comparison" : "Current source comparison"}. Checkout ${status}. Competitive run ${model.revision.slice(0, 12)} from ${model.competitive.timestamp.slice(0, 10)}.`),
+      h(Qualification, { record: model.qualification }),
       h(Section, { id: "build", title: "Current VUI build" },
         model.buildTiming && h(Paragraph, null,
           `${model.buildTiming.workload}: ${ms(model.buildTiming.elapsedMs)} wall clock, ${model.buildTiming.samples} run on ${model.buildTiming.environment.platform}/${model.buildTiming.environment.arch}, ${model.buildTiming.environment.cpu}.`),

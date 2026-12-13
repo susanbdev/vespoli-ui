@@ -1,6 +1,6 @@
 import { createElement as h } from "react";
 import { Button, Card, Field, HeaderCell, Heading, Input, Label, Link, Paragraph, Row, Col,
-  Select, Stack, Table, TableBody, TableCell, TableHead, TableRow } from "vespoli-ui";
+  Select, Stack, Table, TableBody, TableCell, TableHead, TableRow } from "../../../ui/dist/esm/index.js";
 
 const operations = [
   ["Create 1,000 rows", "ms"], ["Replace 1,000 rows", "ms"], ["Update every tenth row", "ms"],

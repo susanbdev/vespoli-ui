@@ -64,6 +64,7 @@ export async function verifySite(directory) {
         unsafe: Boolean(document.querySelector("object, embed, iframe, base, [style], script:not([src])")) ||
           Array.from(document.querySelectorAll("*")).some((element) =>
             element.getAttributeNames().some((name) => name.startsWith("on"))),
+        missingRoute: Boolean(document.querySelector('a:not([href]), a[href=""]')),
         headingCount: document.querySelectorAll("main h1").length,
         overflow: document.documentElement.scrollWidth > innerWidth + 1,
         csp: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content,
@@ -72,6 +73,7 @@ export async function verifySite(directory) {
         ids: Array.from(document.querySelectorAll("[id]"), (element) => element.id)
       }));
       assert.equal(result.unsafe, false, path);
+      assert.equal(result.missingRoute, false, "Link without a destination in " + path);
       assert.equal(result.headingCount, 1, path);
       assert.equal(result.overflow, false, `Horizontal page overflow: ${path}`);
       assert.equal(new Set(result.ids).size, result.ids.length, `Duplicate IDs: ${path}`);
@@ -116,7 +118,17 @@ export async function verifySite(directory) {
     await page.locator("#account-consent").check();
     await page.getByRole("button", { name: "Save changes" }).click();
     assert.match(await page.locator("#account-status").textContent(), /sharing enabled/);
-    await page.goto(origin + "/docs/benchmarks/");
+    await page.goto(origin + "/docs/");
+    await page.getByRole("navigation", { name: "Documentation" }).getByRole("link", { name: "Benchmarks" }).click();
+    assert.equal(page.url(), origin + "/docs/benchmarks/");
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("link", { name: "Download the retained results and browser samples" }).click()
+    ]);
+    assert.equal(download.suggestedFilename(), "qualification.json");
+    const chunks = [];
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+    assert.ok(Buffer.concat(chunks).equals(files.get("/docs/benchmarks/qualification.json")));
     await page.locator("#framework-query").fill("vui-no-matching-implementation");
     assert.match(await page.locator("#framework-count").textContent(), /^0 of [0-9]+ implementations$/);
     await page.setViewportSize({ width: 1440, height: 900 });

@@ -10,6 +10,7 @@ export const snapshotRevision = "621deeff1f827636ccae0a2be6a75c0ae4a78bd8";
 export const evidenceUrl = "https://github.com/susanbdev/vespoli-ui/tree/main/packages/docs/src/benchmarks/evidence";
 export const relativeEvidenceUrl = "https://github.com/susanbdev/vespoli-ui/pull/7";
 const evidenceHashes = {
+  "qualification.json": "d2465137e241a92b7e12f9e5766a7f9302ba3c3c7e866898f546d57df589c47d",
   "competitive.json": "13985dcb8b3fc982f29528bfda5f808e8c52a5722392c6582d9ea3f53bd999ec",
   "browser.json": "460213550312a6741794c2a4745c475887de96a7216c3d68cb442030ca6c9830",
   "edge.json": "5d7469133a983276fb42c62984d7c59df8327abbfc078b1df13bc9cf188c52ae",
@@ -164,9 +165,12 @@ export function loadBenchmarks(directory, liveRun) {
     assert.ok(checkout.clean && checkout.revision === liveRun.revision, "Benchmark revision changed.");
     assert.equal(fingerprintBuild(directory), liveRun.buildFingerprint, "Benchmark build changed.");
   }
+  const qualification = readSeed("qualification.json");
+  assert.equal(qualification.revision, "ccdc7c592621d20f812fbc738245da76f8da9073");
+  validateCompetitive(qualification.report, reference);
   const fresh = liveRun !== undefined;
   return {
-    checkout, build: measureBuild(directory), fresh, consumer: liveRun?.consumer, buildTiming: liveRun?.buildTiming,
+    qualification, checkout, build: measureBuild(directory), fresh, consumer: liveRun?.consumer, buildTiming: liveRun?.buildTiming,
     competitive: validateCompetitive(fresh ? liveRun.report : reference, reference),
     revision: fresh ? checkout.revision : snapshotRevision,
     framework: readSeed("frameworks.json"), relative: readSeed("pr-7.json"),

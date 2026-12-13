@@ -6,6 +6,16 @@ actual primitives. The unified static site links to the dashboard from its
 shared navigation. Framework filters use a same-origin script, so the page
 needs no hydration or client dependency.
 
+## Read the retained qualification
+
+Every build includes the [200-service comparison](../benchmarks/evidence/qualification.json)
+at /docs/benchmarks/#qualification. It preserves the competitive report and
+browser samples for ccdc7c592621d20f812fbc738245da76f8da9073. The source
+digest covers the original full refresh record. The smaller downloadable
+extract has its own pinned digest in report.mjs. This run predates the package
+rename. A fresh run cannot replace it. The older historical comparison,
+current build and fixture-specific results are labeled separately.
+
 ## Update the measurements
 
 Use the repository's Node 24 and Rust 1.100.1 baseline. Install the root
