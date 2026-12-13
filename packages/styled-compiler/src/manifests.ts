@@ -126,7 +126,7 @@ export interface TokenManifestDoc {
 
 export interface AssetEntry {
   readonly path: string;
-  readonly kind: "esm" | "subpath" | "css" | "scss" | "font" | "manifest" | "sourcemap";
+  readonly kind: "esm" | "declaration" | "subpath" | "css" | "scss" | "font" | "manifest" | "sourcemap";
   readonly bytes: number;
   readonly gzipBytes: number;
   readonly sha256: string;

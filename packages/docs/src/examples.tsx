@@ -335,12 +335,12 @@ export function AsyncLifecycleStatusExample() {
       </Field>
       <PendingSurface>
         <Card>
-          <Heading level={4}>Synchronized edge manifest</Heading>
+          <Heading level={3}>Synchronized edge manifest</Heading>
           <Skeleton shape="line" />
         </Card>
       </PendingSurface>
       <ErrorPanel>
-        <Heading level={4} size="sm">
+        <Heading level={3} size="sm">
           Upstream validation mismatch
         </Heading>
         <Paragraph muted>

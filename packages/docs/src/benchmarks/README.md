@@ -42,13 +42,38 @@ nearest-rank p95 for repeated samples, and sample counts. The dataset is
 from an external published fixture and has no Vespoli UI entry. Verify
 and record a new release as a unit when refreshing this dataset.
 
-The current competitive harness covers VUI, a raw HTML/CSS baseline,
-Material UI, and Ant Design with comparable fixtures. Bootstrap CSS,
-Radix Primitives, vanilla-extract, and StyleX have separately labeled
-workloads. Add peers to the harness with equivalent Button, multi-surface,
-and 200-row SSR fixtures to expand this same-run comparison. Browser and
-app framework comparisons need separately matched fixtures. The page
-shows coverage gaps instead of estimates.
+The current harness compares VUI, native HTML, Material UI and Ant Design.
+React is external to size measurements. Browser bundles use production
+esbuild, gzip level 9 and Brotli quality 11. Static CSS is counted alongside
+JS. Both Vespoli workloads include the six shared foundations and ordered
+component styles. Runtime styling code is included in JS. The separate style engine column
+is a reference bundle and must not be added again.
+
+For SSR each library renders the same native three-column table, 200 service
+names and IDs and 200 status buttons. An untimed pass verifies every row,
+label and button type before five warmups and 30 production server renders.
+The median averages the two center samples. The p95 uses nearest rank.
+The multi-surface samples have different feature sets. They are illustrative.
+Bootstrap, Radix Tabs, a handwritten static class model and StyleX use distinct
+workloads. The historical vanilla-extract identifier denotes the class map.
+No vanilla-extract compiler ran. A local rendering result cannot establish
+a universal ranking, network latency or hosted edge performance.
+
+## Browser comparison
+
+The same server fixture seeds a fresh Chromium document for each trial.
+An in-memory route serves the production JS, markup and CSS. The browser
+hydrates the original button, then a click changes the first service from
+paused to active. The test fails on replacement, a recoverable React error,
+or an unexpected control count or status. Four warmup rounds precede 20
+measured rounds. The starting library rotates each round. Raw samples,
+Chromium version, medians and nearest-rank p95 values are in the JSON.
+
+First contentful paint includes these local responses. Hydration spans the
+hydrate call to a layout effect. Update spans the click handler to that
+effect, excluding input delay and presentation. These timings cannot measure
+field INP or predict network performance. Compare within a single run on
+an idle machine. Repeat before drawing conclusions about small differences.
 
 ## Build the static documentation site
 
@@ -68,11 +93,10 @@ Pages grants access to repository readers. For owner-only access, verify the
 repository's effective read grants first.
 
 Set the `VUI_DOCS_PAGES_URL` Actions variable to the exact HTTPS `html_url`
-from the authenticated repository Pages API. Set `VUI_DOCS_BUILD_RUNNER` and
-`VUI_DOCS_DEPLOY_RUNNER` to labels on separate, restricted self-hosted Linux
-x64 runner pools with ephemeral workers and the GitHub CLI. The build pool
-also requires Node 24 and Rust 1.100.1. Restrict the `github-pages`
-environment to `main`.
+from the authenticated repository Pages API. All jobs, including the separately
+gated build and deployment, use GitHub-hosted Ubuntu runners. Keep the
+repository out of private runner groups. Restrict the `github-pages`
+environment to `main`. The private workflow refuses a public destination.
 
 A push to `main` runs verification. For promotion, a maintainer must verify the
 private site and destination, effective reader grants (including inherited team

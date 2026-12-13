@@ -376,7 +376,7 @@ function createCompileTimeTag<T extends ElementType>(_tag: T): StyledTag<T> {
     return stub;
   }) as StyledTag<T>;
 
-  builder.attrs = <A extends Partial<ComponentPropsWithRef<T>>>(_defaultAttrs: A) => {
+  builder.attrs = <A extends Partial<SafeDomProps<T>>>(_defaultAttrs: A) => {
     return <S extends object = Record<never, never>>(
       _strings: TemplateStringsArray,
       ..._values: ReadonlyArray<StyleChunk<S>>

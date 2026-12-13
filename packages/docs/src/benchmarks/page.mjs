@@ -14,7 +14,7 @@ const cpu = (row, key) => row[key] ? `${ms(row[key].medianMs)} / ${ms(row[key].p
 const scope = new Map([
   ["vespoli-ui", "Vespoli UI"], ["raw-html-css", "Raw HTML + CSS"], ["mui", "Material UI"],
   ["antd", "Ant Design"], ["bootstrap", "Bootstrap"], ["radix-ui", "Radix Primitives"],
-  ["vanilla-extract", "vanilla-extract"], ["stylex", "StyleX"]
+  ["vanilla-extract", "Static class model"], ["stylex", "StyleX"]
 ]);
 
 function DataTable({ caption, columns, rows }) {
@@ -42,7 +42,8 @@ function Competition({ report, historical }) {
   return h(Section, { id: "libraries", title: "Component library comparison" },
     h(Paragraph, null, `${report.environment.nodeVersion}, React ${report.environment.reactVersion}, ${report.environment.bundler}, ${report.environment.cpuModel}. Recorded ${report.timestamp}. React peers are externalized. SSR uses 30 measured iterations after five warmups.`),
     h(DataTable, {
-      caption: "Comparable fixtures. Button, multi-surface UI, and 200-row server render.",
+      caption: historical ? "Historical fixtures with varying markup and control options." :
+        "Matched button and 200-row server render. Surface sizes illustrate different feature sets.",
       columns: ["Library", "Version", "Button total gzip", "Button JS / CSS gzip", "Button Brotli",
         "Surface total gzip", "Surface JS / CSS gzip", "Surface Brotli", "Style engine gzip", "SSR median / p95"],
       rows: comparable.map((row) => [scope.get(row.id) ?? row.label, row.version,
@@ -67,6 +68,14 @@ function Competition({ report, historical }) {
 function RuntimeEvidence({ model }) {
   const { competitive, browser, edge, agentDx } = model;
   return h(Section, { id: "runtime", title: "Browser, SSR, and runtime evidence" },
+    competitive.browserTrials && h(DataTable, {
+      caption: `Chromium ${competitive.chromium}. 200 rows, 20 measured navigations per library, median / p95.`,
+      columns: ["Fixture", "First contentful paint", "Hydration to commit", "Click handler to commit"],
+      rows: competitive.browserTrials.map(row =>
+        [scope.get(row.id), cpu(row, "paint"), cpu(row, "hydration"), cpu(row, "update")])
+    }),
+    competitive.browserTrials && h(Paragraph, null,
+      "Local responses in memory. Each button updates one service. Handler time excludes input delay and subsequent paint. Vespoli CSS includes all six foundations."),
     h(DataTable, {
       caption: "Synthetic DOM reconciliation. No browser layout or paint.",
       columns: ["Fixture", "100-row mount median / p95", "One-row update median / p95"],

@@ -123,7 +123,7 @@ export async function runBenchmarkSuite(): Promise<void> {
     );
   }
 
-  // 4. 100,000-point CanvasStage 120ms transition: 0 React commits & >= 60 fps
+  // Synthetic interpolation throughput only. Use bench:canvas to measure browser drawing.
   const datasetA = new Float32Array(100_000);
   const datasetB = new Float32Array(100_000);
   for (let i = 0; i < 100_000; i += 1) {
@@ -223,7 +223,7 @@ export async function runBenchmarkSuite(): Promise<void> {
   }
 
   console.log(
-    `[bench] PASS | styles.css gzip=${stats.stylesCssGzipBytes}B | woff2=${stats.woff2Bytes}B (limit <${budgets.glyphFontMaxBytes}B) | Button.js gzip=${stats.buttonGzipBytes}B | mount_p95=${p95MountMs.toFixed(2)}ms | table500_rerenders=${rowRerenders} | canvas100k_commits=${commitsDuringTransition} (${effectiveFps}fps) | csp_violations=0 | a11y_violations=0`
+    `[bench] PASS | styles.css gzip=${stats.stylesCssGzipBytes}B | woff2=${stats.woff2Bytes}B (limit <${budgets.glyphFontMaxBytes}B) | Button.js gzip=${stats.buttonGzipBytes}B | mount_p95=${p95MountMs.toFixed(2)}ms | table500_rerenders=${rowRerenders} | canvas100k_commits=${commitsDuringTransition} (synthetic_interpolations_per_second=${effectiveFps}) | csp_violations=0 | a11y_violations=0`
   );
 }
 

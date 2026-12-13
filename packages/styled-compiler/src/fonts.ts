@@ -368,7 +368,7 @@ export function emitOptionalFontsArtifacts(
   fs.mkdirSync(cssDir, { recursive: true });
 
   const glyphInfo = validateWoff2Binary(glyphWoff2);
-  const glyphLicense = "LicenseRef-susanbdev-Personal-Non-Commercial-1.0";
+  const glyphLicense = "MIT";
   const glyphNotice = fs.readFileSync(new URL("../LICENSE", import.meta.url), "utf8").trimEnd();
   const notices = [
     "VUI Self-Hosted Font Redistribution Notices",

@@ -7,7 +7,7 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { checkedPath } from "./io.mjs";
 
 export const snapshotRevision = "621deeff1f827636ccae0a2be6a75c0ae4a78bd8";
-export const evidenceUrl = "https://github.com/susanbdev/dotagent-recovery/tree/chore/vui/evidence";
+export const evidenceUrl = "https://github.com/susanbdev/vespoli-ui/tree/main/packages/docs/src/benchmarks/evidence";
 export const relativeEvidenceUrl = "https://github.com/susanbdev/vespoli-ui/pull/7";
 const evidenceHashes = {
   "competitive.json": "13985dcb8b3fc982f29528bfda5f808e8c52a5722392c6582d9ea3f53bd999ec",
@@ -20,7 +20,8 @@ const evidenceHashes = {
 
 const exactRevision = /^[0-9a-f]{40}$/;
 const generatedPaths = [
-  "/dist/", "/packages/*/dist/", "/target/", "/node_modules/", "/bench/competitive/node_modules/"
+  "/dist/", "/packages/*/dist/", "/target/", "/node_modules/", "/bench/competitive/node_modules/",
+  "/tests/browser/quality/node_modules/"
 ];
 
 export function identifySource(directory) {
@@ -128,6 +129,21 @@ export function validateCompetitive(report, reference = readSeed("competitive.js
       }
       assert.ok(timing.p95Ms >= timing.medianMs);
       if (key.startsWith("dom")) assert.equal(timing.syntheticDomHarness, true);
+    }
+  }
+  if (report !== reference) {
+    assert.ok(validText(report.chromium, 64));
+    assert.deepEqual(report.browserTrials?.map(row => row.id), ["vespoli-ui", "raw-html-css", "mui", "antd"]);
+    for (const row of report.browserTrials) {
+      assert.equal(row.samples, 20);
+      for (const key of ["paint", "hydration", "update"]) {
+        const values = row.raw[key];
+        assert.equal(values.length, row.samples);
+        assert.ok(values.every(value => Number.isFinite(value) && value >= 0));
+        const sorted = [...values].sort((a, b) => a - b);
+        assert.equal(row[key].medianMs, Number(((sorted[9] + sorted[10]) / 2).toFixed(3)));
+        assert.equal(row[key].p95Ms, Number(sorted[18].toFixed(3)));
+      }
     }
   }
   return report;

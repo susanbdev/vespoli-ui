@@ -61,6 +61,15 @@ async function bundleClientInMemory(): Promise<string> {
   return res.outputFiles[0]!.text;
 }
 
+function trackCsp(): void {
+  (window as unknown as { __vuiCspViolations: string[] }).__vuiCspViolations = [];
+  document.addEventListener("securitypolicyviolation", (ev) => {
+    (window as unknown as { __vuiCspViolations: string[] }).__vuiCspViolations.push(
+      `${ev.violatedDirective}:${ev.blockedURI}`
+    );
+  });
+}
+
 async function main(): Promise<void> {
   if (!fs.existsSync(path.join(SITE_DIST, "styles.css"))) {
     throw new Error("Missing packages/docs/dist/site/styles.css -- run npm run docs:build first");
@@ -172,6 +181,7 @@ async function main(): Promise<void> {
       const ver = secBrowser.version();
       const ctx = await secBrowser.newContext({ viewport: { width: 1280, height: 900 } });
       const pg = await ctx.newPage();
+      await pg.addInitScript(trackCsp);
       const errs: string[] = [];
       pg.on("pageerror", (e) => errs.push(e.message));
       await pg.goto(`${baseUrl}/?theme=verdant`, { waitUntil: "networkidle" });
@@ -209,18 +219,15 @@ async function main(): Promise<void> {
         ) as HTMLDialogElement | null;
         return Boolean(d && d.open);
       });
+      await pg.keyboard.press("Escape");
+      await pg.waitForFunction(() => !document.querySelector<HTMLDialogElement>('[data-testid="promo-dialog"]')?.open);
+      assert.deepEqual(await pg.evaluate(() => (window as unknown as { __vuiCspViolations: string[] }).__vuiCspViolations), []);
       assert.deepEqual(errs, [], `${engineName} page errors: ${errs.join("; ")}`);
       return {
         engine: engineName,
         available: true,
         version: ver,
         note: "Verified SSR hydration, strict CSP, WCAG 2.2 AA (0 violations), Dialog, and motion fallback"
-      };
-    } catch (err) {
-      return {
-        engine: engineName,
-        available: false,
-        note: `Launch/runtime unavailable: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`
       };
     } finally {
       await secBrowser?.close();
@@ -229,8 +236,22 @@ async function main(): Promise<void> {
 
   const forcedColorsOnly = process.argv.includes("--forced-colors-only");
   if (!forcedColorsOnly) {
-    browserMatrix.push(await verifySecondaryEngine("firefox", firefox));
-    browserMatrix.push(await verifySecondaryEngine("webkit", webkit));
+    try {
+      for (const engine of [firefox, webkit]) {
+        const name = engine === firefox ? "firefox" : "webkit";
+        const result = await verifySecondaryEngine(name, engine);
+        console.log("[test:browser]", name, result.version, result.note);
+        if (process.argv.includes("--require-secondary")) assert.ok(result.available, name + " is required");
+        browserMatrix.push(result);
+      }
+    } catch (error) {
+      server.close();
+      throw error;
+    }
+    if (process.argv.includes("--require-secondary")) {
+      server.close();
+      return;
+    }
   }
 
   const browser = await chromium.launch({
@@ -261,14 +282,7 @@ async function main(): Promise<void> {
       }
     });
 
-    await page.addInitScript(() => {
-      (window as unknown as { __vuiCspViolations: string[] }).__vuiCspViolations = [];
-      document.addEventListener("securitypolicyviolation", (ev) => {
-        (window as unknown as { __vuiCspViolations: string[] }).__vuiCspViolations.push(
-          `${ev.violatedDirective}:${ev.blockedURI}`
-        );
-      });
-    });
+    await page.addInitScript(trackCsp);
 
     await page.goto(`${baseUrl}/?theme=verdant`, { waitUntil: "networkidle" });
 

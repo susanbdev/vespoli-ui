@@ -4,14 +4,60 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts",
-    "./ast-pass": "./src/ast-pass.ts",
-    "./scss-emitter": "./src/scss-emitter.ts",
-    "./css-builder": "./src/css-builder.ts",
-    "./fonts": "./src/fonts.ts",
-    "./manifests": "./src/manifests.ts",
-    "./style-retention": "./src/style-retention.ts",
-    "./vite": "./src/vite.ts",
-    "./esbuild": "./src/esbuild.ts"
-  }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./ast-pass": {
+      "types": "./dist/ast-pass.d.ts",
+      "default": "./dist/ast-pass.js"
+    },
+    "./scss-emitter": {
+      "types": "./dist/scss-emitter.d.ts",
+      "default": "./dist/scss-emitter.js"
+    },
+    "./css-builder": {
+      "types": "./dist/css-builder.d.ts",
+      "default": "./dist/css-builder.js"
+    },
+    "./fonts": {
+      "types": "./dist/fonts.d.ts",
+      "default": "./dist/fonts.js"
+    },
+    "./manifests": {
+      "types": "./dist/manifests.d.ts",
+      "default": "./dist/manifests.js"
+    },
+    "./style-retention": {
+      "types": "./dist/style-retention.d.ts",
+      "default": "./dist/style-retention.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
+    },
+    "./esbuild": {
+      "types": "./dist/esbuild.d.ts",
+      "default": "./dist/esbuild.js"
+    }
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/susanbdev/vespoli-ui.git",
+    "directory": "packages/styled-compiler"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "peerDependencies": {
+    "react": "^18.3.0 || ^19.0.0",
+    "typescript": "^5.9.3"
+  },
+  "description": "Vespoli static style extraction, CSS retention and build plugins for Node.js."
 }

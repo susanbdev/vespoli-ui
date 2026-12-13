@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+"use client";
+
+import * as React from "react";
 import type { ComponentPropsWithRef, Ref, SyntheticEvent } from "react";
 import { styled, t } from "@vespoli/styled";
 import { morphClose, morphOpen } from "./transitions.ts";
@@ -71,7 +73,7 @@ export function Dialog({
 }: DialogProps) {
   let elementRef: HTMLDialogElement | null = null;
 
-  useEffect(() => {
+  React.useEffect(() => {
     syncDialogElement(elementRef, open);
   }, [open]);
 
@@ -165,7 +167,7 @@ export function Inspector({
 }: InspectorProps) {
   let elementRef: HTMLDialogElement | null = null;
 
-  useEffect(() => {
+  React.useEffect(() => {
     syncDialogElement(elementRef, open);
   }, [open]);
 
@@ -266,7 +268,7 @@ export function Popover({
 }: PopoverProps) {
   let elementRef: HTMLDivElement | null = null;
 
-  useEffect(() => {
+  React.useEffect(() => {
     syncPopoverElement(elementRef, open);
   }, [open]);
 

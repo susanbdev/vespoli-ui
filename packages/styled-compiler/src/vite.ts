@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { compileModule } from "./ast-pass.ts";
+import { compileModule, insertStyleImports } from "./ast-pass.ts";
 import { compileScssInline } from "./css-builder.ts";
 import type { ManifestDoc } from "./manifests.ts";
 import {
@@ -19,7 +19,7 @@ import {
 } from "./style-retention.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(THIS_DIR, "../../..");
+const REPO_ROOT = path.resolve(THIS_DIR, path.basename(THIS_DIR) === "dist" ? ".." : "../../..");
 
 export interface VitePluginOptions {
   readonly overrides?: Readonly<Record<string, string>>;
@@ -210,7 +210,7 @@ export function createVitePlugin(options: VitePluginOptions = {}): VitePlugin {
             (spec) => `import ${JSON.stringify(spec)};`
           )
         ];
-        return { code: `${injectedLines.join("\n")}\n${code}`, map: null };
+        return { code: insertStyleImports(code, injectedLines), map: null };
       }
 
       const configRe =
@@ -257,8 +257,7 @@ export function createVitePlugin(options: VitePluginOptions = {}): VitePlugin {
         cssEdges.push(`import ${JSON.stringify(`${MOD_CSS_PREFIX}${hash}.css`)};`);
       }
 
-      const prefix = cssEdges.length > 0 ? `${cssEdges.join("\n")}\n` : "";
-      return { code: `${prefix}${compiled.esmCode}`, map: null };
+      return { code: insertStyleImports(compiled.esmCode, cssEdges), map: null };
     }
   };
 }

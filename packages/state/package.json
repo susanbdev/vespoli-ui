@@ -2,7 +2,7 @@
   "name": "@susanbdev/state",
   "version": "0.1.0",
   "description": "Vespoli State provides small, provider-free React stores with Pinia-style state, getters, and actions.",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/susanbdev/vespoli-ui.git",
@@ -22,7 +22,14 @@
       "default": "./dist/records.js"
     }
   },
-  "files": ["dist/index.js", "dist/index.d.ts", "dist/store.d.ts", "dist/immutable.d.ts", "dist/records.js", "dist/records.d.ts"],
+  "files": [
+    "dist/index.js",
+    "dist/index.d.ts",
+    "dist/store.d.ts",
+    "dist/immutable.d.ts",
+    "dist/records.js",
+    "dist/records.d.ts"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json && esbuild src/index.ts src/records.ts --bundle --minify --format=esm --target=es2022 --external:react --outdir=dist",
     "test": "npm run build && npm run test:unit && npm run test:e2e",
@@ -40,5 +47,10 @@
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
-  "keywords": ["react", "state", "store", "pinia"]
+  "keywords": [
+    "react",
+    "state",
+    "store",
+    "pinia"
+  ]
 }

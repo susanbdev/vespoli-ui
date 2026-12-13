@@ -1,4 +1,5 @@
 import "./require-node.mjs";
+import { emitPackages } from "./emit-packages.ts";
 import fs from "node:fs";
 import { createRequire, stripTypeScriptTypes } from "node:module";
 import path from "node:path";
@@ -464,6 +465,10 @@ export function buildAll(): {
   buildLifecycleDist();
   buildContractsDist();
   buildDataDist();
+  for (const name of ["styled", "styled-compiler"]) {
+    fs.rmSync(path.join(REPO_ROOT, "packages", name, "dist"), { recursive: true, force: true });
+  }
+  emitPackages(REPO_ROOT, esmDir, componentModuleMap);
 
   const examples = fs.readFileSync(path.join(REPO_ROOT, "packages/docs/src/examples.tsx"), "utf8");
   generateAllDocumentation(REPO_ROOT, parseExamples(examples).map(({ id }) => id));

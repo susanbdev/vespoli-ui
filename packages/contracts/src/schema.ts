@@ -332,7 +332,7 @@ type ExtractErrorStatuses<TResponses extends Record<number, RouteResponseSpec>> 
 
 type InferResponseUnion<
   TResponses extends Record<number, RouteResponseSpec>,
-  TStatuses extends keyof TResponses,
+  TStatuses extends keyof TResponses & number,
   Mode extends "default" | "request" | "response"
 > = [TStatuses] extends [never]
   ? void

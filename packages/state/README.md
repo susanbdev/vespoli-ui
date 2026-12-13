@@ -251,7 +251,7 @@ merged source, and an environment reviewer approves live publication.
 #### Owner setup
 
 1. **Release source.** npm provenance requires an owner-approved public
-   source. Keep the private development repository private. Before preparing
+   source. Use the canonical Vespoli UI repository only after its owner approves public visibility. Before preparing
    a version, review the package repository URL and directory, workflow
    repository guard, owner and repository IDs, and npm publisher together.
    They must identify the same source that builds and signs the release.

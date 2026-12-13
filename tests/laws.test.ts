@@ -240,6 +240,16 @@ describe("Law 3 -- Static styled -> SCSS Extraction & Bundler Plugins", () => {
     assert.ok(compiled.diagnostics.some((d) => d.code === "VUI001"));
   });
 
+  it("keeps client module directives ahead of injected JSX imports", () => {
+    for (const prefix of ['/* license */ "use client";', '"use client"; // boundary\n',
+      "'use strict'; 'use client'; ", '"use client"\n']) {
+      const output = compileModule(prefix + 'import { styled } from "@vespoli/styled";\nexport const Action = styled.button`color: red;`;', "action.tsx");
+      assert.equal(output.diagnostics.length, 0);
+      assert.match(output.perComponentEsm.Action, /["']use client["'][\s\S]+react\/jsx-runtime/);
+      assert.match(output.esmCode, /["']use client["'][\s\S]+react\/jsx-runtime/);
+    }
+  });
+
   it("inlines file-local styled components to direct HTML elements with 0 Fiber wrappers", () => {
     const localSrc = `
       import { styled, t } from "@vespoli/styled";

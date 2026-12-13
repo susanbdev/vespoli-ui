@@ -4,7 +4,6 @@ import AjvModule from "ajv";
 import standaloneCodeModule from "ajv/dist/standalone/index.js";
 import addFormatsModule from "ajv-formats";
 import * as esbuild from "esbuild";
-import openapiTS, { astToString } from "openapi-typescript";
 import {
   computeContractDigest,
   sha256Hex,
@@ -29,7 +28,6 @@ import {
 } from "./validator.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(THIS_DIR, "../../..");
 
 const AjvCtor = (
   typeof AjvModule === "function"
@@ -478,6 +476,7 @@ export function generateTypeScriptBindings(doc: OpenApiDocument): string {
 export async function verifyWithOpenApiTypescript(
   doc: OpenApiDocument
 ): Promise<{ readonly verified: true; readonly astNodeCount: number; readonly outputPreviewLength: number }> {
+  const { default: openapiTS, astToString } = await import("openapi-typescript");
   const ast = await openapiTS(doc as unknown as Parameters<typeof openapiTS>[0]);
   const printed = astToString(ast);
   if (!printed.includes("paths")) {
@@ -675,7 +674,7 @@ export function generateStandaloneValidators(
   const bundled = esbuild.buildSync({
     stdin: {
       contents: entrySource,
-      resolveDir: REPO_ROOT,
+      resolveDir: THIS_DIR,
       loader: "js"
     },
     bundle: true,

@@ -1,0 +1,14 @@
+{
+  "name": "vui-release-quality",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@types/react": "18.3.32",
+    "@types/react-dom": "18.3.7",
+    "lighthouse": "13.7.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  }
+}

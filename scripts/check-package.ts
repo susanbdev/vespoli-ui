@@ -9,6 +9,7 @@ import {
 } from "../packages/styled-compiler/src/index.ts";
 import { buildAll } from "./build.ts";
 import { verifyPackagedLicenses } from "./check-archives.ts";
+import "./check-dependencies.mjs";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "..");
