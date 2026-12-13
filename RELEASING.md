@@ -136,36 +136,30 @@ filename is part of the trusted identity.
    git push origin "refs/tags/$selector/v$version"
    ```
 
-3. Keep `<PREFIX>_PUBLICATION_ENABLED` disabled until owner approval.
-   Both `verify` and `publish` validate the signed version, protected main,
-   tag, rules, exact push CI and reproducible archive. The workflow selects
-   a unique successful push or validates an explicitly supplied run ID.
-   A separate `verify` run is optional. Only `publish` checks the live
-   source and environment policy, requires independent environment approval,
-   checks the registry before writing and verifies integrity and provenance
-   afterward. Return the selected switch to disabled after the release.
+3. Keep PUBLICATION_ENABLED disabled until owner approval. The optional
+   verify operation exercises the same preflight as publish. Provide the
+   signed version. The workflow selects a unique successful exact push
+   automatically or accepts its explicit run ID and validates that run.
+   Publish independently rechecks authorization, digests and provenance.
 
 ### Initial registration
 
 [npm trust](https://docs.npmjs.com/cli/v11/commands/npm-trust) requires
 an existing package, write access and account 2FA. For a new name
 [staging](https://docs.npmjs.com/staged-publishing) creates a public
-placeholder. This project excludes that path. The native first write
-would publish the actual approved archive with public access and the
-`next` tag. [npm publish](https://docs.npmjs.com/cli/v11/commands/npm-publish#provenance-file)
-accepts a matching, verifiable provenance bundle via `--provenance-file`.
-Registry authorization remains a separate requirement. The owner would
-need to approve the first-write authentication path and obtain the bundle
-from the approved public workflow for those exact bytes. The current
-workflow uses OIDC directly and has no credential fallback. Keep the first
-write blocked until both authorization and provenance can be satisfied.
+placeholder. This project excludes that path. An authenticated first
+publication of a real RC would require separate owner authorization,
+a compatible public CI OIDC provenance bundle and an approved authentication
+path. An interactive login alone cannot produce provenance. The workflow
+has no credential fallback. Leave publication blocked if the first write
+cannot meet these requirements.
 
-Preview the native mapping offline. Only create the binding for an existing
-package once its next approved OIDC release is imminent. The first successful
-publish must follow binding within two days. Use the exact selector and
-verify the result with `npm trust list`. Keep static credentials out of CI.
+Only for an existing package with an approved imminent OIDC release, the
+owner can preview the native binding. The first successful publish must
+follow binding within two days. Use the exact selector and verify the
+result with npm trust list. Keep static publishing credentials out of CI.
 
 ```sh
 npm trust github "@susanbdev/$selector" --repo susanbdev/vespoli-ui \
-  --file publish-state.yml --env "npm-$selector" --allow-publish --dry-run --offline
+  --file publish-state.yml --env "npm-$selector" --allow-publish --dry-run
 ```

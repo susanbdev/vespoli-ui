@@ -73,7 +73,7 @@ export async function verifyTag(options, { cwd = process.cwd(), read = readGitHu
   const owner = options.fingerprint?.toUpperCase();
   requireEvidence(typeof repository === "string" && /^[a-z\d][a-z\d-]*\/[a-z\d][a-z\d_.-]*$/i.test(repository), "Expected an owner/repository name");
   resolveDistTag(releaseVersion);
-  const distribution = resolveDistribution(prefix);
+  requireEvidence(typeof prefix === "string" && /^[a-z][a-z\d-]*$/.test(prefix), "Expected a tag prefix and version X.Y.Z");
   requireEvidence(sha.test(commit) && (tagObject === undefined || sha.test(tagObject)), "Expected exact lowercase Git object SHAs");
   requireEvidence(typeof publicKey === "string" && publicKey.length > 0 && fingerprint.test(owner), "Expected an OpenPGP public certificate and full fingerprint");
   requireEvidence(/^[1-9]\d*$/.test(ciRunId) && Number.isSafeInteger(Number(ciRunId)), "Expected a positive CI run ID");
@@ -94,7 +94,7 @@ export async function verifyTag(options, { cwd = process.cwd(), read = readGitHu
   "Annotated tag must directly name the canonical tag and release commit");
   const signer = verifySignature(cwd, exactTag, resolve(cwd, publicKey), owner);
   const manifest = JSON.parse(git("show", `${commit}:packages/${prefix}/package.json`));
-  requireEvidence(manifest?.name === distribution.name, "Signed tag names the wrong distribution");
+  requireEvidence(manifest?.name === resolveDistribution(prefix).name, "Signed tag names the wrong distribution");
   requireEvidence(manifest?.version === releaseVersion, "Signed release version does not match the package manifest");
 
   const repo = await read(path);
