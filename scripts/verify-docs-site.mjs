@@ -120,6 +120,9 @@ export async function verifySite(directory) {
     assert.match(await page.locator("#account-status").textContent(), /sharing enabled/);
     await page.goto(origin + "/docs/");
     await page.getByRole("navigation", { name: "Documentation" }).getByRole("link", { name: "Benchmarks" }).click();
+    await page.waitForURL(origin + "/docs/benchmarks/", { waitUntil: "load" });
+    // Let the cross-document navigation finish before starting a download.
+    await page.evaluate(() => document.activeViewTransition?.finished);
     assert.equal(page.url(), origin + "/docs/benchmarks/");
     const [download] = await Promise.all([
       page.waitForEvent("download"),
