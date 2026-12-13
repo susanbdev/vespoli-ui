@@ -31,6 +31,16 @@ export async function verifyTag(options, { cwd = process.cwd(), read = readGitHu
   const tag = `${prefix}/v${releaseVersion}`;
   const path = `/repos/${repository}`;
   const ref = `refs/tags/${tag}`;
+  // The organization already protects all tags. Recheck that rule on both passes.
+  const policy = await read(path + "/rulesets/27139927");
+  const refs = policy?.conditions?.ref_name;
+  requireEvidence(policy?.id === 27139927 && policy.source_type === "Organization" &&
+    policy.target === "tag" && policy.enforcement === "active" &&
+    Array.isArray(refs?.include) && refs.include.includes("~ALL") &&
+    Array.isArray(refs.exclude) && refs.exclude.length === 0 &&
+    Array.isArray(policy.bypass_actors) && policy.bypass_actors.length === 0 &&
+    Array.isArray(policy.rules) && ["update", "deletion"].every((type) => policy.rules.some((rule) => rule.type === type)),
+    "Expected the existing organization protection against moving or deleting tags");
   const remoteTag = await read(`${path}/git/ref/tags/${tag}`);
   const exactTag = remoteTag?.object?.sha;
   requireEvidence(remoteTag?.ref === ref && ["commit", "tag"].includes(remoteTag.object?.type) && sha.test(exactTag) &&

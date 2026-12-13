@@ -46,6 +46,13 @@ test("release tag requires a verified commit, protected main history and exact C
       .map((name) => ({ name, status: "completed", conclusion: "success" })) };
   const api = new Map<string, unknown>([[repoPath, repo], [tagPath, { ref, object: { type: "tag", sha: tagObject } }],
     [branchPath, branch], [runPath, ci], [jobPath, { total_count: 1, jobs: [job] }]]);
+  const policyPath = repoPath + "/rulesets/27139927";
+  const policy = {
+    id: 27139927, source_type: "Organization", target: "tag", enforcement: "active",
+    conditions: { ref_name: { include: ["~ALL"], exclude: [] } }, bypass_actors: [],
+    rules: [{ type: "update" }, { type: "deletion" }]
+  };
+  api.set(policyPath, policy);
   const commitPath = repoPath + "/commits/" + commit;
   const verified = { sha: commit, commit: { verification: { verified: true } }, parents: [{}] };
   api.set(commitPath, verified);
@@ -64,6 +71,16 @@ test("release tag requires a verified commit, protected main history and exact C
       await assert.rejects(verify({ prefix, version: "0.1.1-rc.1" }, new Map()), /Unknown release package/);
     }
     await assert.rejects(verify({ version: "0.1.1-rc.0" }, new Map()), /X.Y.Z-rc.N/);
+  });
+  await context.test("requires the active inherited rule on every release authorization", async () => {
+    for (const changeToRule of [
+      { enforcement: "evaluate" }, { target: "branch" }, { bypass_actors: [{}] }, { bypass_actors: undefined },
+      { rules: [{ type: "update" }] }, { rules: [{ type: "deletion" }] },
+      { conditions: { ref_name: { include: ["~ALL"], exclude: [ref] } } },
+      { conditions: { ref_name: { include: ["refs/tags/ui/**"], exclude: [] } } }
+    ]) {
+      await assert.rejects(verify({ tagObject }, change(policyPath, { ...policy, ...changeToRule })), /organization protection/);
+    }
   });
   await context.test("accepts a native annotated or lightweight release tag only on verified commits", async () => {
     assert.deepEqual(await verify(), { repository, tag, tagObject, commit, ciRunId: 11, ciRunAttempt: 2, ciJobId: 12 });
