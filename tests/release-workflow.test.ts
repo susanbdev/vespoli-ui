@@ -74,19 +74,20 @@ test("either artifact digest changing blocks publication", () => {
   });
 });
 
-test("only UI and State publication is enabled and isolated from preparation", () => {
-  const workflow = readFileSync(join(root, releaseWorkflow), "utf8");
-  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
-  assert.ok(workflow.includes("options: [ui, state]"));
-  assert.ok(workflow.includes("types: [published]"));
-  assert.ok(workflow.includes("github.event_name == 'release'"));
-  assert.doesNotMatch(workflow, /environment:|PUBLICATION_ENABLED|SIGNER_|npm_token/i);
-  assert.ok(ci.includes("for (const packageId of packageIds)"));
-  assert.ok(ci.includes("github.event.repository.private && github.event.pull_request.head.repo.id == github.event.repository.id"));
-  assert.ok(ci.includes("steps.classify.outputs.candidate"));
-  assert.ok(workflow.includes("needs.artifact.outputs.ci-run"));
-  // ID downloads otherwise introduce an artifact-name directory above package.tgz.
-  assert.match(workflow, /artifact-ids: \x24\{\{ needs\.artifact\.outputs\.id \}\}\s+merge-multiple: true\s+path: \x24\{\{ runner\.temp \}\}\/vui-release\/artifact\n/);
+test("UI and State publish workflows trigger on push to main with OIDC", () => {
+  const publishUi = readFileSync(join(root, ".github/workflows/publish-ui.yml"), "utf8");
+  const publishState = readFileSync(join(root, ".github/workflows/publish-state.yml"), "utf8");
+  const docs = readFileSync(join(root, ".github/workflows/docs.yml"), "utf8");
+  for (const wf of [publishUi, publishState]) {
+    assert.ok(wf.includes("branches: [main]"));
+    assert.ok(wf.includes("id-token: write"));
+    assert.ok(wf.includes("npm publish "));
+    assert.doesNotMatch(wf, /secrets\.|PUBLICATION_ENABLED|SIGNER_/i);
+  }
+  assert.ok(publishUi.includes("npm publish ./packages/ui"));
+  assert.ok(publishState.includes("npm publish ./packages/state"));
+  assert.ok(docs.includes("branches: [main]"));
+  assert.ok(docs.includes("npm run docs:site"));
   for (const id of packageIds) {
     const target = resolveDistribution(id);
     const manifest = JSON.parse(readFileSync(join(root, target.directory, "package.json"), "utf8"));

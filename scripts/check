@@ -42,21 +42,19 @@ print(f"    Verified {len(tracked)} tracked files are pure 7-bit printable ASCII
 PY
 
 echo "==> [2/10] CI workflow supply-chain pin audit"
-python3 - "$REPO_ROOT/.github/workflows/ci.yml" "$REPO_ROOT/.github/workflows/docs.yml" "$REPO_ROOT/.github/workflows/publish.yml" <<'PY'
+python3 - "$REPO_ROOT/.github/workflows/ci.yml" "$REPO_ROOT/.github/workflows/docs.yml" "$REPO_ROOT/.github/workflows/publish-state.yml" "$REPO_ROOT/.github/workflows/publish-ui.yml" <<'PY'
 import sys
 checkout = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 for file, approved in zip(sys.argv[1:], [{
     checkout,
-    "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
 }, {
     checkout,
     "actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b",
     "actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e",
 }, {
     checkout,
-    "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
-    "actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6",
-    "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+}, {
+    checkout,
 }]):
     wf = open(file, "r", encoding="ascii").read()
     for line in wf.splitlines():
