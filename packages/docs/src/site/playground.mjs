@@ -1,9 +1,11 @@
 // Live split-pane TSX/SCSS playground with 1.3s debounce, real @susanbdev/state store,
 // bidirectional prop controls, and deterministic @susanbdev/router lifecycle hooks.
-// Strictly CSP-safe: zero eval, zero new Function, zero inline styles.
+// Strictly CSP-safe: zero eval, zero new Function, zero inline styles, linear O(n) parser.
 import { createStore } from "../../../state/src/store.ts";
 
 const DEBOUNCE_MS = 1300;
+const MAX_SOURCE_CHARS = 65536;
+const VALID_VARIANTS = new Set(["primary", "secondary", "quiet", "danger"]);
 
 const editor = document.querySelector("#cookbook-editor");
 const preview = document.querySelector("#cookbook-preview");
@@ -19,6 +21,12 @@ const clearBtn = document.querySelector("#pg-clear-logs");
 
 const initialSource = editor?.dataset.initialSource ?? editor?.value ?? "";
 const recipeId = preview?.dataset.recipeId ?? "recipe";
+const initialHeadingText = preview?.querySelector("h3")?.textContent ?? null;
+const initialFirstBtn = preview?.querySelector("button.vui-button");
+const initialBtnText = initialFirstBtn && initialFirstBtn.id !== "dashboard-back" && initialFirstBtn.id !== "dashboard-next"
+  ? initialFirstBtn.textContent
+  : null;
+const initialCodeText = preview?.querySelector("pre code")?.textContent ?? null;
 
 const instance = createStore("cookbookPlayground", {
   state: () => ({
@@ -44,18 +52,28 @@ const instance = createStore("cookbookPlayground", {
   actions: {
     patchControl(partial) {
       this.revision += 1;
-      if (partial.compact !== undefined) this.compact = partial.compact;
-      if (partial.loading !== undefined) this.loading = partial.loading;
-      if (partial.variant !== undefined) this.variant = partial.variant;
-      if (partial.routePath !== undefined) this.routePath = partial.routePath;
-      if (partial.batchScale !== undefined) this.batchScale = partial.batchScale;
-      if (partial.routerHooks !== undefined) this.routerHooks = partial.routerHooks;
-      if (partial.sourceOrigin !== undefined) this.sourceOrigin = partial.sourceOrigin;
+      if (partial.compact !== undefined) this.compact = Boolean(partial.compact);
+      if (partial.loading !== undefined) this.loading = Boolean(partial.loading);
+      if (partial.variant !== undefined && VALID_VARIANTS.has(partial.variant)) {
+        this.variant = partial.variant;
+      }
+      if (typeof partial.routePath === "string") this.routePath = partial.routePath;
+      if (partial.batchScale !== undefined && Number.isFinite(partial.batchScale)) {
+        this.batchScale = partial.batchScale;
+      }
+      if (Array.isArray(partial.routerHooks)) this.routerHooks = partial.routerHooks;
+      if (typeof partial.sourceOrigin === "string") this.sourceOrigin = partial.sourceOrigin;
     }
   }
 });
 
 const store = instance.store;
+const routerTimers = new Set();
+
+function clearRouterTimers() {
+  for (const id of routerTimers) window.clearTimeout(id);
+  routerTimers.clear();
+}
 
 function appendLog(listEl, text) {
   if (!listEl) return;
@@ -81,6 +99,7 @@ function setSyncState(state) {
 
 function applyPreviewProps(snap) {
   if (!preview) return;
+  const variant = VALID_VARIANTS.has(snap.variant) ? snap.variant : "primary";
   const variantClasses = [
     "vui-button--variant-primary",
     "vui-button--variant-secondary",
@@ -95,7 +114,7 @@ function applyPreviewProps(snap) {
     btn.setAttribute("aria-busy", String(snap.loading));
     if (idx === 0) {
       for (const cls of variantClasses) btn.classList.remove(cls);
-      btn.classList.add(`vui-button--variant-${snap.variant}`);
+      btn.classList.add(`vui-button--variant-${variant}`);
     }
   });
   for (const input of preview.querySelectorAll(".vui-input, .vui-select")) {
@@ -113,44 +132,54 @@ function syncControlsFromStore(snap) {
   if (loadingEl) loadingEl.checked = snap.loading;
   if (routeEl && document.activeElement !== routeEl) routeEl.value = snap.routePath;
   if (scaleEl && document.activeElement !== scaleEl) scaleEl.value = String(snap.batchScale);
-  const radio = controlsRoot.querySelector(`input[name="pg-variant"][value="${snap.variant}"]`);
+  const safeVariant = VALID_VARIANTS.has(snap.variant) ? snap.variant : "primary";
+  const radio = controlsRoot.querySelector(`input[name="pg-variant"][value="${CSS.escape(safeVariant)}"]`);
   if (radio) radio.checked = true;
+}
+
+function rewriteFirstButtonTag(code, transform) {
+  return code.replace(/<Button\b[^<>]*>/, (tag) => transform(tag));
 }
 
 function reflectControlIntoEditor(key, value) {
   if (!editor) return;
   let code = editor.value;
-  if (key === "variant") {
-    if (/variant="(primary|secondary|quiet|danger)"/.test(code)) {
-      code = code.replace(/variant="(primary|secondary|quiet|danger)"/, `variant="${value}"`);
-    } else if (/<Button\b/.test(code)) {
-      code = code.replace(/<Button\b/, `<Button variant="${value}"`);
-    }
-  } else if (key === "compact") {
-    if (value && !/\bcompact\b/.test(code) && /<Button\b/.test(code)) {
-      code = code.replace(/<Button\b/, "<Button compact");
-    } else if (!value) {
-      code = code.replace(/\s+compact\b/g, "");
-    }
-  } else if (key === "loading") {
-    if (value && !/\bloading\b/.test(code) && /<Button\b/.test(code)) {
-      code = code.replace(/<Button\b/, "<Button loading");
-    } else if (!value) {
-      code = code.replace(/\s+loading\b/g, "");
-    }
+  if (key === "variant" && VALID_VARIANTS.has(value)) {
+    code = rewriteFirstButtonTag(code, (tag) => {
+      if (/\bvariant=(["'])(?:primary|secondary|quiet|danger)\1/.test(tag)) {
+        return tag.replace(/\bvariant=(["'])(?:primary|secondary|quiet|danger)\1/, () => `variant="${value}"`);
+      }
+      return tag.replace(/^<Button\b/, () => `<Button variant="${value}"`);
+    });
+  } else if (key === "compact" || key === "loading") {
+    const flagRe = new RegExp(`\\s+${key}(?:=\\{(?:true|false)\\})?(?=[\\s/>])`, "g");
+    code = rewriteFirstButtonTag(code, (tag) => {
+      const stripped = tag.replace(flagRe, "");
+      if (!value) return stripped;
+      return stripped.replace(/^<Button\b/, () => `<Button ${key}`);
+    });
   }
   if (code !== editor.value) editor.value = code;
 }
 
-function parseSourceProps(source) {
-  const variantMatch = /variant=["'](primary|secondary|quiet|danger)["']/.exec(source);
-  const compact = /\bcompact\b/.test(source);
-  const loading = /\bloading\b/.test(source);
-  const headingMatch = /<Heading[^>]*>([^<]+)<\/Heading>/.exec(source);
-  const firstBtnMatch = /<Button[^>]*>([^<]+)<\/Button>/.exec(source);
-  const scssMatch = /styled\.[a-z]+`([\s\S]*?)`/.exec(source);
+function parseBooleanFlag(tagAttrs, flag) {
+  const explicitFalse = new RegExp(`\\b${flag}\\s*=\\s*\\{\\s*false\\s*\\}`).test(tagAttrs);
+  if (explicitFalse) return false;
+  return new RegExp(`\\b${flag}(?:\\s*=\\s*\\{\\s*true\\s*\\})?(?=[\\s/>]|$)`).test(tagAttrs);
+}
+
+function parseSourceProps(rawSource) {
+  const source = rawSource.length > MAX_SOURCE_CHARS ? rawSource.slice(0, MAX_SOURCE_CHARS) : rawSource;
+  const buttonOpen = /<Button\b([^<>]*)>/.exec(source);
+  const buttonAttrs = buttonOpen ? buttonOpen[1] : "";
+  const variantMatch = /\bvariant=(["'])(primary|secondary|quiet|danger)\1/.exec(buttonAttrs);
+  const compact = buttonOpen ? parseBooleanFlag(buttonAttrs, "compact") : false;
+  const loading = buttonOpen ? parseBooleanFlag(buttonAttrs, "loading") : false;
+  const headingMatch = /<Heading\b[^<>]*>([^<>]+)<\/Heading>/.exec(source);
+  const firstBtnMatch = /<Button\b[^<>]*>([^<>]+)<\/Button>/.exec(source);
+  const scssMatch = /styled\.[a-z]+`([^`]{1,2048})`/.exec(source);
   return {
-    variant: variantMatch ? variantMatch[1] : store.$state.variant,
+    variant: variantMatch ? variantMatch[2] : store.$state.variant,
     compact,
     loading,
     headingText: headingMatch ? headingMatch[1].trim() : null,
@@ -202,10 +231,25 @@ editor?.addEventListener("input", () => {
 resetBtn?.addEventListener("click", () => {
   if (!editor) return;
   window.clearTimeout(debounceTimer);
+  clearRouterTimers();
   editor.value = initialSource;
   store.$reset();
   applyPreviewProps(store.$state);
   syncControlsFromStore(store.$state);
+  if (initialHeadingText !== null) {
+    const h3 = preview?.querySelector("h3");
+    if (h3) h3.textContent = initialHeadingText;
+  }
+  if (initialBtnText !== null) {
+    const btn = preview?.querySelector("button.vui-button");
+    if (btn && btn.id !== "dashboard-back" && btn.id !== "dashboard-next") {
+      btn.textContent = initialBtnText;
+    }
+  }
+  if (initialCodeText !== null) {
+    const codeEl = preview?.querySelector("pre code");
+    if (codeEl) codeEl.textContent = initialCodeText;
+  }
   setSyncState("live");
   appendLog(stateLog, "$reset() restored initial recipe snapshot");
 });
@@ -218,17 +262,27 @@ surfaceToggle?.addEventListener("click", () => {
   surfaceToggle.textContent = next === "light" ? "Dark surface" : "Light surface";
 });
 
-controlsRoot?.addEventListener("input", handleControlChange);
-controlsRoot?.addEventListener("change", handleControlChange);
-
-function handleControlChange(event) {
+controlsRoot?.addEventListener("input", (event) => {
   const target = event.target;
+  if (target?.tagName === "INPUT" && (target.type === "text" || target.type === "number" || target.type === "search")) {
+    handleControlChange(target);
+  }
+});
+
+controlsRoot?.addEventListener("change", (event) => {
+  const target = event.target;
+  if (target?.tagName === "SELECT" || (target?.tagName === "INPUT" && (target.type === "checkbox" || target.type === "radio"))) {
+    handleControlChange(target);
+  }
+});
+
+function handleControlChange(target) {
   const kind = target?.dataset?.pgControl;
   if (!kind) return;
   if (kind === "compact" || kind === "loading") {
     store.patchControl({ [kind]: Boolean(target.checked), sourceOrigin: `control:${kind}` });
     reflectControlIntoEditor(kind, Boolean(target.checked));
-  } else if (kind === "variant") {
+  } else if (kind === "variant" && VALID_VARIANTS.has(target.value)) {
     store.patchControl({ variant: target.value, sourceOrigin: "control:variant" });
     reflectControlIntoEditor("variant", target.value);
   } else if (kind === "routePath") {
@@ -252,24 +306,27 @@ mutateBtn?.addEventListener("click", () => {
 });
 
 function runRouterLifecycle() {
+  clearRouterTimers();
   const activeHooks = store.$state.routerHooks;
   const route = store.$state.routePath || `/cookbook/${recipeId}`;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
   appendLog(routerLog, `prefetch(${route}) -> coalesced super-bundle HIT (1 cache hit, 0ms runtime CSS)`);
   activeHooks.forEach((hook, idx) => {
-    const delay = reducedMotion ? 0 : idx * 24;
-    if (delay === 0) {
+    if (reducedMotion) {
       appendLog(routerLog, `${hook}({ to: "${route}", reducedMotion: true })`);
-    } else {
-      window.setTimeout(() => {
-        appendLog(routerLog, `${hook}({ to: "${route}", frameBudget: "16.6ms" })`);
-      }, delay);
+      return;
     }
+    const timerId = window.setTimeout(() => {
+      routerTimers.delete(timerId);
+      appendLog(routerLog, `${hook}({ to: "${route}", frameBudget: "16.6ms" })`);
+    }, idx * 24);
+    routerTimers.add(timerId);
   });
 }
 
 routerBtn?.addEventListener("click", runRouterLifecycle);
 clearBtn?.addEventListener("click", () => {
+  clearRouterTimers();
   stateLog?.replaceChildren();
   routerLog?.replaceChildren();
 });

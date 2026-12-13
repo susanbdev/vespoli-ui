@@ -3,7 +3,7 @@ import { createElement as h } from "react";
 import {
   Badge, Button, Checkbox, Heading, Input, Paragraph, Stack, Switch, Toolbar
 } from "../../../ui/dist/esm/index.js";
-import { localLink as link } from "./page.mjs";
+import { renderLocalLink as link } from "./page.mjs";
 import { COOKBOOK_GROUPS, slugifyHeading } from "./navigation.mjs";
 
 const ROUTER_HOOK_NAMES = [

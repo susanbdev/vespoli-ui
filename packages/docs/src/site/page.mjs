@@ -12,12 +12,26 @@ const primarySections = [
   ["benchmarks/", "Benchmarks"]
 ];
 
+const SAFE_PREFIX = /^(?:\.\.\/)*$/;
+const SAFE_SCRIPT = /^(?:\.\.\/)*[A-Za-z0-9_-][A-Za-z0-9_./-]*\.m?js$/;
+const SAFE_ID = /^[A-Za-z][A-Za-z0-9_:-]*$/;
+const SAFE_LINK_ATTRS = new Set(["key", "className", "id", "download", "aria-current", "aria-label", "title", "rel"]);
+
 // Generated routes must remain portable under any site prefix. The public
 // Link component intentionally accepts only absolute URLs and anchors.
-export function localLink(href, label, attributes = {}) {
-  if (!/^[A-Za-z0-9_.-][A-Za-z0-9_./#-]*$/.test(href)) throw new Error(`Invalid local route: ${href}`);
-  const className = attributes.className ? `vui-link ${attributes.className}` : "vui-link";
-  return h("a", { ...attributes, className, href }, label);
+export function renderLocalLink(href, label, attributes = {}) {
+  if (typeof href !== "string" || !/^[A-Za-z0-9_.-][A-Za-z0-9_./#-]*$/.test(href) || href.includes("//")) {
+    throw new Error(`Invalid local route: ${href}`);
+  }
+  const safeAttrs = {};
+  for (const [k, v] of Object.entries(attributes)) {
+    if (!SAFE_LINK_ATTRS.has(k)) {
+      throw new Error(`Disallowed link attribute: ${k}`);
+    }
+    safeAttrs[k] = v;
+  }
+  const className = safeAttrs.className ? `vui-link ${safeAttrs.className}` : "vui-link";
+  return h("a", { ...safeAttrs, className, href }, label);
 }
 
 function matchPrimarySection(activeSection, targetPath) {
@@ -36,22 +50,41 @@ export function renderPage({
   toc = [],
   layout = "docs",
   scripts = [],
+  allowFrames = false,
+  allowWorkers = false,
+  versionLabel = "v1.0.0",
+  componentCount = 104,
   children
 }) {
-  const csp = [
+  if (typeof prefix !== "string" || !SAFE_PREFIX.test(prefix)) {
+    throw new Error(`Invalid page prefix: ${prefix}`);
+  }
+  const allScripts = [`${prefix}shell.mjs`, ...scripts];
+  for (const src of allScripts) {
+    if (typeof src !== "string" || !SAFE_SCRIPT.test(src) || src.includes("//")) {
+      throw new Error(`Invalid script source: ${src}`);
+    }
+  }
+  for (const entry of toc) {
+    if (typeof entry.id !== "string" || !SAFE_ID.test(entry.id)) {
+      throw new Error(`Invalid TOC anchor id: ${entry.id}`);
+    }
+  }
+
+  const cspDirectives = [
     "default-src 'none'",
     "script-src 'self'",
-    "worker-src 'self'",
+    ...(allowWorkers ? ["worker-src 'self'"] : []),
     "style-src 'self'",
     "font-src 'self'",
     "img-src 'self'",
     "connect-src 'self'",
-    "frame-src 'self'",
+    ...(allowFrames ? ["frame-src 'self'"] : []),
     "base-uri 'none'",
     "form-action 'none'"
-  ].join("; ");
+  ];
+  const csp = cspDirectives.join("; ");
 
-  const allScripts = [`${prefix}shell.mjs`, ...scripts];
   const hasSidebar = layout !== "wide" && sidebar.length > 0;
   const hasToc = layout !== "wide" && toc.length > 0;
 
@@ -67,15 +100,15 @@ export function renderPage({
           "aria-expanded": "false",
           "aria-label": "Menu navigation"
         }, "Menu"),
-        localLink(`${prefix}./`, [
+        renderLocalLink(`${prefix}./`, [
           h("span", { key: "mark", className: "docs-brand-mark", "aria-hidden": "true" }),
           h("strong", { key: "word", className: "docs-brand-name" }, "Vespoli")
         ], { className: "docs-brand-link" }),
-        h("span", { className: "docs-version-pill" }, "v1.0.0")
+        h("span", { className: "docs-version-pill" }, versionLabel)
       ),
       h("nav", { "aria-label": "Documentation", className: "docs-module-nav" },
         ...primarySections.map(([path, label]) =>
-          localLink(prefix + (path || "./"), label, {
+          renderLocalLink(prefix + (path || "./"), label, {
             key: path || "overview",
             className: "docs-module-pill",
             "aria-current": matchPrimarySection(section, path) ? "page" : undefined
@@ -127,7 +160,7 @@ export function renderPage({
             const href = prefix + item.href;
             const isCurrent = activeRoute === item.href || (item.href === "./" && activeRoute === "");
             return h("li", { key: item.href },
-              localLink(href, item.label, {
+              renderLocalLink(href, item.label, {
                 className: "docs-sidebar-link",
                 "aria-current": isCurrent ? "page" : undefined
               })
@@ -179,7 +212,7 @@ export function renderPage({
     id: "docs-search-input",
     className: "vui-input docs-search-input",
     type: "search",
-    placeholder: "Search 104 UI primitives, state, router, compiler, cookbook...",
+    placeholder: `Search ${componentCount} UI primitives, state, router, compiler, cookbook...`,
     autoComplete: "off"
   }),
   h("p", { id: "docs-search-status", className: "docs-search-status", role: "status", "aria-live": "polite" }, "Type to search across all 4 Vespoli submodules."),

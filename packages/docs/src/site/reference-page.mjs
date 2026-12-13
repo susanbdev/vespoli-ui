@@ -4,14 +4,18 @@ import {
   Badge, Checkbox, CodeBlock, HeaderCell, Heading, Input, List, ListItem,
   Paragraph, Switch, Table, TableBody, TableCell, TableHead, TableRow
 } from "../../../ui/dist/esm/index.js";
-import { localLink as link } from "./page.mjs";
+import { renderLocalLink as link } from "./page.mjs";
 import { classifyComponent, describeComponent, formatFootprint } from "./navigation.mjs";
 import { renderComponentPreview, renderVariantShowcase } from "./previews.mjs";
 
-const TEXT_CONTENT_ELEMENTS = new Set([
-  "button", "span", "p", "a", "label", "legend", "summary", "blockquote",
-  "code", "figcaption", "h1", "h2", "h3", "h4", "h5", "h6", "li", "th", "td"
+const SIMPLE_TEXT_COMPONENTS = new Set([
+  "Button", "Badge", "Chip", "DigestChip", "Link", "Label", "Legend",
+  "FieldHint", "FieldError", "Heading", "Paragraph", "Quote", "Text",
+  "Code", "Caption", "Summary", "Alert", "AlertBanner", "Notice",
+  "ProofBadge", "Popover", "Tooltip", "Crumb", "Tab", "TabPanel",
+  "MenuItem", "Option", "ListItem", "FacetItem", "HeaderCell", "TableCell"
 ]);
+const SAFE_PROP_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 
 function tokenizeImportSnippet(source) {
   const lines = source.split("\n");
@@ -39,7 +43,7 @@ function tokenizeImportSnippet(source) {
 }
 
 function derivePropDefault(prop, variant) {
-  if (prop.type === "boolean") return "false";
+  if (prop.type === "boolean" || prop.type === "true | false") return "false";
   if (variant && variant.values.length > 0) {
     const first = variant.values[0];
     return /^\d+$/.test(first) ? first : `"${first}"`;
@@ -63,7 +67,7 @@ function describeProp(prop, variant) {
   return `Typed ${prop.type} property forwarded cleanly with zero runtime style overhead.`;
 }
 
-function toKebab(str) {
+function formatKebab(str) {
   return String(str).replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 }
 
@@ -75,24 +79,29 @@ function buildKnobSpecs(record) {
 
   for (const prop of record.props ?? []) {
     const cleanName = prop.name.replace(/^"|"$/g, "");
+    if (!SAFE_PROP_NAME.test(cleanName)) continue;
     if (cleanName === "buffer" || cleanName === "worker" || cleanName === "workerUrl" || cleanName === "data") continue;
+    if (seen.has(cleanName)) continue;
     seen.add(cleanName);
     const variant = variantByName.get(cleanName);
     const literalValues = (variant?.values ?? []).filter((v) => /^[A-Za-z0-9_-]+$/.test(v));
+    const hasModifiers = Array.isArray(variant?.modifierClasses) && variant.modifierClasses.length > 0;
     const isBool = prop.type === "boolean" || prop.type === "true | false" || (literalValues.length === 2 && literalValues.includes("true") && literalValues.includes("false"));
 
     if (isBool) {
+      const candidateCls = rootClass ? `${rootClass}--${formatKebab(cleanName)}` : "";
+      const classMap = hasModifiers && candidateCls ? { true: candidateCls } : {};
       specs.push({
         name: cleanName,
         kind: "boolean",
         defaultValue: false,
-        classMap: { true: `${rootClass}--${toKebab(cleanName)}` }
+        classMap
       });
       continue;
     }
-    if (literalValues.length > 0 && literalValues.length <= 8 && (variant?.modifierClasses?.length ?? 0) > 0) {
+    if (literalValues.length > 0 && literalValues.length <= 8 && hasModifiers) {
       const classMap = Object.fromEntries(
-        literalValues.map((v) => [v, `${rootClass}--${toKebab(cleanName)}-${toKebab(v)}`])
+        literalValues.map((v) => [v, `${rootClass}--${formatKebab(cleanName)}-${formatKebab(v)}`])
       );
       const numeric = literalValues.every((v) => /^\d+$/.test(v));
       if (numeric && literalValues.length > 6) {
@@ -146,8 +155,7 @@ function buildKnobSpecs(record) {
     }
   }
 
-  // Add interactive label text knob for text-bearing primitives so every component feels alive
-  if (TEXT_CONTENT_ELEMENTS.has(record.element) && record.component !== "IconButton" && record.component !== "Icon" && !seen.has("children")) {
+  if (SIMPLE_TEXT_COMPONENTS.has(record.component) && !seen.has("children") && !seen.has("label")) {
     specs.push({
       name: "label",
       kind: "string",
@@ -168,8 +176,19 @@ function buildKnobSpecs(record) {
   return specs.slice(0, 8);
 }
 
-function renderKnobControl(spec) {
-  const baseId = `knob-${spec.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+function allocateUniqueId(base, usedIds) {
+  let candidate = base;
+  let suffix = 2;
+  while (usedIds.has(candidate)) {
+    candidate = `${base}-${suffix}`;
+    suffix += 1;
+  }
+  usedIds.add(candidate);
+  return candidate;
+}
+
+function renderKnobControl(spec, usedIds) {
+  const baseId = allocateUniqueId(`knob-${spec.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, usedIds);
   if (spec.kind === "boolean") {
     return h("div", { key: spec.name, className: "docs-knob-item" },
       h("span", { className: "docs-knob-title" }, spec.name),
@@ -187,7 +206,7 @@ function renderKnobControl(spec) {
       h("fieldset", { className: "docs-knob-fieldset" },
         h("legend", { className: "docs-knob-title" }, spec.name),
         ...spec.options.map((option) => {
-          const optId = `${baseId}-${option.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+          const optId = allocateUniqueId(`${baseId}-${option.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, usedIds);
           return h("label", { key: option, htmlFor: optId, className: "docs-knob-radio" },
             h("input", {
               id: optId,
@@ -206,7 +225,7 @@ function renderKnobControl(spec) {
       h("fieldset", { className: "docs-knob-fieldset" },
         h("legend", { className: "docs-knob-title" }, spec.name),
         ...spec.options.map((option) => {
-          const optId = `${baseId}-${option}`;
+          const optId = allocateUniqueId(`${baseId}-${option}`, usedIds);
           return h("label", { key: option, htmlFor: optId, className: "docs-knob-radio" },
             h(Checkbox, {
               id: optId,
@@ -249,6 +268,7 @@ export function buildReferenceContent({ record, importSnippet, cssAssetInfo, jsA
   const totalGzip = (cssAssetInfo?.gzipBytes ?? 0) + (jsAssetInfo?.gzipBytes ?? 0);
   const variants = renderVariantShowcase(name, record, "../");
   const knobs = buildKnobSpecs(record);
+  const usedIds = new Set();
   const variantByName = new Map((record.variants ?? []).map((v) => [v.name, v]));
   const uiCategory = classifyComponent(name);
 
@@ -291,7 +311,6 @@ export function buildReferenceContent({ record, importSnippet, cssAssetInfo, jsA
       h("span", { className: "docs-size-pill" }, "0 B runtime style")
     ),
 
-    // Above-the-fold Interactive Stage + Static Variants + Prop Knobs
     h(Heading, { level: 2, id: "interactive-stage" }, "Interactive stage"),
     h("section", {
       className: "docs-ref-stage-card",
@@ -336,12 +355,11 @@ export function buildReferenceContent({ record, importSnippet, cssAssetInfo, jsA
     },
     h(Heading, { level: 3, id: "prop-knobs", size: "sm" }, "Interactive prop knobs & state inspector"),
     knobs.length > 0
-      ? h("div", { className: "docs-knobs-grid" }, ...knobs.map(renderKnobControl))
+      ? h("div", { className: "docs-knobs-grid" }, ...knobs.map((spec) => renderKnobControl(spec, usedIds)))
       : h(Paragraph, { muted: true }, `Pure semantic <${record.element}> primitive with zero variant modifiers.`),
     h("div", { className: "docs-state-readout", id: "ref-state-readout", tabIndex: 0, "aria-live": "polite" },
       `<${name} />  // class="${record.styles.rootClass}"`))),
 
-    // Clean Syntax-Highlighted Import & CSS Section
     h(Heading, { level: 2, id: "import-and-usage" }, "Import & granular CSS"),
     h("div", { className: "docs-code-card" },
       h("div", { className: "docs-code-head" },
@@ -355,7 +373,6 @@ export function buildReferenceContent({ record, importSnippet, cssAssetInfo, jsA
       ),
       h(CodeBlock, null, h("code", null, ...tokenizeImportSnippet(importSnippet)))),
 
-    // Semantic Props Table
     h(Heading, { level: 2, id: "props" }, "Props"),
     h("div", { className: "docs-table-scroll", tabIndex: 0, role: "region", "aria-label": `${name} props` },
       h(Table, { className: "docs-props-table" },
@@ -372,13 +389,11 @@ export function buildReferenceContent({ record, importSnippet, cssAssetInfo, jsA
             h(TableCell, null, cells[2]),
             h(TableCell, null, cells[3])))))),
 
-    // Accessibility
     h(Heading, { level: 2, id: "accessibility" }, "Accessibility"),
     h(Paragraph, null, record.accessibility.nativeSemantics),
     record.accessibility.keyboardInteractions?.length > 0 && h(List, null,
       ...record.accessibility.keyboardInteractions.map((k, idx) => h(ListItem, { key: idx }, k))),
 
-    // Related examples
     relatedExamples.length > 0 && h(Heading, { level: 2, id: "examples" }, "Related recipes"),
     relatedExamples.length > 0 && h(List, null,
       ...relatedExamples.map(({ id, title }) => h(ListItem, { key: id }, link(`../cookbook/${id}/`, title)))),

@@ -12,6 +12,54 @@ const media = new Map([
   ["txt", "text/plain"], ["md", "text/plain"], ["tsx", "text/plain"], ["mjs", "text/javascript"], ["js", "text/javascript"], ["json", "application/json"]
 ]);
 
+const AUDITED_REFERENCE_ROUTES = new Set([
+  "/docs/reference/Button.html",
+  "/docs/reference/Input.html",
+  "/docs/reference/Dialog.html",
+  "/docs/reference/Table.html",
+  "/docs/reference/FacetList.html",
+  "/docs/reference/Heading.html",
+  "/docs/reference/CanvasStage.html",
+  "/docs/reference/Tabs.html",
+  "/docs/reference/Alert.html",
+  "/docs/reference/Card.html"
+]);
+
+const FORBIDDEN_CSP_TOKENS = new Set(["*", "http:", "https:", "data:", "blob:", "ws:", "wss:"]);
+const SELF_ONLY_DIRECTIVES = new Set(["script-src", "worker-src", "style-src", "font-src", "img-src", "connect-src", "frame-src"]);
+const NONE_ONLY_DIRECTIVES = new Set(["default-src", "base-uri", "form-action"]);
+
+function assertStrictCsp(csp, routePath) {
+  assert.ok(typeof csp === "string" && csp.trim().length > 0, `Missing CSP meta tag in ${routePath}`);
+  const directives = new Map();
+  for (const rawPart of csp.split(";")) {
+    const part = rawPart.trim();
+    if (!part) continue;
+    const tokens = part.split(/\s+/);
+    const name = tokens[0].toLowerCase();
+    const values = tokens.slice(1);
+    assert.ok(!directives.has(name), `Duplicate CSP directive ${name} in ${routePath}`);
+    for (const token of values) {
+      const lower = token.toLowerCase();
+      assert.ok(!lower.includes("unsafe-"), `Forbidden unsafe CSP token ${token} in ${routePath}`);
+      assert.ok(!FORBIDDEN_CSP_TOKENS.has(lower), `Forbidden wildcard/scheme CSP token ${token} in ${routePath}`);
+    }
+    directives.set(name, values);
+  }
+  assert.deepEqual(directives.get("default-src"), ["'none'"], `Strict default-src 'none' required in ${routePath}`);
+  assert.deepEqual(directives.get("style-src"), ["'self'"], `Strict style-src 'self' required in ${routePath}`);
+  assert.deepEqual(directives.get("base-uri"), ["'none'"], `Strict base-uri 'none' required in ${routePath}`);
+  for (const [name, values] of directives.entries()) {
+    if (SELF_ONLY_DIRECTIVES.has(name)) {
+      assert.deepEqual(values, ["'self'"], `Directive ${name} must be strictly 'self' in ${routePath}`);
+    } else if (NONE_ONLY_DIRECTIVES.has(name)) {
+      assert.deepEqual(values, ["'none'"], `Directive ${name} must be strictly 'none' in ${routePath}`);
+    } else {
+      assert.fail(`Unexpected CSP directive ${name} in ${routePath}`);
+    }
+  }
+}
+
 async function auditAccessibility() {
   const result = await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] });
   return result.violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)]);
@@ -34,11 +82,11 @@ export async function verifySite(directory) {
     }).end(content);
   });
   await new Promise((resolve, reject) => server.listen(0, "127.0.0.1", resolve).once("error", reject));
+  const executablePath = ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium",
+    "/usr/bin/chromium-browser", chromium.executablePath()].find(existsSync);
+  assert.ok(executablePath, "Chromium is required to validate the static documentation.");
   let browser;
   try {
-    const executablePath = ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium",
-      "/usr/bin/chromium-browser", chromium.executablePath()].find(existsSync);
-    assert.ok(executablePath, "Chromium is required to validate the static documentation.");
     browser = await chromium.launch({ executablePath });
     const origin = `http://127.0.0.1:${server.address().port}`;
     const page = await browser.newPage({ viewport: { width: 360, height: 800 }, reducedMotion: "reduce" });
@@ -62,10 +110,11 @@ export async function verifySite(directory) {
       assert.ok(response?.ok(), path);
       if (path === "/index.html") {
         await page.waitForURL(origin + "/docs/", { waitUntil: "load" });
+        assert.deepEqual(errors, [], path);
         continue;
       }
       const result = await page.evaluate(() => ({
-        unsafe: Boolean(document.querySelector("object, embed, iframe, base, [style], script:not([src])")) ||
+        unsafe: Boolean(document.querySelector("object, embed, iframe, base, svg, [style], script:not([src]), meta[http-equiv='refresh']")) ||
           Array.from(document.querySelectorAll("*")).some((element) =>
             element.getAttributeNames().some((name) => name.startsWith("on"))),
         missingRoute: Boolean(document.querySelector('a:not([href]), a[href=""]')),
@@ -81,16 +130,24 @@ export async function verifySite(directory) {
       assert.equal(result.headingCount, 1, path);
       assert.equal(result.overflow, false, `Horizontal page overflow: ${path}`);
       assert.equal(new Set(result.ids).size, result.ids.length, `Duplicate IDs: ${path}`);
-      assert.ok(result.csp?.includes("default-src 'none'") && result.csp.includes("style-src 'self'") &&
-        !result.csp.includes("unsafe-"), path);
+      assertStrictCsp(result.csp, path);
       for (const [href, tag] of result.links) {
         const url = new URL(href);
         assert.ok(url.origin === origin || (tag === "A" && url.protocol === "https:"), `Unsafe URL in ${path}`);
         if (url.origin !== origin) continue;
-        assert.ok(files.has(url.pathname.replace(/\/$/, "/index.html")), `Broken link in ${path}: ${url.pathname}`);
-        if (url.pathname === path && url.hash) assert.ok(result.ids.includes(decodeURIComponent(url.hash.slice(1))), path);
+        const normalizedTarget = url.pathname.replace(/\/$/, "/index.html");
+        assert.ok(files.has(normalizedTarget), `Broken link in ${path}: ${url.pathname}`);
+        if (normalizedTarget === path && url.hash) {
+          let decoded = "";
+          try {
+            decoded = decodeURIComponent(url.hash.slice(1));
+          } catch {
+            assert.fail(`Malformed hash encoding in ${path}: ${url.hash}`);
+          }
+          assert.ok(result.ids.includes(decoded), `Broken fragment #${decoded} in ${path}`);
+        }
       }
-      if (!path.startsWith("/docs/reference/") || path === "/docs/reference/Button.html") {
+      if (!path.startsWith("/docs/reference/") || AUDITED_REFERENCE_ROUTES.has(path)) {
         await page.addScriptTag({ url: origin + axePath });
         const violations = await page.evaluate(auditAccessibility);
         assert.deepEqual(violations, [], `Accessibility violations: ${path}`);
@@ -102,6 +159,8 @@ export async function verifySite(directory) {
       }
       assert.deepEqual(errors, [], path);
     }
+
+    errors = [];
     const [worker] = await Promise.all([
       page.waitForEvent("worker"),
       page.goto(origin + "/docs/cookbook/telemetry-canvas/")
@@ -122,7 +181,33 @@ export async function verifySite(directory) {
     await page.locator("#account-consent").check();
     await page.getByRole("button", { name: "Save changes" }).click();
     assert.match(await page.locator("#account-status").textContent(), /sharing enabled/);
+
+    // Verify new ecosystem interactive flows (Cmd+K search, UI catalog, Reference knobs, Debounced Cookbook, Live Race Arena)
+    await page.goto(origin + "/docs/");
+    await page.locator("#docs-search-trigger").click();
+    await page.locator("#docs-search-input").fill("Button");
+    await page.waitForFunction(() => document.querySelectorAll("#docs-search-results li").length > 0);
+    await page.keyboard.press("Escape");
+
+    await page.goto(origin + "/docs/ui/");
+    assert.equal(await page.locator(".docs-comp-card").count(), 104);
+    await page.locator('.docs-cat-chip[data-category="overlays"]').click();
+    assert.equal(await page.locator(".docs-comp-card:visible").count(), 4);
+
+    await page.goto(origin + "/docs/reference/Button.html");
+    await page.locator('input[name="knob-variant"][value="danger"]').check();
+    await page.locator("#knob-compact").check();
+    const btnCls = await page.locator("#ref-live-target button").getAttribute("class");
+    assert.ok(btnCls?.includes("vui-button--variant-danger") && btnCls?.includes("vui-button--compact"));
+
+    await page.goto(origin + "/docs/cookbook/state-reactive-store/");
+    const srcVal = await page.locator("#cookbook-editor").inputValue();
+    await page.locator("#cookbook-editor").fill(srcVal.replace('variant="primary"', 'variant="danger"'));
+    assert.equal(await page.locator("#editor-sync-status").textContent(), "Syncing preview...");
+    await page.waitForFunction(() => document.querySelector("#editor-sync-status")?.textContent === "Live", null, { timeout: 5000 });
+
     for (const reducedMotion of ["reduce", "no-preference"]) {
+      errors = [];
       await page.emulateMedia({ reducedMotion });
       await page.goto(origin + "/docs/");
       await page.getByRole("navigation", { name: "Documentation" }).getByRole("link", { name: "Benchmarks" }).click();
@@ -138,8 +223,15 @@ export async function verifySite(directory) {
       assert.ok(Buffer.concat(chunks).equals(files.get("/docs/benchmarks/qualification.json")));
       await page.locator("#framework-query").fill("vui-no-matching-implementation");
       assert.match(await page.locator("#framework-count").textContent(), /^0 of [0-9]+ implementations$/);
+      if (reducedMotion === "no-preference") {
+        await page.locator('tr[data-metric-row="ui-button-gzip"] button[data-test-live]').click();
+        await page.waitForFunction(() => (document.querySelector("#race-arena-status")?.textContent || "").startsWith("Race complete"), null, { timeout: 10000 });
+        assert.equal(await page.locator('#race-lanes-host iframe[sandbox="allow-scripts"]').count(), 4);
+      }
       assert.deepEqual(errors, [], "Benchmark navigation with motion preference " + reducedMotion);
     }
+
+    errors = [];
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const path of ["/docs/", "/docs/ui/", "/docs/components/", "/docs/state/", "/docs/router/", "/docs/compiler/", "/docs/foundations/", "/docs/cookbook/", "/docs/benchmarks/", "/docs/architecture/"]) {
@@ -148,13 +240,12 @@ export async function verifySite(directory) {
     }
     assert.deepEqual(errors, []);
     console.log(`Static site validated in Chromium: ${routes.length} HTML routes.`);
+    await browser.close();
+    browser = undefined;
     await verifyZoom(executablePath, origin, routes);
     if (process.env.VUI_LIGHTHOUSE === "1") await verifyLighthouse(executablePath, origin, routes);
   } finally {
-    try {
-      await browser?.close();
-    } finally {
-      await new Promise((resolve) => server.close(resolve));
-    }
+    await browser?.close();
+    server.close();
   }
 }

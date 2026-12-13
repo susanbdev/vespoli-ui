@@ -122,9 +122,10 @@ function renderInContext(name, props, ctx) {
         h(UI.Legend, null, "Submodule"),
         h(UI.Badge, { tone: "neutral" }, "compiler"));
     case "FacetItem":
-      return h(UI.List, null, h(UI.FacetItem, { facetKey: "ui", selected: true, ...props }, props.children ?? "ui (104)"));
+      return h(UI.Listbox, { "aria-label": "Facet preview" }, h(UI.FacetItem, { facetKey: "ui", selected: true, ...props }, props.children ?? "ui (104)"));
     case "FacetList":
       return h(UI.FacetList, {
+        "aria-label": "Submodule facets",
         items: [{ key: "ui", label: "ui" }, { key: "state", label: "state" }],
         selectedKeys: new Set(["ui"]),
         ...props
@@ -178,7 +179,7 @@ function renderInContext(name, props, ctx) {
     case "PropertyItem":
       return h(UI.Properties, null, h(UI.PropertyItem, { term: "Cache", value: "1 hit", mono: true, ...props }));
     case "JsonTree":
-      return h(UI.JsonTree, { data: { stack: "vespoli", runtimeCss: 0 }, maxDepth: 2, ...props });
+      return h(UI.JsonTree, { "aria-label": "Vespoli manifest tree", data: { stack: "vespoli", runtimeCss: 0 }, maxDepth: 2, ...props });
     case "Disclosure":
       return h(UI.Disclosure, { ...props },
         h(UI.Summary, { tabIndex }, "Inspect SCSS"),

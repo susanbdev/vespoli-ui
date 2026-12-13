@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
 import { parseExamples } from "./examples.mjs";
 import {
-  Empty, Heading, Input, List, ListItem, Paragraph, Stack
+  Empty, Heading, Input, List, ListItem, Paragraph
 } from "@susanbdev/ui";
 import { checkedPath } from "../benchmarks/io.mjs";
-import { localLink as link, renderPage } from "./page.mjs";
+import { renderLocalLink as link, renderPage } from "./page.mjs";
 import {
   UI_CATEGORIES, buildSidebarGroups, classifyComponent, describeComponent,
   formatFootprint, slugifyHeading
@@ -31,14 +31,18 @@ const siteAssets = [
   "benchmarks/race-lane.js"
 ];
 const componentReference = /^reference\/components\/([A-Z][A-Za-z0-9]*)\.md$/;
-const list = (items, className) => h(List, { className }, items.map((item, index) => h(ListItem, { key: index }, item)));
-const imports = (record) => [
+const SAFE_ROUTE = /^(?:|[a-z0-9-]+(?:\/[a-z0-9-]+)*\/)$/;
+const SAFE_EXAMPLE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SAFE_SEARCH_HREF = /^(?:\.\/|[A-Za-z0-9_-][A-Za-z0-9_./-]*)$/;
+
+const renderList = (items, className) => h(List, { className }, items.map((item, index) => h(ListItem, { key: index }, item)));
+const formatImports = (record) => [
   `import { ${record.component} } from "${record.import}";`,
   ...resolveComponentStylesheets([record.component], { foundations: FOUNDATION_ORDER })
     .map((asset) => `import "${asset}";`)
 ].join("\n");
-const heading = (title) => h(Heading, { level: 2, id: slugifyHeading(title) }, title);
-const paragraph = (text) => h(Paragraph, null, text);
+const renderHeading = (title) => h(Heading, { level: 2, id: slugifyHeading(title) }, title);
+const renderParagraph = (text) => h(Paragraph, null, text);
 
 function buildVisualDirectory({ names, recordsByName, sizes, prefix }) {
   const counts = new Map(UI_CATEGORIES.map((c) => [c.id, 0]));
@@ -119,56 +123,65 @@ function buildVisualDirectory({ names, recordsByName, sizes, prefix }) {
 }
 
 export function assembleSite(root, write) {
-  const read = (path) => readFileSync(checkedPath(root, path, "file"));
-  const docsRead = (path) => read(`${dist}/${path}`);
-  const json = (path) => JSON.parse(docsRead(path));
-  const manifest = json("docs-manifest.json");
+  const readFile = (path) => readFileSync(checkedPath(root, path, "file"));
+  const readDocsAsset = (path) => readFile(`${dist}/${path}`);
+  const parseDocsJson = (path) => JSON.parse(readDocsAsset(path));
+  const manifest = parseDocsJson("docs-manifest.json");
+  const rootPkg = JSON.parse(readFile("package.json").toString("utf8"));
+  const versionLabel = `v${rootPkg.version || "1.0.0"}`;
+
   const names = manifest.generatedFiles.flatMap((file) => componentReference.exec(file)?.[1] ?? []).sort();
   assert.ok(names.length > 0 && names.length === manifest.componentCount);
   assert.equal(new Set(names).size, names.length);
 
   const recordsByName = new Map();
   for (const name of names) {
-    const record = json(`manifests/${name}.json`);
+    const record = parseDocsJson(`manifests/${name}.json`);
     assert.equal(record.component, name);
     recordsByName.set(name, record);
   }
+  assert.ok(recordsByName.has("Button"), "Button manifest is required for overview quickstart.");
 
   const references = ["INDEX", "tokens", "lifecycle", "data", "contracts"];
-  const examples = parseExamples(read("packages/docs/src/examples.tsx").toString("utf8")).map((entry, index) => {
+  const examples = parseExamples(readFile("packages/docs/src/examples.tsx").toString("utf8")).map((entry, index) => {
     const example = EXAMPLE_REGISTRY[index];
     assert.equal(example?.id, entry.id);
+    assert.match(entry.id, SAFE_EXAMPLE_ID);
     return { ...example, ...entry };
   });
   assert.equal(examples.length, EXAMPLE_REGISTRY.length);
   assert.equal(new Set(examples.map((example) => example.id)).size, examples.length);
 
-  const sizes = new Map(JSON.parse(read("dist/asset-manifest.json")).assets.map((entry) => [entry.path, entry]));
+  const sizes = new Map(JSON.parse(readFile("dist/asset-manifest.json")).assets.map((entry) => [entry.path, entry]));
   const navContext = { componentNames: names, examples };
 
-  const emitPage = (route, { title, eyebrow, lead, section, toc = [], children, scripts = [], layout = "docs" }) => {
+  const emitPage = (route, {
+    title, eyebrow, lead, section, toc = [], children, scripts = [], layout = "docs",
+    allowFrames = false, allowWorkers = false
+  }) => {
+    assert.match(route, SAFE_ROUTE, `Invalid docs route: ${route}`);
     const depth = route === "" ? 0 : route.split("/").length - 1;
     const prefix = "../".repeat(depth);
     const sidebar = buildSidebarGroups(section, navContext);
     write(route + "index.html", renderPage({
-      title, eyebrow, lead, prefix, section, activeRoute: route || "./", sidebar, toc, layout, scripts, children
+      title, eyebrow, lead, prefix, section, activeRoute: route || "./", sidebar, toc, layout,
+      scripts, allowFrames, allowWorkers, versionLabel, componentCount: names.length, children
     }));
   };
 
-  // Static compiled assets & client scripts
-  for (const asset of siteAssets) write(asset, docsRead(`site/${asset}`));
+  for (const asset of siteAssets) write(asset, readDocsAsset(`site/${asset}`));
   for (const scriptName of ["shell.mjs", "catalog.mjs", "reference.mjs"]) {
-    write(scriptName, read(`packages/docs/src/site/${scriptName}`));
+    write(scriptName, readFile(`packages/docs/src/site/${scriptName}`));
   }
   write("preview-sample.png", buildSamplePngBytes());
-  write("fonts/COPYRIGHT.txt", read("dist/fonts/COPYRIGHT.txt"));
-  write("THIRD_PARTY.md", read("THIRD_PARTY.md"));
-  for (const name of references) write(`reference/${name}.md`, docsRead(`reference/${name}.md`));
+  write("fonts/COPYRIGHT.txt", readFile("dist/fonts/COPYRIGHT.txt"));
+  write("THIRD_PARTY.md", readFile("THIRD_PARTY.md"));
+  for (const name of references) write(`reference/${name}.md`, readDocsAsset(`reference/${name}.md`));
 
   // Overview (/docs/)
   const overview = buildOverviewPage({
     componentCount: names.length,
-    buttonImports: imports(recordsByName.get("Button"))
+    buttonImports: formatImports(recordsByName.get("Button"))
   });
   emitPage("", { ...overview, section: "" });
 
@@ -214,9 +227,9 @@ export function assembleSite(root, write) {
     section: "",
     toc: [{ id: "references-and-notices", label: "References and notices", level: 2 }],
     children: [
-      heading("References and notices"),
-      paragraph("Use design tokens and the 12-column grid to compose consistent layouts. Use lifecycle primitives to coordinate pending, reveal, and recovery states."),
-      list([
+      renderHeading("References and notices"),
+      renderParagraph("Use design tokens and the 12-column grid to compose consistent layouts. Use lifecycle primitives to coordinate pending, reveal, and recovery states."),
+      renderList([
         link("../reference/tokens.md", "Generated design tokens"),
         link("../fonts/COPYRIGHT.txt", "Font licenses and attribution"),
         link("../THIRD_PARTY.md", "Third-party notices"),
@@ -227,8 +240,13 @@ export function assembleSite(root, write) {
   });
 
   // Architecture (/docs/architecture/)
-  const authority = read("AGENTS.md").toString("utf8");
-  const laws = authority.slice(authority.indexOf("## 2."), authority.indexOf("## 3.")).trim();
+  const authority = readFile("AGENTS.md").toString("utf8");
+  const startIdx = authority.indexOf("## 2.");
+  const endIdx = authority.indexOf("## 3.");
+  assert.ok(startIdx >= 0 && endIdx > startIdx, "AGENTS.md must contain bounded ## 2. and ## 3. sections.");
+  const laws = authority.slice(startIdx, endIdx).trim();
+  const lawItems = Array.from(laws.matchAll(/^\d\. \*\*(Law \d -- .+?)\*\*/gm), (match) => match[1]);
+  assert.equal(lawItems.length, 7, "AGENTS.md must enumerate all seven architectural laws.");
   write("reference/architecture.md", laws + "\n");
   emitPage("architecture/", {
     title: "Architecture",
@@ -240,11 +258,11 @@ export function assembleSite(root, write) {
       { id: "canonical-references", label: "Canonical references", level: 2 }
     ],
     children: [
-      paragraph("Vespoli UI primitives render semantic native elements. The compiler extracts styles ahead of time for server rendering with a strict CSP."),
-      heading("Seven architectural laws"),
-      list(Array.from(laws.matchAll(/^\d\. \*\*(Law \d -- .+?)\*\*/gm), (match) => match[1])),
-      heading("Canonical references"),
-      list([
+      renderParagraph("Vespoli UI primitives render semantic native elements. The compiler extracts styles ahead of time for server rendering with a strict CSP."),
+      renderHeading("Seven architectural laws"),
+      renderList(lawItems),
+      renderHeading("Canonical references"),
+      renderList([
         link("../reference/architecture.md", "Canonical architectural laws"),
         link("../reference/INDEX.md", "Generated reference index"),
         link("../reference/data.md", "Generated data reference"),
@@ -266,27 +284,32 @@ export function assembleSite(root, write) {
     const recipe = buildCookbookRecipePage(example);
     const extraScript = enhancements[example.id];
     const scripts = extraScript ? [`../${extraScript}`, "../playground.mjs"] : ["../playground.mjs"];
-    emitPage(`cookbook/${example.id}/`, { ...recipe, section: "cookbook/", scripts });
+    emitPage(`cookbook/${example.id}/`, {
+      ...recipe,
+      section: "cookbook/",
+      scripts,
+      allowWorkers: example.id === "telemetry-canvas"
+    });
   }
-  write("cookbook/examples.tsx", read("packages/docs/src/examples.tsx"));
-  write("cookbook/canvas.mjs", docsRead("site/canvas.mjs"));
-  write("cookbook/canvas-worker.mjs", docsRead("site/canvas-worker.mjs"));
-  write("cookbook/playground.mjs", docsRead("site/cookbook-playground.mjs"));
+  write("cookbook/examples.tsx", readFile("packages/docs/src/examples.tsx"));
+  write("cookbook/canvas.mjs", readDocsAsset("site/canvas.mjs"));
+  write("cookbook/canvas-worker.mjs", readDocsAsset("site/canvas-worker.mjs"));
+  write("cookbook/playground.mjs", readDocsAsset("site/cookbook-playground.mjs"));
   for (const name of ["account.mjs", "dashboard.mjs"]) {
-    write(`cookbook/${name}`, read(`packages/docs/src/site/${name}`));
+    write(`cookbook/${name}`, readFile(`packages/docs/src/site/${name}`));
   }
 
   // Live Interactive Reference Pages (/docs/reference/<Name>.html)
   const uiSidebar = buildSidebarGroups("ui/", navContext);
   for (const name of names) {
     const record = recordsByName.get(name);
-    write(`reference/components/${name}.md`, docsRead(`reference/components/${name}.md`));
+    write(`reference/components/${name}.md`, readDocsAsset(`reference/components/${name}.md`));
     const relatedExamples = examples.filter(({ tags }) => tags.has(name));
     const cssAssetInfo = sizes.get(record.styles.cssAsset.replace(/^@susanbdev\/ui\//, ""));
     const jsAssetInfo = sizes.get(`esm/subpaths/${name}.js`);
     const refPage = buildReferenceContent({
       record,
-      importSnippet: imports(record),
+      importSnippet: formatImports(record),
       cssAssetInfo,
       jsAssetInfo,
       relatedExamples
@@ -301,6 +324,8 @@ export function assembleSite(root, write) {
       sidebar: uiSidebar,
       toc: refPage.toc,
       scripts: ["../reference.mjs"],
+      versionLabel,
+      componentCount: names.length,
       children: refPage.children
     }));
   }
@@ -308,7 +333,7 @@ export function assembleSite(root, write) {
   // Instant Cmd+K Search Index (/docs/search-index.json)
   const searchEntries = [
     { title: "Ecosystem Overview", href: "./", module: "Overview", summary: "4-submodule Vespoli React stack" },
-    { title: `UI Primitives Directory (${names.length})`, href: "ui/", module: "UI", summary: "Visual 3-column catalog of all 104 stateless primitives" },
+    { title: `UI Primitives Directory (${names.length})`, href: "ui/", module: "UI", summary: `Visual 3-column catalog of all ${names.length} stateless primitives` },
     { title: "Performance Benchmarks & Live Race Arena", href: "benchmarks/", module: "Benchmarks", summary: "46 metrics across ui, state, router, compiler + live iframe race" },
     { title: "Full-Stack Ecosystem Cookbook", href: "cookbook/", module: "Cookbook", summary: "Interactive split-pane TSX/SCSS recipes with 1.3s debounce" },
     { title: "Foundations & Design Tokens", href: "foundations/", module: "Foundations", summary: "126 CSS/SCSS tokens, WOFF2 fonts, 12-column grid" },
@@ -328,5 +353,11 @@ export function assembleSite(root, write) {
       };
     })
   ];
+  for (const entry of searchEntries) {
+    assert.ok(
+      SAFE_SEARCH_HREF.test(entry.href) && !entry.href.includes("..") && !entry.href.includes("//"),
+      `Unsafe search index href: ${entry.href}`
+    );
+  }
   write("search-index.json", JSON.stringify(searchEntries) + "\n");
 }

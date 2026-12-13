@@ -1,8 +1,12 @@
 // Documentation shell controller: Cmd+K search, surface preview toggle, mobile drawer, TOC scroll-spy.
-// Strictly CSP-safe: zero inline styles, zero eval, same-origin fetch only.
+// Strictly CSP-safe: zero inline styles, zero eval, same-origin validated URLs only.
+
+const SAFE_PREFIX = /^(?:\.\.\/)*$/;
+const SAFE_ENTRY_HREF = /^(?:\.\/|[A-Za-z0-9_-][A-Za-z0-9_./-]*)$/;
 
 const shell = document.querySelector(".docs-shell");
-const prefix = shell?.dataset.prefix ?? "";
+const rawPrefix = shell?.dataset.prefix ?? "";
+const prefix = SAFE_PREFIX.test(rawPrefix) ? rawPrefix : "";
 const surfaceBtn = document.querySelector("#docs-surface-toggle");
 const drawerToggle = document.querySelector("#docs-drawer-toggle");
 const drawerClose = document.querySelector("#docs-drawer-close");
@@ -13,6 +17,19 @@ const searchInput = document.querySelector("#docs-search-input");
 const searchResults = document.querySelector("#docs-search-results");
 const searchStatus = document.querySelector("#docs-search-status");
 const searchClose = document.querySelector("#docs-search-close");
+
+function resolveSafeHref(entryHref) {
+  if (typeof entryHref !== "string" || !SAFE_ENTRY_HREF.test(entryHref)) return null;
+  if (entryHref.includes("..") || entryHref.includes("//") || entryHref.includes(":")) return null;
+  try {
+    const resolved = new URL(`${prefix}${entryHref}`, window.location.href);
+    if (resolved.origin !== window.location.origin) return null;
+    if (resolved.protocol !== "https:" && resolved.protocol !== "http:") return null;
+    return resolved.href;
+  } catch {
+    return null;
+  }
+}
 
 function applySurfaceTheme(mode) {
   if (!shell) return;
@@ -71,18 +88,53 @@ function initMobileDrawer() {
 }
 
 let cachedIndex = null;
+let pendingIndexPromise = null;
 let activeResultIdx = 0;
+
+function normalizeIndex(raw) {
+  if (!Array.isArray(raw)) return [];
+  const clean = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    if (
+      typeof item.title !== "string" ||
+      typeof item.href !== "string" ||
+      typeof item.module !== "string" ||
+      typeof item.summary !== "string"
+    ) continue;
+    const safeUrl = resolveSafeHref(item.href);
+    if (!safeUrl) continue;
+    clean.push({
+      title: item.title,
+      url: safeUrl,
+      module: item.module,
+      category: typeof item.category === "string" ? item.category : "",
+      summary: item.summary
+    });
+  }
+  return clean;
+}
 
 async function loadSearchIndex() {
   if (cachedIndex) return cachedIndex;
-  try {
-    const response = await fetch(`${prefix}search-index.json`);
-    if (!response.ok) return [];
-    cachedIndex = await response.json();
-    return cachedIndex;
-  } catch {
-    return [];
+  if (!pendingIndexPromise) {
+    pendingIndexPromise = (async () => {
+      try {
+        const indexUrl = resolveSafeHref("search-index.json");
+        if (!indexUrl) return [];
+        const response = await fetch(indexUrl);
+        if (!response.ok) return [];
+        const parsed = normalizeIndex(await response.json());
+        cachedIndex = parsed;
+        return parsed;
+      } catch {
+        return [];
+      } finally {
+        pendingIndexPromise = null;
+      }
+    })();
   }
+  return pendingIndexPromise;
 }
 
 function renderSearchItems(items) {
@@ -99,7 +151,7 @@ function renderSearchItems(items) {
     const li = document.createElement("li");
     const link = document.createElement("a");
     link.className = "docs-search-item";
-    link.href = `${prefix}${item.href}`;
+    link.href = item.url;
     link.dataset.active = String(idx === 0);
     const title = document.createElement("span");
     title.className = "docs-search-item-title";
@@ -143,7 +195,7 @@ function filterSearch(entries, rawQuery) {
   const scored = [];
   for (const entry of entries) {
     const title = entry.title.toLowerCase();
-    const hay = `${title} ${entry.module} ${entry.category ?? ""} ${entry.summary}`.toLowerCase();
+    const hay = `${title} ${entry.module} ${entry.category} ${entry.summary}`.toLowerCase();
     if (!hay.includes(query)) continue;
     const rank = title === query ? 0 : title.startsWith(query) ? 1 : title.includes(query) ? 2 : 3;
     scored.push([rank, entry]);
@@ -173,8 +225,15 @@ function initSearch() {
     } else if (event.key === "Enter") {
       const current = searchResults?.querySelector('a.docs-search-item[data-active="true"]');
       if (current) {
-        event.preventDefault();
-        window.location.assign(current.href);
+        try {
+          const parsed = new URL(current.href, window.location.href);
+          if (parsed.origin === window.location.origin && (parsed.protocol === "https:" || parsed.protocol === "http:")) {
+            event.preventDefault();
+            window.location.assign(parsed.href);
+          }
+        } catch {
+          // Ignore invalid URL.
+        }
       }
     }
   });

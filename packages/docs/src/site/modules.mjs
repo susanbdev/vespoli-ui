@@ -4,7 +4,7 @@ import {
   Alert, Badge, Card, CodeBlock, HeaderCell, Heading, List, ListItem,
   Paragraph, Stack, Table, TableBody, TableCell, TableHead, TableRow
 } from "../../../ui/dist/esm/index.js";
-import { localLink as link } from "./page.mjs";
+import { renderLocalLink as link } from "./page.mjs";
 import { slugifyHeading } from "./navigation.mjs";
 
 function secHeading(title, level = 2) {

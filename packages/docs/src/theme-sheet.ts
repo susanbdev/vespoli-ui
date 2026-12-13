@@ -1164,7 +1164,7 @@ html, body {
 }
 
 /* Step 5: Benchmarks Arena & Strict 1180px Containment */
-.docs-bench-container {
+.docs-bench-stage {
   max-width: 1180px;
   margin: 0 auto;
   width: 100%;

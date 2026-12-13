@@ -1,5 +1,6 @@
-// Benchmarks page controller: 4-submodule tabs, Expand All 46 toggle,
-// live sandboxed iframe race arena, and retained js-framework-benchmark table filter.
+// Benchmarks page controller: 4-submodule tabs, Expand All toggle,
+// MessageChannel-authenticated sandbox="allow-scripts" iframe race arena,
+// and retained js-framework-benchmark table filter.
 
 const selector = document.querySelector("#framework-operation");
 const search = document.querySelector("#framework-query");
@@ -10,18 +11,28 @@ const medianLabel = document.querySelector("#framework-median");
 const p95Label = document.querySelector("#framework-p95");
 
 if (selector && search && toggle && body && status && medianLabel && p95Label) {
-  const rows = Array.from(body.rows, (row) => ({
-    row,
-    searchText: row.dataset.implementation.toLowerCase(),
-    featured: row.dataset.featured === "true",
-    samples: JSON.parse(row.dataset.samples)
-  }));
+  const rows = Array.from(body.rows, (row) => {
+    let samples = [];
+    try {
+      const parsed = JSON.parse(row.dataset.samples || "[]");
+      if (Array.isArray(parsed)) samples = parsed;
+    } catch {
+      samples = [];
+    }
+    return {
+      row,
+      searchText: (row.dataset.implementation || "").toLowerCase(),
+      featured: row.dataset.featured === "true",
+      samples
+    };
+  });
   let showAll = false;
 
   function updateFrameworks() {
     const selected = Number(selector.value);
     const token = search.value.trim().toLowerCase();
-    const unit = selector.selectedOptions[0].textContent.match(/\(([^)]+)\)$/)?.[1];
+    const optionText = selector.selectedOptions?.[0]?.textContent || "";
+    const unit = optionText.match(/\(([^)]+)\)$/)?.[1] || "ms";
     medianLabel.textContent = `Median (${unit})`;
     p95Label.textContent = `p95 (${unit})`;
     const sorted = rows.slice().sort((a, b) => {
@@ -51,24 +62,25 @@ if (selector && search && toggle && body && status && medianLabel && p95Label) {
   });
 }
 
-// 4-Submodule Tabs + Expand All 46 Metrics
+// 4-Submodule Tabs + Expand All Metrics
 const tabButtons = Array.from(document.querySelectorAll("[data-bench-tab]"));
 const tabPanels = Array.from(document.querySelectorAll("[data-bench-panel]"));
 const expandAllBtn = document.querySelector("#bench-expand-all");
+const totalMetricsCount = Number(expandAllBtn?.dataset.totalMetrics) || document.querySelectorAll("tr[data-metric-row]").length;
 let activeTab = "ui";
 let expandedAll = false;
 
 function syncTabs() {
   for (const btn of tabButtons) {
     const isCurrent = btn.dataset.benchTab === activeTab;
-    btn.setAttribute("aria-selected", String(expandedAll || isCurrent));
+    btn.setAttribute("aria-selected", String(isCurrent));
   }
   for (const panel of tabPanels) {
     panel.hidden = !expandedAll && panel.dataset.benchPanel !== activeTab;
   }
   if (expandAllBtn) {
     expandAllBtn.setAttribute("aria-pressed", String(expandedAll));
-    expandAllBtn.textContent = expandedAll ? "Collapse to Submodule Tabs" : "Expand All 46 Metrics";
+    expandAllBtn.textContent = expandedAll ? "Collapse to Submodule Tabs" : `Expand All ${totalMetricsCount} Metrics`;
   }
 }
 
@@ -95,7 +107,7 @@ expandAllBtn?.addEventListener("click", () => {
   syncTabs();
 });
 
-// Live Browser Race Arena (sandbox="allow-scripts" isolated iframe swim lanes)
+// Live Browser Race Arena (MessageChannel-authenticated sandbox="allow-scripts" swim lanes)
 const arena = document.querySelector("#bench-race-arena");
 const arenaTitle = document.querySelector("#race-arena-title");
 const arenaStatus = document.querySelector("#race-arena-status");
@@ -105,48 +117,69 @@ const runBtn = document.querySelector("#race-run-btn");
 const closeBtn = document.querySelector("#race-close-btn");
 const lanesHost = document.querySelector("#race-lanes-host");
 
-const LANE_PROFILES = {
-  button: [
+const LANE_PROFILES = new Map([
+  ["button", [
     { lib: "vespoli", label: "Vespoli (@susanbdev/ui -- static CSS, 0 B runtime)", vespoli: true },
     { lib: "radix", label: "Headless / Radix baseline (styled wrapper)", vespoli: false },
     { lib: "mui", label: "MUI / Emotion runtime CSS-in-JS model", vespoli: false },
     { lib: "antd", label: "Ant Design nested wrapper + CSSinJS model", vespoli: false }
-  ],
-  datatable: [
+  ]],
+  ["datatable", [
     { lib: "vespoli", label: "Vespoli (@susanbdev/ui VirtualTable + static CSS)", vespoli: true },
     { lib: "radix", label: "shadcn / Radix unvirtualized table model", vespoli: false },
     { lib: "mui", label: "MUI Emotion table model", vespoli: false },
     { lib: "antd", label: "Ant Design heavy table cell wrapper model", vespoli: false }
-  ],
-  select: [
+  ]],
+  ["select", [
     { lib: "vespoli", label: "Vespoli (native <Select>, 0 JS portal overhead)", vespoli: true },
     { lib: "radix", label: "Radix / React Aria composite listbox model", vespoli: false },
     { lib: "mui", label: "MUI Emotion Select model", vespoli: false },
     { lib: "antd", label: "Ant Design Select model", vespoli: false }
-  ],
-  state: [
+  ]],
+  ["state", [
     { lib: "vespoli", label: "Vespoli (@susanbdev/state -- O(1) slice subscribe)", vespoli: true },
     { lib: "zustand", label: "Zustand / Jotai selector scan model", vespoli: false },
     { lib: "mobx", label: "MobX / Valtio proxy tracking model", vespoli: false },
     { lib: "redux", label: "Redux Toolkit broad subscriber fan-out model", vespoli: false }
-  ],
-  router: [
+  ]],
+  ["router", [
     { lib: "vespoli", label: "Vespoli (@susanbdev/router -- static FS trie + cache hit)", vespoli: true },
     { lib: "tanstack", label: "TanStack Router match model", vespoli: false },
     { lib: "react-router", label: "React Router v7 route scan model", vespoli: false },
     { lib: "nextjs", label: "Next.js App Router RSC waterfall model", vespoli: false }
-  ],
-  compiler: [
+  ]],
+  ["compiler", [
     { lib: "vespoli", label: "Vespoli (@susanbdev/compiler -- 1 cache hit, 0ms CSS)", vespoli: true },
     { lib: "vite-emotion", label: "Vite + Emotion runtime CSS generation model", vespoli: false },
     { lib: "nextjs-swc", label: "Next.js SWC + 11 split chunk waterfall model", vespoli: false },
     { lib: "webpack", label: "Webpack 14-chunk + runtime CSS-in-JS model", vespoli: false }
-  ]
-};
+  ]]
+]);
 
-let activeRaceSeq = 0;
 let laneStateMap = new Map();
 let activeInlineRow = null;
+let raceTimeoutId = 0;
+
+function generateLaneId() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function cleanupRaceSession() {
+  window.clearTimeout(raceTimeoutId);
+  raceTimeoutId = 0;
+  for (const entry of laneStateMap.values()) {
+    try {
+      entry.port.onmessage = null;
+      entry.port.close();
+    } catch {
+      // Ignore already-closed port.
+    }
+  }
+  laneStateMap.clear();
+  lanesHost?.replaceChildren();
+}
 
 function detachInlineRow() {
   if (activeInlineRow) {
@@ -155,13 +188,32 @@ function detachInlineRow() {
   }
 }
 
+function selectOptionIfPresent(selectEl, value) {
+  if (!selectEl) return;
+  const exists = Array.from(selectEl.options).some((opt) => opt.value === value);
+  if (exists) selectEl.value = value;
+}
+
+function summarizeCompletedRace() {
+  const all = Array.from(laneStateMap.values());
+  if (all.length === 0 || !all.every((item) => item.done) || !arenaStatus) return;
+  window.clearTimeout(raceTimeoutId);
+  raceTimeoutId = 0;
+  const sorted = all.slice().sort((a, b) => a.execMs - b.execMs);
+  const winner = sorted[0];
+  const slowest = sorted[sorted.length - 1];
+  const speedText = winner.execMs < 0.05
+    ? (slowest.execMs >= 0.5 ? ">10x faster" : "fastest")
+    : `${(slowest.execMs / winner.execMs).toFixed(1)}x faster`;
+  arenaStatus.textContent = `Race complete -- Fastest: ${winner.profile.label} (${winner.execMs.toFixed(2)} ms exec / ${winner.paintMs.toFixed(2)} ms paint, ${speedText} than slowest lane).`;
+}
+
 function launchRace(labelText) {
   if (!arena || !lanesHost || !targetSelect || !scaleSelect) return;
-  activeRaceSeq += 1;
-  const raceSeq = activeRaceSeq;
-  const target = targetSelect.value || "button";
-  const scale = Number(scaleSelect.value || "1000");
-  const profiles = LANE_PROFILES[target] || LANE_PROFILES.button;
+  cleanupRaceSession();
+  const target = LANE_PROFILES.has(targetSelect.value) ? targetSelect.value : "button";
+  const scale = Math.max(50, Math.min(5000, Number(scaleSelect.value) || 1000));
+  const profiles = LANE_PROFILES.get(target) || LANE_PROFILES.get("button");
 
   arena.hidden = false;
   if (arenaTitle && labelText) {
@@ -170,11 +222,11 @@ function launchRace(labelText) {
   if (arenaStatus) {
     arenaStatus.textContent = `Running fresh isolated sandbox="allow-scripts" swim lanes (${target}, scale=${scale.toLocaleString("en-US")})...`;
   }
-  lanesHost.replaceChildren();
-  laneStateMap = new Map();
 
   for (const profile of profiles) {
-    const laneId = `r${raceSeq}-${profile.lib}`;
+    const laneId = generateLaneId();
+    const channel = new MessageChannel();
+
     const card = document.createElement("article");
     card.className = profile.vespoli ? "bench-lane bench-lane--vespoli" : "bench-lane";
 
@@ -197,61 +249,74 @@ function launchRace(labelText) {
     frame.className = "bench-lane-frame";
     frame.setAttribute("sandbox", "allow-scripts");
     frame.setAttribute("title", `${profile.label} isolated benchmark lane`);
-    const query = new URLSearchParams({
-      run: "1",
-      laneId,
-      lib: profile.lib,
-      target,
-      scale: String(scale),
-      nonce: String(raceSeq)
-    });
-    frame.src = `race-lane.html?${query.toString()}`;
 
-    card.append(head, progress, frame);
-    lanesHost.append(card);
-    laneStateMap.set(laneId, {
+    const entry = {
       profile,
       timeEl,
       progress,
+      frame,
+      port: channel.port1,
       done: false,
       paintMs: null,
       execMs: null
-    });
-  }
-}
+    };
+    laneStateMap.set(laneId, entry);
 
-window.addEventListener("message", (event) => {
-  const data = event.data;
-  if (!data || typeof data !== "object" || typeof data.laneId !== "string") return;
-  const entry = laneStateMap.get(data.laneId);
-  if (!entry) return;
-  if (data.type === "race-progress") {
-    entry.progress.value = Math.min(95, Number(data.pct) || 50);
-    entry.timeEl.textContent = `${Number(data.elapsedMs).toFixed(2)} ms...`;
-  } else if (data.type === "race-done") {
-    entry.done = true;
-    entry.paintMs = Number(data.paintMs);
-    entry.execMs = Number(data.execMs);
-    entry.progress.value = 100;
-    entry.timeEl.textContent = `exec ${entry.execMs.toFixed(2)} ms | paint ${entry.paintMs.toFixed(2)} ms`;
-    const all = Array.from(laneStateMap.values());
-    if (all.every((item) => item.done) && arenaStatus) {
-      const sorted = all.slice().sort((a, b) => a.execMs - b.execMs);
-      const winner = sorted[0];
-      const slowest = sorted[sorted.length - 1];
-      const factor = winner.execMs > 0 ? (slowest.execMs / winner.execMs).toFixed(1) : "1.0";
-      arenaStatus.textContent = `Race complete -- Fastest: ${winner.profile.label} (${winner.execMs.toFixed(2)} ms exec / ${winner.paintMs.toFixed(2)} ms paint, ${factor}x faster than slowest lane).`;
-    }
+    channel.port1.onmessage = (event) => {
+      const data = event.data;
+      if (!data || typeof data !== "object" || data.laneId !== laneId || entry.done) return;
+      if (data.type === "race-progress") {
+        const pct = Number(data.pct);
+        const elapsed = Number(data.elapsedMs);
+        if (Number.isFinite(pct)) entry.progress.value = Math.max(0, Math.min(95, pct));
+        if (Number.isFinite(elapsed) && elapsed >= 0) entry.timeEl.textContent = `${elapsed.toFixed(2)} ms...`;
+      } else if (data.type === "race-done") {
+        const execMs = Number(data.execMs);
+        const paintMs = Number(data.paintMs);
+        if (!Number.isFinite(execMs) || execMs < 0 || !Number.isFinite(paintMs) || paintMs < 0) return;
+        entry.done = true;
+        entry.execMs = execMs;
+        entry.paintMs = paintMs;
+        entry.progress.value = 100;
+        entry.timeEl.textContent = `exec ${execMs.toFixed(2)} ms | paint ${paintMs.toFixed(2)} ms`;
+        channel.port1.close();
+        summarizeCompletedRace();
+      }
+    };
+
+    frame.addEventListener("load", () => {
+      if (!laneStateMap.has(laneId)) return;
+      try {
+        frame.contentWindow?.postMessage(
+          { type: "race-init", laneId, lib: profile.lib, target, scale },
+          "*",
+          [channel.port2]
+        );
+      } catch {
+        // Frame may have been removed before load completed.
+      }
+    }, { once: true });
+
+    frame.src = "race-lane.html";
+    card.append(head, progress, frame);
+    lanesHost.append(card);
   }
-});
+
+  raceTimeoutId = window.setTimeout(() => {
+    const pending = Array.from(laneStateMap.values()).filter((item) => !item.done);
+    if (pending.length > 0 && arenaStatus) {
+      arenaStatus.textContent = "Race timed out waiting for background tab animation frames. Keep the tab active and retry.";
+    }
+  }, 10000);
+}
 
 function mountArenaForButton(btn) {
   if (!arena || !targetSelect || !scaleSelect) return;
   const target = btn.dataset.raceTarget || "button";
   const scale = btn.dataset.raceScale || "1000";
   const label = btn.dataset.raceLabel || `${btn.dataset.runSection || "ecosystem"} submodule race`;
-  targetSelect.value = target;
-  scaleSelect.value = scale;
+  selectOptionIfPresent(targetSelect, target);
+  selectOptionIfPresent(scaleSelect, scale);
 
   detachInlineRow();
   const metricRow = btn.closest("tr[data-metric-row]");
@@ -288,7 +353,7 @@ document.addEventListener("click", (event) => {
 runBtn?.addEventListener("click", () => launchRace());
 closeBtn?.addEventListener("click", () => {
   if (!arena) return;
-  lanesHost?.replaceChildren();
+  cleanupRaceSession();
   arena.hidden = true;
   const sectionCard = document.querySelector("#submodule-benchmarks");
   sectionCard?.append(arena);
