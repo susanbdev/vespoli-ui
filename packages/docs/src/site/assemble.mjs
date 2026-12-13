@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
 import { parseExamples } from "./examples.mjs";
-import { Badge, Card, CodeBlock, Disclosure, Heading, Link, List, ListItem, Paragraph, Stack, Summary } from "vespoli-ui";
+import { Badge, Card, CodeBlock, Disclosure, Heading, List, ListItem, Paragraph, Stack, Summary } from "vespoli-ui";
 import { checkedPath } from "../benchmarks/io.mjs";
-import { renderPage } from "./page.mjs";
+import { localLink as link, renderPage } from "./page.mjs";
 import { FOUNDATION_ORDER, resolveComponentStylesheets } from "../../../styled-compiler/src/style-retention.ts";
 import { EXAMPLE_REGISTRY } from "../../dist/examples-bundle.js";
 
@@ -15,7 +15,6 @@ const assets = [
   "benchmarks/controls.mjs", "benchmarks/qualification.json"
 ];
 const componentReference = /^reference\/components\/([A-Z][A-Za-z0-9]*)\.md$/;
-const link = (href, label) => h(Link, { href }, label);
 const list = (items, className) => h(List, { className }, items.map((item, index) => h(ListItem, { key: index }, item)));
 const code = (text) => h("code", null, text);
 const block = (text) => h(CodeBlock, null, code(text));

@@ -1,5 +1,5 @@
 import { createElement as h } from "react";
-import { renderPage } from "../site/page.mjs";
+import { localLink, renderPage } from "../site/page.mjs";
 import {
   Card, HeaderCell, Heading, Link, Paragraph,
   Stack, Table, TableBody, TableCell, TableHead, TableRow
@@ -52,7 +52,7 @@ function Qualification({ record }) {
     h(Paragraph, null, "Button size sums JavaScript and CSS at gzip level 9, including all six VUI foundations and excluding React peers. The larger showcase fixtures differ and are excluded here."),
     h(Paragraph, null, "In-memory responses exclude network latency. Hydration and click timing end at the layout effect, before display. This local run cannot establish field INP, hosted edge latency or performance on other machines."),
     h(Paragraph, null, [report.timestamp, nodeVersion, "React " + reactVersion, bundler, "Chromium " + report.chromium, cpuModel].join(" / ")),
-    h(Paragraph, null, h(Link, { href: "qualification.json" }, "Download the retained results and browser samples"),
+    h(Paragraph, null, localLink("qualification.json", "Download the retained results and browser samples", { download: true }),
       " / ", h(Link, { href: "https://github.com/susanbdev/vespoli-ui/tree/" + revision + "/bench/competitive" }, "View the exact benchmark source")));
 }
 
@@ -151,7 +151,7 @@ function ConsumerEvidence({ record }) {
           bytes(assets.get(`component:${name}:css`)?.gzipBytes), delta("js"), delta("css")];
       })
     }),
-    h(Link, { href: "evidence.json" }, "Download measurement evidence"));
+    localLink("evidence.json", "Download measurement evidence", { download: true }));
 }
 
 export function renderBenchmarks(model) {
