@@ -40,6 +40,14 @@ const ROOT_DIST = path.join(REPO_ROOT, "dist");
 const PKG_DIST = path.join(REPO_ROOT, "packages", "ui", "dist");
 const requireFont = createRequire(import.meta.url);
 
+function readPackageVersion(id: "ui" | "lifecycle" | "contracts" | "data"): string {
+  const metadata = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "packages", id, "package.json"), "utf8"));
+  if (metadata.name !== "@susanbdev/" + id || typeof metadata.version !== "string") {
+    throw new Error("Invalid package identity for " + id);
+  }
+  return metadata.version;
+}
+
 function readProseFont(name: keyof ProseFonts): ProseFonts[keyof ProseFonts] {
   const source = `@fontsource-variable/${name}`;
   return {
@@ -436,7 +444,7 @@ export function buildAll(): {
     fs.writeFileSync(outFile, content, "utf8");
   }
 
-  const { stylesCss, fontBytes } = buildCssArtifacts(
+  const { stylesCss, fontBytes, fontManifest } = buildCssArtifacts(
     scssDir,
     ROOT_DIST,
     allComponents,
@@ -450,17 +458,15 @@ export function buildAll(): {
     allComponents,
     EXPLICIT_COMPONENT_SPECS
   );
-  fs.writeFileSync(
-    path.join(ROOT_DIST, "manifest.json"),
-    JSON.stringify(manifest, null, 2) + "\n",
-    "utf8"
-  );
-
-  fs.writeFileSync(
-    path.join(ROOT_DIST, "tokens-manifest.json"),
-    JSON.stringify(buildTokenManifest(), null, 2) + "\n",
-    "utf8"
-  );
+  const version = readPackageVersion("ui");
+  function writeUiManifest(file: string, metadata: { readonly version: string }): void {
+    fs.writeFileSync(path.join(ROOT_DIST, file), JSON.stringify({ ...metadata, version }, null, 2) + "\n", "utf8");
+  }
+  writeUiManifest("manifest.json", manifest);
+  writeUiManifest("tokens-manifest.json", buildTokenManifest());
+  // The compiler also emits a standalone font manifest. Stamp the package
+  // version before computing the checksums of the UI assets.
+  if (fontManifest.version !== version) writeUiManifest("font-manifest.json", fontManifest);
 
   buildLifecycleDist();
   buildContractsDist();
@@ -473,11 +479,7 @@ export function buildAll(): {
   const examples = fs.readFileSync(path.join(REPO_ROOT, "packages/docs/src/examples.tsx"), "utf8");
   generateAllDocumentation(REPO_ROOT, parseExamples(examples).map(({ id }) => id));
 
-  fs.writeFileSync(
-    path.join(ROOT_DIST, "asset-manifest.json"),
-    JSON.stringify(buildAssetManifest(ROOT_DIST), null, 2) + "\n",
-    "utf8"
-  );
+  writeUiManifest("asset-manifest.json", buildAssetManifest(ROOT_DIST));
 
   fs.writeFileSync(
     path.join(REPO_ROOT, "packages", "ui", "REFERENCE.md"),
@@ -530,7 +532,7 @@ function buildLifecycleDist(): void {
   const lcManifest = {
     schemaVersion: 1,
     package: "@susanbdev/lifecycle",
-    version: "1.0.0",
+    version: readPackageVersion("lifecycle"),
     ssrSafe: true,
     coreCoupling: false,
     telemetry: false,
@@ -615,7 +617,7 @@ function buildContractsDist(): void {
   const ctManifest = {
     schemaVersion: 1,
     package: "@susanbdev/contracts",
-    version: "1.0.0",
+    version: readPackageVersion("contracts"),
     coreCoupling: false,
     browserSafeEntrypoints: [
       "@susanbdev/contracts",
@@ -662,7 +664,7 @@ function buildDataDist(): void {
   const dtManifest = {
     schemaVersion: 1,
     package: "@susanbdev/data",
-    version: "1.0.0",
+    version: readPackageVersion("data"),
     ssrSafe: true,
     coreCoupling: false,
     telemetry: false,

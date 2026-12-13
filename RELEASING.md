@@ -63,7 +63,9 @@ an unresolved check.
 
 The package selector equals the directory below `packages/`. Preserve
 subpaths when moving from the legacy names. Use no registry aliases.
-The root, documentation and fixture projects are private.
+The root, documentation and fixture projects are private. The compiler bundles
+the UI style manifest. When UI styles change, qualify the matching compiler
+and UI together before authorizing their individual versions.
 
 | Selector | Previous import | Distribution | Environment | Variable prefix |
 | --- | --- | --- | --- | --- |
@@ -107,7 +109,8 @@ score or local workerd run cannot supply the latter evidence.
 - [ ] In the organization, require tag creation protection for precisely
   `refs/tags/<selector>/v*` with no exclusions and only the
   `OrganizationAdmin` always exception. Separately prevent update and deletion
-  with no bypass actors. Keep both rules active and scoped to this repository.
+  with no bypass actors. The creation rule must contain only the creation
+  restriction. Keep both rules active and scoped to this repository.
   Permit the `chore/release/<selector>-vX.Y.Z` preparation branch.
 - [ ] In **Settings > Environments** preconfigure the matching environment
   with independent required review, prevent self-review, disable admin bypass
@@ -126,7 +129,9 @@ Use the [manual workflow](.github/workflows/publish-state.yml) on protected
 main. Choose the same package for all three operations. The selector defaults
 to State. A second package requires its own release decision.
 
-1. After authorization, `prepare` opens the version and changelog PR. Only
+1. After authorization, `prepare` creates the version and changelog branch.
+   If Actions cannot open the PR, have the owner open it from that branch.
+   Keep workflow approval requirements intact and confirm all checks ran. Only
    the selected workspace version may also change in the root lockfile.
    State is independently built and has no workspace lock entry. Current
    manifest versions identify development builds. Registry status is separate.

@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 export const packageIds = Object.freeze(["state", "ui", "contracts", "data", "lifecycle", "styled", "styled-compiler"]);
 export const releaseWorkflow = ".github/workflows/publish-state.yml";
 
-export function distribution(id) {
+export function resolveDistribution(id) {
   if (!packageIds.includes(id)) throw new Error("Unknown release package");
   return {
     name: "@susanbdev/" + id, directory: "packages/" + id,
@@ -39,7 +39,7 @@ export function bumpVersion(version, bump) {
 function checkPackage(packageId) {
   if (typeof packageId !== "string" || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(packageId) ||
       /[\r\n]/.test(packageId)) throw new Error("Expected a package directory name");
-  return distribution(packageId).directory;
+  return resolveDistribution(packageId).directory;
 }
 
 function identifyRelease(packageId, version, bump) {
@@ -242,7 +242,7 @@ export function prepareRelease({ repo, base, bump, notes, packageId = "state" })
   checkCurrentLog(previous.changelog, original);
   const nextManifest = serializeManifest(previous.manifest, next);
   const nextLog = title + entry(next, parseNotes(notes)) + "\n" + previous.changelog.slice(title.length);
-  if (previous.manifest.name !== distribution(packageId).name) throw new Error("Unexpected distribution name");
+  if (previous.manifest.name !== resolveDistribution(packageId).name) throw new Error("Unexpected distribution name");
   replaceReleaseFiles(repo, previous, nextManifest, nextLog, updateWorkspaceLock(repo, base, previous, next));
   return identifyRelease(packageId, next, bump);
 }
@@ -261,7 +261,7 @@ function run() {
     }
   });
   if (action === "target") {
-    const target = distribution(values.package);
+    const target = resolveDistribution(values.package);
     return "variable=" + target.variable;
   }
   const options = { repo: process.cwd(), base: values.base, packageId: values.package };

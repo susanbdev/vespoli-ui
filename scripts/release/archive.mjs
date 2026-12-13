@@ -1,4 +1,4 @@
-import { distribution } from "./prepare.mjs";
+import { resolveDistribution } from "./prepare.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -38,7 +38,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (action !== "record" && action !== "verify") throw new Error("Expected record or verify");
     if (action === "verify") verifyArchive(file, sha256, integrity);
     const manifest = JSON.parse(execFileSync("tar", ["-xOzf", file, "package/package.json"], { encoding: "utf8" }));
-    const target = distribution(process.env.RELEASE_PACKAGE);
+    const target = resolveDistribution(process.env.RELEASE_PACKAGE);
     assert.equal(process.env.RELEASE_NAME, target.name, "Archive package name differs from the release");
     verifyManifest(manifest, {
       name: process.env.RELEASE_NAME,

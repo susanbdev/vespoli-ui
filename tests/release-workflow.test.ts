@@ -1,4 +1,4 @@
-import { distribution, packageIds, releaseWorkflow } from "../scripts/release/prepare.mjs";
+import { resolveDistribution, packageIds, releaseWorkflow } from "../scripts/release/prepare.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
@@ -69,9 +69,9 @@ test("one workflow binds each public package to its own signed release controls"
   assert.ok(ci.includes("for package in " + packageIds.join(" ") + "; do"));
   assert.ok(workflow.includes("environment: npm-${{ inputs.package }}"));
   assert.ok(workflow.includes("RELEASE_NAME: '@susanbdev/${{ inputs.package }}'"));
-  assert.equal(new Set(packageIds.map(id => distribution(id).variable)).size, 7);
+  assert.equal(new Set(packageIds.map(id => resolveDistribution(id).variable)).size, 7);
   for (const id of packageIds) {
-    const target = distribution(id);
+    const target = resolveDistribution(id);
     const manifest = JSON.parse(readFileSync(join(root, target.directory, "package.json"), "utf8"));
     assert.equal(manifest.name, target.name);
     assert.equal(manifest.private, undefined);
@@ -83,8 +83,8 @@ test("one workflow binds each public package to its own signed release controls"
     assert.ok(readFileSync(join(root, target.directory, "CHANGELOG.md"), "utf8")
       .startsWith("# Changelog\n\n## [" + manifest.version + "]\n"));
   }
-  assert.equal(distribution("styled-compiler").variable, "STYLED_COMPILER");
-  for (const id of ["docs", "../state", "STATE", "ui\n", ""]) assert.throws(() => distribution(id));
+  assert.equal(resolveDistribution("styled-compiler").variable, "STYLED_COMPILER");
+  for (const id of ["docs", "../state", "STATE", "ui\n", ""]) assert.throws(() => resolveDistribution(id));
 });
 
 test("an archive with the wrong package name or version fails even with matching digests", () => {

@@ -1,5 +1,6 @@
 {
   "dateUtc": "2026-12-13",
+  "measuredRevision": "0ab82796c51b6ac945a5c8f172da4df1f6e3467c",
   "inputSha256": {
     "tests/browser/render-canvas.mjs": "445d9f861aa2d976ea61263b8324016ae67bcf43490c8bece39ff3a977f8dc44",
     "packages/docs/src/site/canvas-worker.mjs": "61322f89219560735ad259240d90d7003c208f09acd3a82797cadab822218552",

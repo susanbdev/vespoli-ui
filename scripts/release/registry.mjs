@@ -1,4 +1,4 @@
-import { distribution, releaseWorkflow } from "./prepare.mjs";
+import { resolveDistribution, releaseWorkflow } from "./prepare.mjs";
 import { execFile } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -107,7 +107,7 @@ export function verifyAttestation(report, { version, hexDigest, repository, comm
     statement.subject[0]?.digest?.sha512 === hexDigest, "Verified provenance does not cover the release archive");
   const definition = statement.predicate?.buildDefinition;
   const expectedRepository = `https://github.com/${repository}`;
-  requireMatch(distribution(packageDirectory).name === packageName, "Wrong provenance package");
+  requireMatch(resolveDistribution(packageDirectory).name === packageName, "Wrong provenance package");
   const workflowPath = releaseWorkflow;
   const workflow = definition?.externalParameters?.workflow;
   requireMatch(definition?.buildType === "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1" &&
@@ -220,7 +220,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const [mode, path, version, commit, repository = process.env.GITHUB_REPOSITORY ?? "susanbdev/vespoli-ui"] = process.argv.slice(2);
   try {
     requireMatch(path, "Usage: node scripts/release/registry.mjs preflight|verify ARCHIVE VERSION COMMIT [OWNER/REPO]");
-    requireMatch(distribution(process.env.RELEASE_PACKAGE).name === process.env.RELEASE_NAME, "Wrong registry package");
+    requireMatch(resolveDistribution(process.env.RELEASE_PACKAGE).name === process.env.RELEASE_NAME, "Wrong registry package");
     console.log(await verifyRegistry({
       mode, archive: await readFile(path), version, repository, commit,
       packageName: process.env.RELEASE_NAME, packageDirectory: process.env.RELEASE_PACKAGE,

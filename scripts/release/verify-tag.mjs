@@ -1,4 +1,4 @@
-import { distribution } from "./prepare.mjs";
+import { resolveDistribution } from "./prepare.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -94,7 +94,7 @@ export async function verifyTag(options, { cwd = process.cwd(), read = readGitHu
   "Annotated tag must directly name the canonical tag and release commit");
   const signer = verifySignature(cwd, exactTag, resolve(cwd, publicKey), owner);
   const manifest = JSON.parse(git("show", `${commit}:packages/${prefix}/package.json`));
-  requireEvidence(manifest?.name === distribution(prefix).name, "Signed tag names the wrong distribution");
+  requireEvidence(manifest?.name === resolveDistribution(prefix).name, "Signed tag names the wrong distribution");
   requireEvidence(manifest?.version === releaseVersion, "Signed release version does not match the package manifest");
 
   const repo = await read(path);

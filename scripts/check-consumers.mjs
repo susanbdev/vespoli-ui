@@ -36,6 +36,18 @@ try {
     const packed = new Set(pack.files.map((f) => f.path));
     assert.equal(pack.name, name);
     assert.equal(pack.version, version);
+    if (name === "@susanbdev/styled-compiler") {
+      assert.equal(run("tar", ["-xOzf", archive, "package/dist/manifest.json"], scratch),
+        readFileSync("dist/manifest.json", "utf8"), "Compiler must carry the matching UI manifest");
+    }
+    const metadataFiles = name === "@susanbdev/ui"
+      ? ["manifest.json", "asset-manifest.json", "tokens-manifest.json", "font-manifest.json"]
+      : manifest.exports["./manifest.json"] ? ["manifest.json"] : [];
+    for (const file of metadataFiles) {
+      const metadata = JSON.parse(run("tar", ["-xOzf", archive, "package/dist/" + file], scratch));
+      assert.equal(metadata.version, version, name + " has stale " + file);
+      if (name !== "@susanbdev/ui") assert.equal(metadata.package, name);
+    }
     assert.equal(manifest.license, "MIT");
     assert.equal(run("tar", ["-xOzf", archive, "package/LICENSE"], scratch), license);
     assert.ok(packed.has("README.md"), name + " needs a README");

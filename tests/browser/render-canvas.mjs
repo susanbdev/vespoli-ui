@@ -69,7 +69,7 @@ const server = createServer(({ url }, response) => {
   }).end(assets.get(url));
 });
 await new Promise((resolve, reject) => server.listen(0, "127.0.0.1", resolve).once("error", reject));
-function cadence([warmup, ...frames]) {
+function measureCadence([warmup, ...frames]) {
   assert.ok(warmup.length > 1);
   assert.equal(frames.length, 10);
   const intervals = [];
@@ -91,7 +91,7 @@ function countPixels() {
 
 function summarize({ baseline, frames: [initial, ...draws], mount, commits, pixels }) {
   assert.equal(initial.length, 1);
-  return { mount, commits, pixels, baseline: cadence(baseline), workerDraws: cadence(draws) };
+  return { mount, commits, pixels, baseline: measureCadence(baseline), workerDraws: measureCadence(draws) };
 }
 
 const headed = process.argv.includes("--headed");

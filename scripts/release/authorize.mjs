@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkRelease, distribution, releaseWorkflow } from "./prepare.mjs";
+import { checkRelease, resolveDistribution, releaseWorkflow } from "./prepare.mjs";
 
 function readApi(path) {
   return JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8" }));
@@ -47,7 +47,7 @@ function runScript(script, args) {
 function authorize(operation, env) {
   assert.ok(operation === "verify" || operation === "publish", "Unknown release operation");
   const packageName = env.RELEASE_PACKAGE;
-  const target = distribution(packageName);
+  const target = resolveDistribution(packageName);
   assert.equal(env.RELEASE_NAME, target.name);
   assert.equal(env.RELEASE_ENVIRONMENT, target.environment);
   assert.equal(env.RUNNER_ENVIRONMENT, "github-hosted");
