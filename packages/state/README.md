@@ -69,6 +69,17 @@ passing them to a store. TypeScript exposes nested state and getter results
 as read-only. The runtime freezes the top-level snapshot and shares nested
 references, including binary buffers. Avoid mutation through aliases,
 callbacks, or custom object methods. Copy a nested value before editing it.
+
+Binary data is shared by reference. Give the store exclusive ownership of
+the bytes you publish. If a producer will keep writing, copy its data before
+publication, including data backed by shared memory. TypeScript treats the
+backing buffer, callback and reducer views, `subarray()` and Node
+`Buffer.slice()` as borrowed, read-only aliases. The runtime does not copy,
+proxy or freeze the bytes. Writes through another alias change existing
+snapshots without notifying subscribers. To edit, use a typed array's
+`slice()`, `map()` or `filter()`, or `Buffer.from(existingBuffer)` for Node
+Buffers. Write to that owned copy and replace the field.
+
 An action or function patch publishes its synchronous writes together. Writes
 after an `await` publish separately unless grouped with another `$patch`. Writes
 made before an action throws are committed. Function patches return their
@@ -118,8 +129,8 @@ export function ScopedCounter({ scope }: { scope: StoreScope }) {
 
 Use `@vespoli/state/records` for lists with thousands of records. It stores
 records by ID and updates existing records in place in the index. Each React
-row can subscribe to its own record. The ID list updates only when records
-enter or leave the collection.
+row can subscribe to its own record. The ID list updates only when membership
+or order changes.
 
 ```tsx
 import { createRecordStore } from "@vespoli/state/records";
@@ -141,12 +152,41 @@ function CustomerName({ id }: { id: string }) {
 Pass an iterable to `createRecordStore` to seed records. Use `get(id)` for
 imperative lookup and `useIds()` or `getIds()` for the insertion-ordered ID
 list. Each record needs its own `id` data property with a string or finite
-number value. `upsertMany(records)` inserts or replaces by ID, and the last
-record wins for duplicate IDs. The store shallow-freezes each accepted object
+number value. `upsertMany(records)` inserts or replaces by ID without moving
+existing IDs. Use `removeMany(ids)` to delete records in batches.
+
+`replaceMany(records)` replaces the whole collection in iterable order,
+removing omitted IDs. Pass an empty iterable to clear it. For repeated IDs,
+the first occurrence sets the position and the last supplies the record.
+Reuse `get(id)` results for unchanged rows. Reordering those objects publishes
+one new ID list without waking their row subscribers. With the same IDs in
+the same order, the ID snapshot stays identical even when a row changes.
+
+The store shallow-freezes each accepted object
 in place. Pass a new record object for edits and replace any nested values
-that changed. A failed iterable or invalid record leaves the index unchanged.
-Use `removeMany(ids)` to delete records in batches. Both operations publish
-the complete batch before notifying rows or ID-list subscribers.
+that changed. A failed iterable, invalid record or failed freeze leaves the
+index unchanged. All three operations publish the complete batch before
+notifying rows or ID-list subscribers.
+
+Use `RecordSnapshot<T>` for a record and `Immutable<T>` for its nested data.
+Generic readers and presenters can share the same read-only type.
+
+```ts
+import type { Immutable } from "@vespoli/state";
+import type { RecordSnapshot, RecordStore } from "@vespoli/state/records";
+
+type Item<T> = { id: string; row: T };
+
+function readRow<T>(records: RecordStore<Item<T>>, id: string): Immutable<T> | undefined {
+  const item: RecordSnapshot<Item<T>> | undefined = records.get(id);
+  return item?.row;
+}
+
+function useLabel<T>(records: RecordStore<Item<T>>, id: string, present: (row: Immutable<T>) => string) {
+  const item = records.useRecord(id);
+  return item && present(item.row);
+}
+```
 
 For long tables, use the ID list to render a page or visible window, then
 subscribe each visible row with `useRecord(id)`. Batch insertions and

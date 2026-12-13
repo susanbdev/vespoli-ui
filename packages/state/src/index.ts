@@ -4,6 +4,7 @@ import { useSelection } from "./selection.js";
 import { createStore, requireSynchronous } from "./store.js";
 import type { Actions, Getters, Store, StoreOptions, StoreSnapshot, Synchronous } from "./store.js";
 
+export type { Immutable } from "./immutable.js";
 export type { Store, StoreOptions, StoreSnapshot } from "./store.js";
 
 declare const scopeBrand: unique symbol;

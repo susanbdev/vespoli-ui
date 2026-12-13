@@ -4,7 +4,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import type { Immutable } from "./immutable.js";
 
 type KeyedRecord = { readonly id: string | number };
-type RecordSnapshot<T extends KeyedRecord> = {
+export type RecordSnapshot<T extends KeyedRecord> = {
   readonly [K in keyof T]: K extends "id" ? T[K] : Immutable<T[K]>;
 };
 type RecordInput<T extends KeyedRecord> = T | RecordSnapshot<T>;
@@ -18,6 +18,7 @@ export type RecordStore<T extends KeyedRecord> = {
   useRecord(id: T["id"]): RecordSnapshot<T> | undefined;
   useIds(): readonly T["id"][];
   upsertMany(records: Iterable<RecordInput<T>>): void;
+  replaceMany(records: Iterable<RecordInput<T>>): void;
   removeMany(ids: Iterable<T["id"]>): void;
 };
 
@@ -60,7 +61,7 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<Reco
     return collected;
   }
 
-  const records = initial === undefined ? new Map<Id, Snapshot>() : collectRecords(initial);
+  let records = initial === undefined ? new Map<Id, Snapshot>() : collectRecords(initial);
   records.forEach(freezeRecord);
   const recordChannels = new Map<Id, Channel>();
   const idsChannel: Channel = { subscriptions: new Set() };
@@ -152,26 +153,57 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<Reco
     return useSyncExternalStore(subscribeIds, getIds, getServerIds);
   }
 
-  function upsertMany(input: Iterable<RecordInput<T>>): void {
+  function prepareRecords(input: Iterable<RecordInput<T>>): Map<Id, Snapshot> {
     const updates = collectRecords(input);
     // Freeze every replacement before publishing any part of the batch.
     for (const [id, record] of updates) {
       if (records.get(id) !== record) freezeRecord(record, id);
     }
+    return updates;
+  }
+
+  function queueRecord(id: Id, previous: Snapshot | undefined, removed = false): void {
+    if (initialSize) {
+      // A delayed boundary must see the seed, even after removal and reinsertion.
+      const original = hydrationRecords ??= new Map();
+      if (!original.has(id)) original.set(id, previous);
+      else if (removed && original.get(id) === undefined) original.delete(id);
+    }
+    queue(recordChannels.get(id));
+  }
+
+  function upsertMany(input: Iterable<RecordInput<T>>): void {
+    const updates = prepareRecords(input);
     let membershipChanged = false;
     for (const [id, record] of updates) {
       const previous = records.get(id);
       if (previous === record) continue;
-      if (initialSize) {
-        // Preserve the initial value even if this is the first write before hydration.
-        const original = hydrationRecords ??= new Map();
-        if (!original.has(id)) original.set(id, previous);
-        if (previous === undefined) hydrationIds ??= getIds();
+      if (previous === undefined) {
+        if (initialSize) hydrationIds ??= getIds();
+        membershipChanged = true;
       }
-      if (previous === undefined) membershipChanged = true;
       records.set(id, record);
-      queue(recordChannels.get(id));
+      queueRecord(id, previous);
     }
+    deliver(membershipChanged);
+  }
+
+  function replaceMany(input: Iterable<RecordInput<T>>): void {
+    const next = prepareRecords(input);
+    const order = records.keys();
+    let membershipChanged = next.size !== records.size;
+    for (const [id, record] of next) {
+      if (!membershipChanged && order.next().value !== id) membershipChanged = true;
+      const previous = records.get(id);
+      if (previous !== record) queueRecord(id, previous);
+    }
+    if (membershipChanged) {
+      if (initialSize) hydrationIds ??= getIds();
+      for (const [id, previous] of records) {
+        if (!next.has(id)) queueRecord(id, previous, true);
+      }
+    }
+    records = next;
     deliver(membershipChanged);
   }
 
@@ -185,18 +217,13 @@ export function createRecordStore<T extends KeyedRecord>(initial?: Iterable<Reco
     for (const id of ids) {
       const previous = records.get(id);
       if (previous === undefined) continue;
-      if (initialSize) {
-        hydrationIds ??= getIds();
-        const original = hydrationRecords ??= new Map();
-        if (!original.has(id)) original.set(id, previous);
-        else if (original.get(id) === undefined) original.delete(id);
-      }
+      if (initialSize) hydrationIds ??= getIds();
       records.delete(id);
       membershipChanged = true;
-      queue(recordChannels.get(id));
+      queueRecord(id, previous, true);
     }
     deliver(membershipChanged);
   }
 
-  return { get, getIds, useRecord, useIds, upsertMany, removeMany };
+  return { get, getIds, useRecord, useIds, upsertMany, replaceMany, removeMany };
 }

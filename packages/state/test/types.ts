@@ -1,4 +1,4 @@
-import { createStoreScope, defineStore } from "@vespoli/state";
+import { createStoreScope, defineStore, type Immutable } from "@vespoli/state";
 
 const useCounter = defineStore("counter", {
   state: () => ({
@@ -76,3 +76,62 @@ function useExample() {
 }
 
 void useExample;
+
+const samples = defineStore("samples", {
+  state: () => ({ values: new Float32Array(2), counts: new BigUint64Array(2), data: new DataView(new ArrayBuffer(8)) })
+}).getStore().$state;
+
+samples.values.forEach((value, index, view) => {
+  // @ts-expect-error The callback receives the published view.
+  view[index] = value;
+});
+samples.values.map((value, index, view) => {
+  // @ts-expect-error Subarrays share storage even inside a callback.
+  view.subarray(index).fill(1);
+  return value + 1;
+}).fill(0);
+samples.values.filter((value, index, view) => {
+  // @ts-expect-error Borrowed buffers cannot back a new writable view.
+  new Uint8Array(view.buffer);
+  return value > index;
+}).set([0]);
+const total: number = samples.values.reduce((sum, value, index, view) => {
+  // @ts-expect-error Reductions borrow the same view.
+  view.set([value], index);
+  return sum + value;
+});
+const labels: string[] = samples.counts.reduceRight<string[]>((all, value, index, view) => {
+  // @ts-expect-error Generic accumulators must not expose a writable view.
+  view[index] = 0n;
+  return [...all, (value + 1n).toString()];
+}, []);
+// @ts-expect-error Map must still return a bigint for a bigint array.
+samples.counts.map(() => 1);
+// @ts-expect-error A borrowed DataView cannot write.
+samples.data.setInt8(0, 1);
+// @ts-expect-error DataView storage is borrowed.
+new DataView(samples.data.buffer);
+new DataView(samples.data.buffer.slice(0)).setInt8(0, 1);
+samples.values.slice().reverse();
+
+// Exercise Buffer's structural API without requiring Node types in browser projects.
+interface Bytes extends Uint8Array<ArrayBuffer> {
+  write(value: string): number;
+  writeUInt8(value: number): number;
+  swap16(): this;
+  slice(start?: number, end?: number): Bytes;
+  subarray(start?: number, end?: number): Bytes;
+  valueOf(): this;
+}
+declare const bytes: Immutable<Bytes>;
+// @ts-expect-error Buffer slices borrow their storage.
+bytes.slice(0).write("x");
+// @ts-expect-error Buffer-specific mutations are unavailable.
+bytes.swap16();
+// @ts-expect-error valueOf returns the same view.
+bytes.valueOf().writeUInt8(1);
+// @ts-expect-error Buffer callbacks cannot write through the original view.
+bytes.some((_, i, view) => ++view[i] > 0);
+new Uint8Array(bytes).fill(1);
+void total;
+void labels;

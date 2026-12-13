@@ -38,11 +38,23 @@ test("sparse batches commit only changed row and membership subscribers across 1
             store.removeMany([-1, -2]);
             setStatus("No-op completed");
           }
+          function reorder() {
+            store.replaceMany([...store.getIds()].reverse().map(store.get));
+            setStatus("Reordered");
+          }
+          function refresh() {
+            const kept = store.get(11);
+            store.replaceMany([kept, { id: 12, value: 500 }]);
+            store.replaceMany([kept, store.get(12)]);
+            setStatus("Refreshed");
+          }
           return h("div", null,
             h("button", { onClick: replace }, "Replace 64 records"),
             h("button", { onClick: repeat }, "Repeat same records"),
             h("button", { onClick: () => store.removeMany([10, 10]) }, "Remove record 10"),
             h("button", { onClick: () => store.upsertMany([{ id: 10, value: 300 }]) }, "Restore record 10"),
+            h("button", { onClick: reorder }, "Reverse order"),
+            h("button", { onClick: refresh }, "Refresh records"),
             h("output", null, status));
         }
 
@@ -95,6 +107,15 @@ test("sparse batches commit only changed row and membership subscribers across 1
     await page.getByText("Row 10: 300", { exact: true }).waitFor();
     await page.getByText("Total: 10000", { exact: true }).waitFor();
     assert.deepEqual(await readCommits(), { 10: 4, 11: 1, ids: 3 });
+
+    await page.getByRole("button", { name: "Reverse order" }).click();
+    await page.getByText("Reordered", { exact: true }).waitFor();
+    assert.deepEqual(await readCommits(), { 10: 4, 11: 1, ids: 4 });
+
+    await page.getByRole("button", { name: "Refresh records" }).click();
+    await page.getByText("Total: 2", { exact: true }).waitFor();
+    await page.getByText("Row 10: missing", { exact: true }).waitFor();
+    assert.deepEqual(await readCommits(), { 10: 5, 11: 1, ids: 5 });
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

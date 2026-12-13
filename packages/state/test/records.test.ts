@@ -60,7 +60,42 @@ test("freezes accepted records in place and supports immutable replacements", ()
   assert.equal(store.getIds(), ids);
 });
 
-test("a failed input iterator leaves both batch operations unchanged", () => {
+test("replaceMany publishes the supplied order with stable records and ID snapshots", () => {
+  const first = { id: 1, label: "first" };
+  const second = { id: "1", label: "second" };
+  const store = createRecordStore<Row>([first, second]);
+  const original = store.getIds();
+  store.replaceMany(new Set([second, first]));
+  const ordered = store.getIds();
+  assert.deepEqual(ordered, ["1", 1]);
+  assert.deepEqual(original, [1, "1"]);
+  assert.equal(store.get(1), first);
+  assert.equal(store.get("1"), second);
+
+  const changed = { ...first, label: "changed" };
+  store.replaceMany([second, changed]);
+  assert.equal(store.getIds(), ordered);
+  assert.equal(store.get(1), changed);
+  assert.ok(Object.isFrozen(changed));
+  store.replaceMany([second, changed]);
+  assert.equal(store.getIds(), ordered);
+
+  const discarded = { id: 2, label: "discarded" };
+  const added = { id: 2, label: "added" };
+  store.replaceMany([discarded, second, added]);
+  assert.deepEqual(store.getIds(), [2, "1"]);
+  assert.equal(store.get(1), undefined);
+  assert.equal(store.get("1"), second);
+  assert.equal(store.get(2), added);
+  assert.ok(!Object.isFrozen(discarded));
+  store.replaceMany([]);
+  const empty = store.getIds();
+  assert.deepEqual(empty, []);
+  store.replaceMany([]);
+  assert.equal(store.getIds(), empty);
+});
+
+test("a failed input iterator leaves all batch operations unchanged", () => {
   const first = { id: 1, label: "first" };
   const replacement = { id: 1, label: "replacement" };
   const store = createRecordStore<Row>([first]);
@@ -84,6 +119,7 @@ test("a failed input iterator leaves both batch operations unchanged", () => {
   }
 
   assert.throws(() => store.upsertMany(upserts()), (error) => error === failure);
+  assert.throws(() => store.replaceMany(upserts()), (error) => error === failure);
   assert.throws(() => store.removeMany(removals()), (error) => error === failure);
   assert.equal(store.get(1), first);
   assert.equal(store.get(2), undefined);
@@ -102,6 +138,7 @@ test("rejects invalid record IDs before applying a batch", () => {
     { id: Infinity, label: "infinite" }, { id: -Infinity, label: "negative infinite" }]) {
     assert.throws(() => createRecordStore<Row>([addition, invalid]), TypeError);
     assert.throws(() => store.upsertMany([addition, invalid]), TypeError);
+    assert.throws(() => store.replaceMany([addition, invalid]), TypeError);
   }
   for (const invalid of [NaN, Infinity, -Infinity]) {
     assert.throws(() => store.removeMany([1, invalid]), TypeError);
@@ -128,6 +165,7 @@ test("requires an own ID data property without invoking getters", () => {
   for (const invalid of [accessor, inherited]) {
     assert.throws(() => createRecordStore<Row>([replacement, invalid]), /own ID data property/);
     assert.throws(() => store.upsertMany([replacement, invalid]), /own ID data property/);
+    assert.throws(() => store.replaceMany([replacement, invalid]), /own ID data property/);
   }
 
   function* records() {
@@ -150,7 +188,8 @@ test("rejects reusable or changed IDs before freezing or inserting records", () 
   const ids = store.getIds();
   const ingest = [
     (rows: Iterable<Row>) => createRecordStore(rows),
-    (rows: Iterable<Row>) => store.upsertMany(rows)
+    (rows: Iterable<Row>) => store.upsertMany(rows),
+    (rows: Iterable<Row>) => store.replaceMany(rows)
   ];
 
   for (const apply of ingest) {
@@ -218,8 +257,10 @@ test("a record that cannot be frozen leaves store state unchanged", () => {
   const store = createRecordStore<Row>([first]);
   const ids = store.getIds();
   assert.throws(() => store.upsertMany([{ id: 1, label: "replacement" }, blocked]), TypeError);
+  assert.throws(() => store.replaceMany([{ id: 3, label: "new" }, blocked]), TypeError);
   assert.equal(store.get(1), first);
   assert.equal(store.get(2), undefined);
+  assert.equal(store.get(3), undefined);
   assert.equal(store.getIds(), ids);
 });
 
@@ -238,6 +279,7 @@ test("an ID changed by freezing leaves store state unchanged", () => {
   const ids = store.getIds();
   assert.throws(() => createRecordStore([changingRecord()]), /ID changed while freezing/);
   assert.throws(() => store.upsertMany([{ id: 1, label: "replacement" }, changingRecord()]), /ID changed while freezing/);
+  assert.throws(() => store.replaceMany([changingRecord()]), /ID changed while freezing/);
   assert.equal(store.get(1), first);
   assert.equal(store.get(2), undefined);
   assert.equal(store.get(3), undefined);
