@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { verifyAttestation, verifyCertificate, verifyRegistry } from "../scripts/release/registry.mjs";
 
-const name = "@vespoli/state";
+const name = "@susanbdev/state";
 const version = "0.1.0";
 const repository = "susanbdev/vespoli-ui";
 const commit = "ab7f7a58e72221733b4236a9a1a1b9b9990676d2";
@@ -12,16 +12,16 @@ const digest = createHash("sha512").update(archive).digest();
 const integrity = `sha512-${digest.toString("base64")}`;
 const hexDigest = digest.toString("hex");
 const origin = "https://registry.npmjs.org";
-const versionUrl = `${origin}/@vespoli%2fstate/${version}`;
+const versionUrl = `${origin}/@susanbdev%2fstate/${version}`;
 const tarball = `${origin}/${name}/-/state-${version}.tgz`;
-const attestationsUrl = `${origin}/-/npm/v1/attestations/@vespoli%2fstate@${version}`;
+const attestationsUrl = `${origin}/-/npm/v1/attestations/@susanbdev%2fstate@${version}`;
 const predicateType = "https://slsa.dev/provenance/v1";
 const request = { mode: "preflight", archive, version, repository, commit };
 
 // Raw application/json bodies observed in anonymous GETs to registry.npmjs.org.
-const missingPackage = '"Not Found"'; // /@vespoli%2fstate/0.1.0
+const missingPackage = '"Not Found"'; // Exact version of an unknown package
 const missingVersion = '"version not found: 999999.0.0"'; // /@types%2fnode/999999.0.0
-const missingPackument = '{"error":"Not found"}'; // /@vespoli%2fstate
+const missingPackument = '{"error":"Not found"}'; // Unversioned package endpoint
 
 function versionNotFound(body: string, mediaType = "application/json") {
   return new Response(body, { status: 404, headers: { "content-type": mediaType } });
@@ -167,7 +167,7 @@ test("a report without a verified provenance bundle cannot authenticate a releas
   assert.throws(() => verifyAttestation({ invalid: [], missing: [], verified: [] }, release), /exact npm package version/);
   const statement = {
     _type: "https://in-toto.io/Statement/v1", predicateType,
-    subject: [{ name: `pkg:npm/%40vespoli/state@${version}`, digest: { sha512: "wrong archive" } }],
+    subject: [{ name: `pkg:npm/%40susanbdev/state@${version}`, digest: { sha512: "wrong archive" } }],
   };
   const report = {
     invalid: [], missing: [],

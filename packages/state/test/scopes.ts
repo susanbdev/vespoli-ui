@@ -1,5 +1,5 @@
 import { createElement, useState } from "react";
-import { createStoreScope, defineStore, type StoreScope } from "@vespoli/state";
+import { createStoreScope, defineStore, type StoreScope } from "@susanbdev/state";
 
 const useCounter = defineStore("hydration-counter", {
   state: () => ({ count: 0 }),

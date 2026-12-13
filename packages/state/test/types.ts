@@ -1,4 +1,4 @@
-import { createStoreScope, defineStore, type Immutable } from "@vespoli/state";
+import { createStoreScope, defineStore, type Immutable } from "@susanbdev/state";
 
 const useCounter = defineStore("counter", {
   state: () => ({

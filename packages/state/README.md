@@ -1,21 +1,26 @@
-# @vespoli/state
+# Vespoli State
 
-Pinia-style stores for React 18 and 19. Declare `state`, `getters`, and
-`actions`, then call your store hook directly from a component. React is the
-only runtime peer.
+`@susanbdev/state` provides Pinia-style stores for React 18 and 19.
+Declare `state`, `getters`, and `actions`, then call your store hook directly
+from a component. React is the only runtime peer.
 
 ## Quickstart
+
+Before publication, use the [local archive](#develop-and-release). Source-linked
+apps can keep their local dependency path. Update the dependency name, import
+paths and any resolver aliases together for `@susanbdev/state` and
+`@susanbdev/state/records`. The store APIs are unchanged.
 
 Once the package is available on npm, install it in your React app.
 
 ```sh
-npm install @vespoli/state
+npm install @susanbdev/state
 ```
 
 Define and use a store.
 
 ```tsx
-import { defineStore } from "@vespoli/state";
+import { defineStore } from "@susanbdev/state";
 
 export const useCounterStore = defineStore("counter", {
   state: () => ({ count: 0 }),
@@ -110,7 +115,7 @@ live store. In React Server Components frameworks, import the package from
 client modules.
 
 ```tsx
-import { createStoreScope, type StoreScope } from "@vespoli/state";
+import { createStoreScope, type StoreScope } from "@susanbdev/state";
 import { useCounterStore } from "./counter";
 
 export function createCounterScope(count: number) {
@@ -127,13 +132,13 @@ export function ScopedCounter({ scope }: { scope: StoreScope }) {
 
 ## Large record collections
 
-Use `@vespoli/state/records` for lists with thousands of records. It stores
+Use `@susanbdev/state/records` for lists with thousands of records. It stores
 records by ID and updates existing records in place in the index. Each React
 row can subscribe to its own record. The ID list updates only when membership
 or order changes.
 
 ```tsx
-import { createRecordStore } from "@vespoli/state/records";
+import { createRecordStore } from "@susanbdev/state/records";
 
 type Customer = { id: string; name: string };
 const customers = createRecordStore<Customer>();
@@ -172,8 +177,8 @@ Use `RecordSnapshot<T>` for a record and `Immutable<T>` for its nested data.
 Generic readers and presenters can share the same read-only type.
 
 ```ts
-import type { Immutable } from "@vespoli/state";
-import type { RecordSnapshot, RecordStore } from "@vespoli/state/records";
+import type { Immutable } from "@susanbdev/state";
+import type { RecordSnapshot, RecordStore } from "@susanbdev/state/records";
 
 type Item<T> = { id: string; row: T };
 
@@ -217,7 +222,7 @@ After building, run the suites separately with
 `npm --prefix packages/state run test:e2e`. The end-to-end suite runs
 in Chromium and covers selector updates, scoped state, and hydration.
 
-Install the resulting `vespoli-state-0.1.0.tgz` in a React app to try the
+Install the resulting `susanbdev-state-0.1.0.tgz` in a React app to try the
 same files that ship to npm. The archive includes the minified ESM build,
 TypeScript declarations, and the repository license.
 
@@ -226,7 +231,7 @@ React 18 and 19 and exercises the public runtime, TypeScript entry points,
 and Chromium end-to-end tests on each version.
 
 ```sh
-npm --prefix packages/state run test:package -- "$PWD/vespoli-state-0.1.0.tgz"
+npm --prefix packages/state run test:package -- "$PWD/susanbdev-state-0.1.0.tgz"
 ```
 
 ### Performance
@@ -245,21 +250,18 @@ merged source, and an environment reviewer approves live publication.
 
 #### Owner setup
 
-1. **Release source.** npm provenance requires a public repository. The
-   current source, `susanbdev/vespoli-ui`, is private. Use an owner-approved
-   public release source whose repository URL, workflow gate, and npm
-   publisher configuration all match. A different source needs a reviewed
-   metadata and workflow change. [npm provenance](https://docs.npmjs.com/generating-provenance-statements)
-2. **npm ownership.** Have an npm organization owner for `vespoli` confirm
-   control of the `@vespoli` scope and write access to `@vespoli/state`.
-   Confirm the package is registered. npm requires write
-   access and account 2FA to configure Trusted Publishing. For an
-   unregistered name, an authorized owner can evaluate staged publishing,
-   which creates a public `0.0.0-stage` placeholder. Use a separate staged
-   version so the production version remains available, and confirm the
-   bootstrap satisfies the repository's provenance policy.
-   [npm scope setup](https://docs.npmjs.com/creating-an-organization)
-   | [npm staging](https://docs.npmjs.com/staged-publishing)
+1. **Release source.** npm provenance requires an owner-approved public
+   source. Keep the private development repository private. Before preparing
+   a version, review the package repository URL and directory, workflow
+   repository guard, owner and repository IDs, and npm publisher together.
+   They must identify the same source that builds and signs the release.
+   A source change requires a separate review from the version and changelog.
+   [npm provenance](https://docs.npmjs.com/generating-provenance-statements)
+2. **npm ownership.** Have the `@susanbdev` owner confirm active account
+   access, 2FA, package registration, write access to `@susanbdev/state`
+   and permission to manage Trusted Publishing. If registration is needed,
+   agree on a provenance-compatible first registration with the owner before
+   taking any public action.
 3. **GitHub controls.** Allow branches matching `chore/release/state-v*`
    and require pull request checks on `main`. For
    `refs/tags/state/v*`, use an active organization ruleset targeting
@@ -279,11 +281,11 @@ merged source, and an environment reviewer approves live publication.
 When the source and package are eligible, authorize the GitHub-hosted
 workflow in npm's package settings. Match the repository, workflow
 filename, and environment exactly. With npm 11.19.1, the maintainer can
-also configure it from the CLI. Substitute the reviewed public source if
-it differs from the example.
+also configure it from the CLI. Set `release_repository` to the approved
+public source in `owner/repository` form.
 
 ```sh
-npm trust github @vespoli/state --repository susanbdev/vespoli-ui \
+npm trust github @susanbdev/state --repository "${release_repository:?}" \
   --file publish-state.yml --environment npm-state --allow-publish
 ```
 
@@ -309,14 +311,14 @@ publication and verifies the source, npm publisher, and GitHub controls.
 2. Wait for the successful `ci` push run on the merged `main` commit.
    From the signed-off source, have a GitHub settings-authorized operator
    capture the active tag rules and include the command's proof line in
-   the OpenPGP-signed annotated tag message. These example IDs belong to
-   `susanbdev/vespoli-ui`. Use the authorized source's IDs if it differs.
+   the OpenPGP-signed annotated tag message. Use the approved public
+   repository and its numeric repository and owner IDs.
 
    ```sh
    proof=$(node scripts/release/check-rules.mjs snapshot \
-     susanbdev/vespoli-ui 1455515324 355701240 state) &&
+     "${release_repository:?}" "${repository_id:?}" "${owner_id:?}" state) &&
    git -c gpg.format=openpgp tag -s -u "$signer_fingerprint" \
-     -m "@vespoli/state $version" -m "$proof" "state/v$version" "$release_sha" &&
+     -m "@susanbdev/state $version" -m "$proof" "state/v$version" "$release_sha" &&
    git push origin "refs/tags/state/v$version"
    ```
 

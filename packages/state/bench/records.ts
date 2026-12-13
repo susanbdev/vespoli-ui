@@ -5,8 +5,8 @@ import { cpus } from "node:os";
 import { performance } from "node:perf_hooks";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import { defineStore } from "@vespoli/state";
-import { createRecordStore } from "@vespoli/state/records";
+import { defineStore } from "@susanbdev/state";
+import { createRecordStore } from "@susanbdev/state/records";
 
 type Row = Readonly<{ id: string; value: number }>;
 type Collection = {
@@ -171,7 +171,7 @@ function measure(size: number, { operation, iterations, prepare }: Workload) {
 }
 
 const { values } = parseArgs({ options: { json: { type: "boolean" } } });
-const bundle = readFileSync(new URL(import.meta.resolve("@vespoli/state/records")));
+const bundle = readFileSync(new URL(import.meta.resolve("@susanbdev/state/records")));
 const report = {
   node: process.version,
   platform: process.platform,
@@ -189,7 +189,7 @@ const report = {
 if (values.json) {
   console.log(JSON.stringify(report, null, 2));
 } else {
-  console.log(`@vespoli/state/records benchmark on ${report.node} (${report.platform}/${report.arch}, ${report.cpu})`);
+  console.log(`@susanbdev/state/records benchmark on ${report.node} (${report.platform}/${report.arch}, ${report.cpu})`);
   console.log(`${warmups} warmups and ${samples} samples per workload. Records bundle: ${report.bundle.gzipBytes} gzip bytes.`);
   console.table(report.workloads.map(({ size, operation, iterations, results }) => ({
     records: size, operation, iterations,

@@ -1,7 +1,7 @@
 {
-  "name": "@vespoli/state",
+  "name": "@susanbdev/state",
   "version": "0.1.0",
-  "description": "Small, provider-free React state stores with Pinia-style state, getters, and actions.",
+  "description": "Vespoli State provides small, provider-free React stores with Pinia-style state, getters, and actions.",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",

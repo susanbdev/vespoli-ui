@@ -1,6 +1,6 @@
 import { createElement as h, Suspense, useEffect, type ComponentType } from "react";
-import { createStoreScope, defineStore } from "@vespoli/state";
-import { createRecordStore } from "@vespoli/state/records";
+import { createStoreScope, defineStore } from "@susanbdev/state";
+import { createRecordStore } from "@susanbdev/state/records";
 
 export type SceneKind = "core" | "records" | "replace";
 type Scene = { advance(): void; useText(): string };

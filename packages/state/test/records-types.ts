@@ -1,5 +1,5 @@
-import type { Immutable } from "@vespoli/state";
-import { createRecordStore, type RecordSnapshot, type RecordStore } from "@vespoli/state/records";
+import type { Immutable } from "@susanbdev/state";
+import { createRecordStore, type RecordSnapshot, type RecordStore } from "@susanbdev/state/records";
 
 type Item<T> = { id: string; row: T };
 
