@@ -1,4 +1,4 @@
-import { THEME_PRESETS, fontFace, media, type ThemePreset } from "@vespoli/styled";
+import { THEME_PRESETS, fontFace, media, type ThemePreset } from "../../styled/src/index.ts";
 
 export interface HostedVariableFontSpec {
   readonly family: string;
