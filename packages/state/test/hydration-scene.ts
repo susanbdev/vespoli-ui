@@ -2,7 +2,7 @@ import { createElement as h, Suspense, useEffect, type ComponentType } from "rea
 import { createStoreScope, defineStore } from "@vespoli/state";
 import { createRecordStore } from "@vespoli/state/records";
 
-export type SceneKind = "core" | "records";
+export type SceneKind = "core" | "records" | "replace";
 type Scene = { advance(): void; useText(): string };
 type Boundary = "first" | "second";
 
@@ -28,6 +28,11 @@ export function createHydrationScene(kind: SceneKind): Scene {
   return {
     advance() {
       const count = records.get("counter")!.count + 1;
+      if (kind === "replace") {
+        const retained = records.getIds().filter((id) => id.startsWith("row-")).map((id) => records.get(id)!);
+        records.replaceMany([{ id: "counter", count }, ...retained, { id: `row-${count}`, count }]);
+        return;
+      }
       records.removeMany(["stale"]);
       records.upsertMany([{ id: "counter", count }, { id: `row-${count}`, count }]);
     },

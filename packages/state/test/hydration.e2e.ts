@@ -27,7 +27,7 @@ const values = {
 } as const;
 
 async function runHydration(page: Page, kind: SceneKind, eager: boolean): Promise<void> {
-  const [initial, updated, secondUpdate, final] = values[kind];
+  const [initial, updated, secondUpdate, final] = values[kind === "replace" ? "records" : kind];
   const html = renderToString(h(HydrationScene, { scene: createHydrationScene(kind), eager }));
   const { outputFiles: [bundle] } = await build({
     stdin: {
@@ -117,7 +117,7 @@ test("preserves seeded SSR DOM across delayed Suspense boundaries", async (suite
 
   const browser = await chromium.launch({ executablePath });
   try {
-    for (const kind of ["core", "records"] as const) {
+    for (const kind of ["core", "records", "replace"] as const) {
       for (const eager of [true, false]) {
         await suite.test(`${kind}, ${eager ? "eager and delayed" : "delayed only"}`, async () => {
           const page = await browser.newPage();
