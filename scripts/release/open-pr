@@ -14,20 +14,36 @@ version=$(node -p 'require(process.argv[1]).version' "$scratch/plan.json")
 [[ "$branch" == "chore/release/$RELEASE_PACKAGE-v$version" ]]
 git add -- "packages/$RELEASE_PACKAGE/package.json" "packages/$RELEASE_PACKAGE/CHANGELOG.md"
 if [[ "$RELEASE_PACKAGE" != state ]]; then git add -- package-lock.json; fi
-git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-  -c commit.gpgsign=false commit -m "Release $RELEASE_NAME $version"
-
-# The short-lived workflow credential is used only for the release branch.
-remote_git() { git -c credential.helper= -c 'credential.helper=!gh auth git-credential' "$@"; }
-if remote_git ls-remote --exit-code origin "refs/heads/$branch" > "$scratch/branch"; then
-  remote_git fetch --no-tags origin "refs/heads/$branch"
-  [[ "$(git rev-parse 'FETCH_HEAD^')" == "$main" ]]
-  git diff --exit-code HEAD FETCH_HEAD --
-else
-  status=$?
-  [[ "$status" == 2 ]] || exit "$status"
-  remote_git push origin "HEAD:refs/heads/$branch"
+# Let GitHub sign a single commit. Neither CI nor a contributor needs a signing key.
+# Pin the parent and check the server tree against the generated index, including on retries.
+ref="refs/heads/$branch"
+remote=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/$branch" \
+  --jq ".[] | select(.ref == \"$ref\") | .object.sha")
+if [[ -z "$remote" ]]; then
+  gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="$ref" -f sha="$main" --silent
+  remote="$main"
 fi
+if [[ "$remote" == "$main" ]]; then
+  node --input-type=module - "$branch" "$version" <<'JS' | gh api graphql --input - --silent
+import { execFileSync } from "node:child_process";
+const [branchName, version] = process.argv.slice(2);
+const { GITHUB_REPOSITORY, GITHUB_SHA, RELEASE_NAME } = process.env;
+const files = execFileSync("git", ["diff", "--cached", "--name-only", "-z"], { encoding: "utf8" });
+const additions = files.split("\0").filter(Boolean).map(path => ({
+  path, contents: execFileSync("git", ["show", ":" + path], { maxBuffer: 4194304 }).toString("base64")
+}));
+console.log(JSON.stringify({
+  query: "mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}",
+  variables: { input: {
+    branch: { repositoryNameWithOwner: GITHUB_REPOSITORY, branchName }, expectedHeadOid: GITHUB_SHA,
+    message: { headline: "Release " + RELEASE_NAME + " " + version }, fileChanges: { additions }
+  } }
+}));
+JS
+fi
+proof=$(gh api "repos/$GITHUB_REPOSITORY/commits/$branch" \
+  --jq 'select(.commit.verification.verified and (.parents | length == 1)) | .parents[0].sha + " " + .commit.tree.sha')
+[[ "$proof" == "$main $(git write-tree)" ]] || { echo "Signed candidate differs from preparation." >&2; exit 1; }
 
 pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --state open --json url --jq '.[0].url // empty')
 if [[ -z "$pr" ]]; then

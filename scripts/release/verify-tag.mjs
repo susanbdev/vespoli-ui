@@ -1,4 +1,4 @@
-import { resolveDistribution } from "./prepare.mjs";
+import { resolveDistTag, resolveDistribution } from "./prepare.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -7,7 +7,6 @@ import { parseArgs } from "node:util";
 
 const sha = /^[0-9a-f]{40}$/;
 const fingerprint = /^(?:[0-9A-F]{40}|[0-9A-F]{64})$/;
-const version = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 
 function requireEvidence(condition, message) {
   if (!condition) throw new Error(message);
@@ -73,7 +72,8 @@ export async function verifyTag(options, { cwd = process.cwd(), read = readGitHu
   const { repository, prefix, commit, publicKey, ciRunId, tagObject, version: releaseVersion } = options;
   const owner = options.fingerprint?.toUpperCase();
   requireEvidence(typeof repository === "string" && /^[a-z\d][a-z\d-]*\/[a-z\d][a-z\d_.-]*$/i.test(repository), "Expected an owner/repository name");
-  requireEvidence(typeof prefix === "string" && /^[a-z][a-z\d-]*$/.test(prefix) && version.test(releaseVersion), "Expected a tag prefix and version X.Y.Z");
+  resolveDistTag(releaseVersion);
+  requireEvidence(typeof prefix === "string" && /^[a-z][a-z\d-]*$/.test(prefix), "Expected a tag prefix and version X.Y.Z");
   requireEvidence(sha.test(commit) && (tagObject === undefined || sha.test(tagObject)), "Expected exact lowercase Git object SHAs");
   requireEvidence(typeof publicKey === "string" && publicKey.length > 0 && fingerprint.test(owner), "Expected an OpenPGP public certificate and full fingerprint");
   requireEvidence(/^[1-9]\d*$/.test(ciRunId) && Number.isSafeInteger(Number(ciRunId)), "Expected a positive CI run ID");

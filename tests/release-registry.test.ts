@@ -105,6 +105,26 @@ test("a conflicting version, URL, or downloaded archive is rejected", async () =
   }), /Downloaded npm archive differs/);
 });
 
+test("requires next and rejects latest for an authenticated prerelease", async () => {
+  const rc = "0.1.1-rc.1";
+  const url = tarball.replace(version, rc);
+  const proof = attestationsUrl.replace(version, rc);
+  function check(tags: Record<string, string>) {
+    return verifyRegistry({ ...request, version: rc, mode: "verify" }, {
+      fetchRegistry: serve(
+        [versionUrl.replace(version, rc), Response.json({ name, version: rc, dist: {
+          integrity, tarball: url, attestations: { url: proof, provenance: { predicateType } }
+        } })],
+        [url, new Response(archive)], [proof, Response.json({ attestations: [{ predicateType }] })],
+        [origin + "/@susanbdev%2fstate", Response.json({ name, "dist-tags": tags })]
+      ), delays: [], authenticate: async () => {}
+    });
+  }
+  assert.equal(await check({ next: rc }), "verified");
+  await assert.rejects(check({ next: rc, latest: rc }), /never be latest/);
+  await assert.rejects(check({ next: version }), /prerelease dist-tag/);
+});
+
 test("a published version with delayed provenance never becomes publishable", async () => {
   const fetchRegistry = serve(
     [versionUrl, manifest({ provenance: false })], [tarball, new Response(archive)],

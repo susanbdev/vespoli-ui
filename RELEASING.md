@@ -1,89 +1,92 @@
-# Vespoli UI distribution and owner checklist
+# Vespoli UI distribution
 
-There are two independent decisions. A public source repository can support
-provenance. Each npm version still needs release qualification and approval.
-Local development and signed private reviews can continue while either is held.
+## Install a private candidate
 
-## 1. Approving public source
+The first proposed distribution is **UI and State**. Each is independent.
+Install either archive or both alongside React. The existing seven build
+targets stay intact while their public boundaries are under review.
 
-Use only `susanbdev/vespoli-ui` (repository 1455515324, owner 355701240).
-Record the date, reviewer, current protected main SHA, rule and group IDs, and
-each result in the private decision record. Keep secret values and signed
-download URLs out of receipts. A missing view or insufficient permission is
-an unresolved check.
+Download the private CI artifact named for the selector and reviewed head.
+Use its signed source revision and compare the extracted tarball SHA-256
+with the independent release build before installing. For example, with
+the two accepted run IDs and their full commit IDs:
 
-### Exclude private runners before changing visibility
+```sh
+gh run download "$ui_run" -R susanbdev/vespoli-ui -n "ui-$ui_sha" -D candidate
+gh run download "$state_run" -R susanbdev/vespoli-ui -n "state-$state_sha" -D candidate
+shasum -a 256 candidate/*.tgz
+npm install --ignore-scripts ./candidate/susanbdev-ui-1.0.1-rc.1.tgz ./candidate/susanbdev-state-0.1.1-rc.1.tgz
+```
 
-- [ ] **Repository > Settings > Actions > Runners.** Inspect every available
-  runner, including offline ones. With its owner, retire or remove every
-  direct registration for this repository. Do not delete a shared runner.
-- [ ] **Organization > Settings > Actions > Runner groups.** Inspect Default
-  and every custom group, including empty groups, matching organization
-  policies and scale sets. For groups with private runners, use selected
-  repository access excluding this repository. Check broad grants, including
-  all private repositories while the source is still private. Disable public
-  repository access to private runners. A workflow allowlist alone cannot
-  establish exclusion.
-- [ ] **Enterprise > Settings > Policies > Actions** and the enterprise runner
-  group settings, where applicable. Have the enterprise owner check inherited
-  grants to this organization. Remove the repository's effective access at
-  the appropriate group boundary. Preserve access for unrelated repositories.
-  Confirm any organization policy restricting direct runner registration.
-- [ ] Return to the repository runner inventory and independently confirm
-  zero accessible private runners, including inherited and offline runners.
-  Record the effective scope of each group. All seven jobs currently select
-  GitHub-hosted Ubuntu. Passing jobs alone prove only what ran.
+Private CI retains the tested files for 14 days. This path requires no
+registry account or tag. The artifacts are for evaluation. Official release
+archives are always rebuilt and verified on the promoted commit.
 
-### Protect contributions and the disclosure boundary
+## Public surface under review
 
-- [ ] **Settings > Actions > General.** Require approval for all outside
-  collaborators' fork runs. Keep the default workflow token read-only.
-  Disable sending write tokens or secrets to fork pull requests. Keep actions
-  pinned to full commits. Confirm the ordinary PR workflow has no privileged
-  trigger, deployment or publish permission. Check organization secret,
-  variable, artifact and cache access before exposure.
-- [ ] **Settings > Rules > Rulesets** and **Branches**. Check the effective
-  branch rules including inherited rules for `main`. Require a PR, resolved
-  discussions, successful `verify`, `performance` and
-  `performance (candidate harness)` checks from GitHub Actions. Keep squash
-  integration, deletion and force-push protection, existing review counts
-  and independent technical review of both revisions. Check **General >
-  Pull Requests** for the merge method. Do not add a bypass.
-- [ ] Check the current tree, MIT and third-party notices, visible discussion
-  attachments, retained Actions logs and artifacts, and the effective Pages
-  destination and readers. Confirm private vulnerability reporting under
-  **Settings > Security**. Keep the private Pages workflow closed to public
-  dispatch. Approving source does not promote a site.
-- [ ] Obtain a separate owner decision for visibility. After any approved
-  transition, recheck the effective runner access, fork controls, rules,
-  environments, private reporting and Pages state before accepting outside
-  work. Stop if any control changed.
+| Current target | Existing functionality | Proposed distribution |
+| --- | --- | --- |
+| @susanbdev/ui | Native React primitives, CSS, SCSS, tokens, fonts, accessibility, transitions, canvas | Publish UI first. Preserve component and asset subpaths. |
+| @susanbdev/state | Scoped stores, selectors, SSR, atomic indexed records, readonly snapshots | Publish State independently. Preserve the optional records entry. |
+| @susanbdev/data | Typed fetch, retry, cancellation, validation hooks, queries, mutations, pagination, SSR | Keep the transport independent in a future API client. Isolate React and TanStack Query in optional adapters. |
+| @susanbdev/contracts | Schema and endpoint descriptions, validators, OpenAPI and generated bindings | Share a schema and validation entry with the client. Keep generation, AJV, formats, esbuild and optional type generation in build tooling. |
+| @susanbdev/lifecycle | Timers, operation outcomes, paint, motion and render measurements | Keep UI hooks with UI. Use generic timing as a basis for observability. |
+| @susanbdev/styled | Tokens, presets, style tags and global styles | Offer an optional UI subpath with static extraction. Preserve ordinary CSS use without a compiler. |
+| @susanbdev/styled-compiler | TypeScript extraction, Rust CSS and font tools, Vite and esbuild integrations | Keep an optional build-time compiler. Version its UI manifest compatibility explicitly. |
 
-## 2. Qualifying a distribution
+There are no package-to-package install edges or ordinary runtime dependencies
+between these seven manifests. Both proposed products need only the React
+peer (UI 18.3 or 19, State 18 or 19). For the existing tooling, test the
+compiler against the matching UI and styled sources because it embeds UI
+metadata and carries styled declarations. This is a build relationship.
+The other five names have no publication order requirement and remain held.
 
-The package selector equals the directory below `packages/`. Preserve
-subpaths when moving from the legacy names. Use no registry aliases.
-The root, documentation and fixture projects are private. The compiler bundles
-the UI style manifest. When UI styles change, qualify the matching compiler
-and UI together before authorizing their individual versions.
+Consolidate duplicate endpoint and validator shapes before moving client
+imports. Preserve the query cache adapter. Avoid charging a transport user
+for its React peers or a validator user for code generation. Browser routing,
+authentication, trace propagation, logging and exporters remain separate
+product gaps. HTTP route descriptions and credential callbacks cover only
+part of those needs. Changing entry points, peer requirements, static
+extraction imports or generated bindings would require a migration and
+consumer tests. No alias or package move is implied by this proposal.
 
-| Selector | Previous import | Distribution | Environment | Variable prefix |
-| --- | --- | --- | --- | --- |
-| state | @susanbdev/state | @susanbdev/state | npm-state | STATE |
-| ui | vespoli-ui | @susanbdev/ui | npm-ui | UI |
-| contracts | @vespoli/contracts | @susanbdev/contracts | npm-contracts | CONTRACTS |
-| data | @vespoli/data | @susanbdev/data | npm-data | DATA |
-| lifecycle | @vespoli/lifecycle | @susanbdev/lifecycle | npm-lifecycle | LIFECYCLE |
-| styled | @vespoli/styled | @susanbdev/styled | npm-styled | STYLED |
-| styled-compiler | @vespoli/styled-compiler | @susanbdev/styled-compiler | npm-styled-compiler | STYLED_COMPILER |
+## Public source and independent promotion
 
-For example, migrate `vespoli-ui/Button` to `@susanbdev/ui/Button` and
-`@vespoli/styled-compiler/vite` to `@susanbdev/styled-compiler/vite`.
-Use `npm ci --ignore-scripts`, `npm run build` and
-`node scripts/check-consumers.mjs` under the locked toolchain. For
-reproduction use a private outer directory with ordinary Git file modes
-inside (umask 0022). npm archives record those modes. Compare all seven
-SHA-256 values against an independent build and the exact CI job.
+Use the canonical repository only. Its owner must separately approve public
+visibility. The infrastructure owner prepares effective access through
+Bootstrap, including direct, inherited, offline and scale-set runner access.
+Require zero access to private runners, isolated fork contributions with
+read-only tokens and no secrets, and preserved check, review, discussion,
+deletion and force-push protections. A missing administrative view leaves
+that control unresolved. Preserve MIT and third-party notices, review
+externally visible attachments, logs and artifacts, and keep private Pages
+and publication disabled. Recheck effective controls after any transition.
+
+Use independent review and signing on the protected shadow. Promote the
+exact accepted single-parent object by authorized fast-forward. A squash-only
+main rule needs owner reconciliation before promotion. Never substitute a
+fresh merge commit, force push or bypass. Check the successful main push CI
+on the resulting SHA. Keep the release at the tip through verification and
+publication, so complete one package before promoting the next.
+
+## Consumer and stable qualification
+
+With Node 24 and the locked Rust toolchain, use ordinary Git file modes
+(umask 0022) in a private directory. Run the following from a clean checkout.
+
+```sh
+npm ci --ignore-scripts
+npm run build
+node scripts/check-consumers.mjs
+node scripts/check-consumers.mjs --core "$ui_tgz" "$state_tgz"
+```
+
+The first consumer run installs all seven packages, including the compiler.
+The second uses two reviewed archive paths and restricts the dependency
+lock to React, its renderer, types and TypeScript. Both exercise React 18
+and 19, subpaths, strict declarations, rendering and tree shaking. After
+publication, verify registry bytes, signatures and provenance first, then
+repeat with those downloaded archives and confirm exact registry installs.
 
 For stable UI acceptance, keep the [retained comparison](packages/docs/src/benchmarks/README.md)
 separate from fresh results. Preserve raw trials from `npm run bench:canvas -- --headed`
@@ -100,51 +103,63 @@ Track native assistive-technology interaction, human screen-reader speech
 and authorized hosted-edge checks separately. An automated accessibility
 score or local workerd run cannot supply the latter evidence.
 
-### Owner controls for each selected package
+## Release authorization
 
-- [ ] Confirm npm account recovery, 2FA, registration eligibility, package
-  write access and Trusted Publishing rights. Namespace ownership alone
-  cannot grant all these permissions. If a first registration needs owner
-  action, obtain a provenance-compatible decision before proceeding.
-- [ ] In the organization, require tag creation protection for precisely
-  `refs/tags/<selector>/v*` with no exclusions and only the
-  `OrganizationAdmin` always exception. Separately prevent update and deletion
-  with no bypass actors. The creation rule must contain only the creation
-  restriction. Keep both rules active and scoped to this repository.
-  Permit the `chore/release/<selector>-vX.Y.Z` preparation branch.
-- [ ] In **Settings > Environments** preconfigure the matching environment
-  with independent required review, prevent self-review, disable admin bypass
-  and permit only the explicit branch `main`. Under **Actions > Variables**
-  set the public OpenPGP certificate and fingerprint as `<PREFIX>_SIGNER_PUBLIC_KEY`
-  and `<PREFIX>_SIGNER_FINGERPRINT`. Leave `<PREFIX>_PUBLICATION_ENABLED` off.
-- [ ] Bind each npm Trusted Publisher to GitHub Actions, owner `susanbdev`,
-  repository `vespoli-ui`, file `publish-state.yml`, its exact environment
-  and Allow Publish. The filename stays fixed for State compatibility.
-  Time setup for the two-day initial binding window. Require GitHub-hosted
-  OIDC and npm provenance. Do not create static npm credentials.
+Use [one workflow](.github/workflows/publish-state.yml). Select a directory
+name. The environment is `npm-<selector>` and the variable prefix is the
+uppercase selector with hyphens replaced by underscores. The existing
+filename is part of the trusted identity.
 
-### One workflow, one selected package per run
+1. Prepare a signed private PR with one bump and release notes. The first
+   rc advances the development patch to rc.1, then increments the RC
+   number. Each RC uses the npm tag next. Only an explicit stable bump
+   removes the suffix. Ordinary stable patch, minor and major bumps keep
+   npm's default protections. A PR may use an ordinary branch name. A
+   reserved release name must match its content. Change only version,
+   changelog and the workspace lock version where applicable.
+2. After protected promotion and separate release-tag authorization, the
+   signer captures the active rules and signs the exact version and proof.
+   Protect `refs/tags/<selector>/v*` with organization creation restricted
+   to OrganizationAdmin and a separate immutable update and deletion rule
+   without bypass. Keep the matching signer certificate and fingerprint
+   pinned under the selector's SIGNER_PUBLIC_KEY and SIGNER_FINGERPRINT.
+   The selected environment requires independent approval, no self-review
+   or administrator bypass and only the explicit main branch.
+   With the promoted SHA, exact version and authorized signer, the State
+   tag procedure generalizes to each approved selector. Run only with
+   explicit authorization to create the immutable tag.
 
-Use the [manual workflow](.github/workflows/publish-state.yml) on protected
-main. Choose the same package for all three operations. The selector defaults
-to State. A second package requires its own release decision.
+   ```sh
+   proof=$(node scripts/release/check-rules.mjs snapshot susanbdev/vespoli-ui 1455515324 355701240 "$selector") &&
+   git -c gpg.format=openpgp tag -s -u "$signer_fingerprint" \
+     -m "@susanbdev/$selector $version" -m "$proof" "$selector/v$version" "$release_sha" &&
+   git push origin "refs/tags/$selector/v$version"
+   ```
 
-1. After authorization, `prepare` creates the version and changelog branch.
-   If Actions cannot open the PR, have the owner open it from that branch.
-   Keep workflow approval requirements intact and confirm all checks ran. Only
-   the selected workspace version may also change in the root lockfile.
-   State is independently built and has no workspace lock entry. Current
-   manifest versions identify development builds. Registry status is separate.
-2. Review the exact pair, merge through protection and verify push CI.
-   With separate signing authority, follow the [signed tag procedure](packages/state/README.md#run-a-release)
-   using the selected directory for the rules snapshot and tag prefix, its
-   package name in the annotation and its authorized signer. Keep the tag
-   immutable. Never use a State tag or proof for another selector.
-3. Run `verify` with the signed version and exact push run ID. Check the
-   reproduced archive, installed consumers, SHA-256 and SHA-512 integrity.
-   Keep main at the signed commit. Verification grants no publication right.
-4. Only with explicit final approval, enable the selected switch, dispatch
-   `publish` with identical inputs and obtain independent environment review.
-   Verify registry bytes, npm signatures and provenance for the same
-   repository, workflow, package and commit. Record the receipt and return
-   the switch to disabled through its owner.
+3. Keep PUBLICATION_ENABLED disabled until owner approval. The optional
+   verify operation exercises the same preflight as publish. Provide the
+   signed version. The workflow selects a unique successful exact push
+   automatically or accepts its explicit run ID and validates that run.
+   Publish independently rechecks authorization, digests and provenance.
+
+### Initial registration
+
+[npm trust](https://docs.npmjs.com/cli/v11/commands/npm-trust) requires
+an existing package, write access and account 2FA. For a new name
+[staging](https://docs.npmjs.com/staged-publishing) creates a public
+placeholder. This project excludes that path. An authenticated first
+publication of a real RC would require separate owner authorization,
+a compatible public CI OIDC provenance bundle and an approved authentication
+path. An interactive login alone cannot produce provenance. The workflow
+has no credential fallback. Leave publication blocked if the first write
+cannot meet these requirements.
+
+Only for an existing package with an approved imminent OIDC release, the
+owner can preview the native binding. The first successful publish must
+follow binding within two days. Use the exact selector and verify the
+result with npm trust list. Keep static publishing credentials out of CI.
+
+```sh
+npm trust github "@susanbdev/$selector" --repo susanbdev/vespoli-ui \
+  --file publish-state.yml --env "npm-$selector" --allow-publish --dry-run
+```

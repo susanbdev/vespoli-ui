@@ -63,7 +63,7 @@ Test the routing and hydration behavior of your framework separately.
 All public imports use the directory under the @susanbdev scope. Preserve
 subpaths when migrating, including Button, canvas, styles.css and records.
 An archive built here does not establish npm availability. See the
-[distribution contract and owner checklist](RELEASING.md).
+[distribution and release guide](RELEASING.md).
 [Build the docs](#documentation-site) to try eight recipes and browse component
 imports, CSS and props. See [contributing](CONTRIBUTING.md) for local tests,
 [security](SECURITY.md) for reporting and [notices](THIRD_PARTY.md) for licenses.

@@ -1,3 +1,4 @@
+import { resolveDistTag } from "./prepare.mjs";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
@@ -19,7 +20,10 @@ const env = Object.fromEntries(inherited.filter((key) => process.env[key] !== un
   .map((key) => [key, process.env[key]]));
 const result = spawnSync("npm", [
   "publish", archive, "--ignore-scripts", "--access", "public", "--provenance",
-  "--registry=https://registry.npmjs.org/", `--userconfig=${resolve("user.npmrc")}`,
+  "--registry=https://registry.npmjs.org/",
+  // Retain npm's default stable tag and its protection against publishing an older stable version.
+  ...(resolveDistTag(process.env.RELEASE_VERSION) === "next" ? ["--tag=next"] : []),
+  `--userconfig=${resolve("user.npmrc")}`,
   `--globalconfig=${resolve("global.npmrc")}`, `--cache=${resolve("cache")}`
 ], { env, stdio: "inherit" });
 if (result.error) throw result.error;
