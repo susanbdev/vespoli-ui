@@ -20,7 +20,7 @@ import {
 } from "./style-retention.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(THIS_DIR, "../../..");
+const REPO_ROOT = path.resolve(THIS_DIR, path.basename(THIS_DIR) === "dist" ? ".." : "../../..");
 const VIRTUAL_CSS_NS = "vespoli-styled-css";
 const MOD_CSS_PREFIX = "virtual:vui-mod-";
 

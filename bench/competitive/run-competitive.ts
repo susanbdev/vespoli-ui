@@ -95,8 +95,8 @@ function minifyCssSimple(cssText: string): string {
 function computeStats(samples: readonly number[]): TimingStats {
   const sorted = [...samples].sort((a, b) => a - b);
   const n = sorted.length;
-  const median = sorted[Math.floor(n / 2)] ?? 0;
-  const p95 = sorted[Math.min(n - 1, Math.floor(n * 0.95))] ?? 0;
+  const median = (sorted[Math.floor((n - 1) / 2)] + sorted[Math.floor(n / 2)]) / 2;
+  const p95 = sorted[Math.ceil(n * 0.95) - 1] ?? 0;
   const mean = sorted.reduce((acc, v) => acc + v, 0) / Math.max(1, n);
   const variance =
     sorted.reduce((acc, v) => acc + (v - mean) * (v - mean), 0) / Math.max(1, n);
@@ -173,9 +173,41 @@ async function bundleCodeSize(
   };
 }
 
+function measureServices(imports: string, control: string): Promise<TimingStats> {
+  return measureCompiledSsr(
+    `${imports}
+      const rows = Array.from({length: 200}, (_, i) => ({
+        id: i + 1, name: "service-" + (i + 1), status: i % 3 === 0 ? "paused" : "active"
+      }));
+      export function renderWorkload() {
+        return <table aria-label="Services"><tbody>
+          {rows.map(({id, name, status}) => <tr key={id}>
+            <td>{String(id)}</td><td>{name}</td><td>${control}</td>
+          </tr>)}
+        </tbody></table>;
+      }`,
+    COMP_DIR,
+    true
+  );
+}
+
+function verifyServices(html: string): void {
+  const rows = html.match(/<tr>.*?<\/tr>/gs) ?? [];
+  if (!html.includes('<table aria-label="Services">') || rows.length !== 200) throw new Error("SSR table mismatch");
+  for (const [i, row] of rows.entries()) {
+    const cells = row.match(/<td>.*?<\/td>/gs) ?? [];
+    const label = i % 3 === 0 ? "paused" : "active";
+    const control = cells[2]?.replace(/<style\b[^>]*>.*?<\/style>/gs, "") ?? "";
+    if (cells.length !== 3 || cells[0] !== `<td>${i + 1}</td>` || cells[1] !== `<td>service-${i + 1}</td>` ||
+        (control.match(/<button\b/g) ?? []).length !== 1 || !/<button\b[^>]* type="button"/.test(control) ||
+        control.replace(/<[^>]+>/g, "") !== label) throw new Error("SSR row mismatch " + i);
+  }
+}
+
 async function measureCompiledSsr(
   entryCode: string,
-  resolveDir: string
+  resolveDir: string,
+  services = false
 ): Promise<TimingStats> {
   const fullEntry = `
     import { renderToString } from "react-dom/server";
@@ -204,6 +236,7 @@ async function measureCompiledSsr(
   const url = `data:text/javascript;base64,${Buffer.from(entry.contents).toString("base64")}`;
   const mod = (await import(url)) as { renderOnce: () => string };
 
+  if (services) verifyServices(mod.renderOnce());
   for (let w = 0; w < 5; w += 1) mod.renderOnce();
   const samples: number[] = [];
   for (let i = 0; i < 30; i += 1) {
@@ -347,26 +380,7 @@ export async function runCompetitive() {
     REPO_ROOT,
     vuiSurfaceCssParts
   );
-  const vuiSsr = await measureCompiledSsr(
-    `import { Table, TableBody, TableRow, TableCell, Button } from "vespoli-ui";
-     const rows = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, name: "service-" + (i + 1), status: i % 3 === 0 ? "paused" : "active" }));
-     export function renderWorkload() {
-       return (
-         <Table aria-label="Services">
-           <TableBody>
-             {rows.map((r) => (
-               <TableRow key={r.id} selected={r.id === 1}>
-                 <TableCell>{String(r.id)}</TableCell>
-                 <TableCell>{r.name}</TableCell>
-                 <TableCell><Button compact>{r.status}</Button></TableCell>
-               </TableRow>
-             ))}
-           </TableBody>
-         </Table>
-       );
-     }`,
-    REPO_ROOT
-  );
+  const vuiSsr = await measureServices('import { Button } from "vespoli-ui/Button";', '<Button type="button">{status}</Button>');
   const vuiDom = measureDomMountAndUpdate((selected) =>
     createElement(
       vui.Table,
@@ -409,25 +423,7 @@ export async function runCompetitive() {
     COMP_DIR,
     rawBaselineSurfaceCss
   );
-  const rawSsr = await measureCompiledSsr(
-    `const rows = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, name: "service-" + (i + 1), status: i % 3 === 0 ? "paused" : "active" }));
-     export function renderWorkload() {
-       return (
-         <table className="raw-table" aria-label="Services">
-           <tbody>
-             {rows.map((r) => (
-               <tr key={r.id} data-selected={r.id === 1 ? "true" : undefined}>
-                 <td>{String(r.id)}</td>
-                 <td>{r.name}</td>
-                 <td><button type="button" className="raw-btn">{r.status}</button></td>
-               </tr>
-             ))}
-           </tbody>
-         </table>
-       );
-     }`,
-    COMP_DIR
-  );
+  const rawSsr = await measureServices('', '<button type="button" className="raw-btn">{status}</button>');
   const rawDom = measureDomMountAndUpdate((selected) =>
     createElement(
       "table",
@@ -482,26 +478,7 @@ export async function runCompetitive() {
     "",
     `import { css } from "@emotion/react"; import styled from "@emotion/styled"; export { css, styled };`
   );
-  const muiSsr = await measureCompiledSsr(
-    `import Button from "@mui/material/Button";
-     const rows = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, name: "service-" + (i + 1), status: i % 3 === 0 ? "paused" : "active" }));
-     export function renderWorkload() {
-       return (
-         <table>
-           <tbody>
-             {rows.map((r) => (
-               <tr key={r.id}>
-                 <td>{String(r.id)}</td>
-                 <td>{r.name}</td>
-                 <td><Button size="small" variant="contained">{r.status}</Button></td>
-               </tr>
-             ))}
-           </tbody>
-         </table>
-       );
-     }`,
-    COMP_DIR
-  );
+  const muiSsr = await measureServices('import Button from "@mui/material/Button";', '<Button type="button">{status}</Button>');
 
   // 4. Ant Design 6.7.2
   const antdSingle = await bundleCodeSize(
@@ -528,26 +505,7 @@ export async function runCompetitive() {
     "",
     `import { useStyleRegister } from "@ant-design/cssinjs"; export { useStyleRegister };`
   );
-  const antdSsr = await measureCompiledSsr(
-    `import Button from "antd/es/button";
-     const rows = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, name: "service-" + (i + 1), status: i % 3 === 0 ? "paused" : "active" }));
-     export function renderWorkload() {
-       return (
-         <table>
-           <tbody>
-             {rows.map((r) => (
-               <tr key={r.id}>
-                 <td>{String(r.id)}</td>
-                 <td>{r.name}</td>
-                 <td><Button size="small" type="primary">{r.status}</Button></td>
-               </tr>
-             ))}
-           </tbody>
-         </table>
-       );
-     }`,
-    COMP_DIR
-  );
+  const antdSsr = await measureServices('import Button from "antd/es/button";', '<Button htmlType="button">{status}</Button>');
 
   // 5. Bootstrap 5.3.9 (Monolithic CSS + React markup)
   const bootstrapSingle = await bundleCodeSize(
@@ -604,7 +562,7 @@ export async function runCompetitive() {
     COMP_DIR
   );
 
-  // 7. vanilla-extract 1.21.3 (Zero-runtime static CSS class map reference)
+  // 7. Handwritten static class model (legacy report ID retained)
   const veSingle = await bundleCodeSize(
     `const buttonCls = "ve_btn_1a2b"; export default () => <button type="button" className={buttonCls}>Save</button>;`,
     COMP_DIR,
@@ -659,7 +617,7 @@ export async function runCompetitive() {
       workloadParity: "equivalent-component-workload",
       cssScope: "granular-component-css",
       workloadDisclosure:
-        "Equivalent Button, Multi-Surface (Field/Input/Tabs/Table/Dialog), and 200-row <table> + <Button> SSR workloads using granular component JS + CSS. The aggregate styles.css is reported separately in fullAggregateCssGzipBytes.",
+        "Matched button and 200-row SSR. Multi-surface samples differ. Includes granular CSS. The aggregate styles.css is reported separately in fullAggregateCssGzipBytes.",
       stylingModel: "Static JS->SCSS/CSS extraction (0 B runtime engine)",
       singleButton: vuiSingle,
       multiSurface: vuiMulti,
@@ -692,7 +650,7 @@ export async function runCompetitive() {
       workloadParity: "equivalent-component-workload",
       cssScope: "runtime-css-in-js",
       workloadDisclosure:
-        "Equivalent Button, Multi-Surface (TextField/Tabs/Table/Dialog), and 200-row <table> + <Button> SSR workloads; styles generated at runtime via @emotion/react.",
+        "Matched button and 200-row SSR. Multi-surface samples differ. Uses styles generated at runtime via @emotion/react.",
       stylingModel: "Runtime CSS-in-JS (@emotion/react + @emotion/styled)",
       singleButton: muiSingle,
       multiSurface: muiMulti,
@@ -706,7 +664,7 @@ export async function runCompetitive() {
       workloadParity: "equivalent-component-workload",
       cssScope: "runtime-css-in-js",
       workloadDisclosure:
-        "Equivalent Button, Multi-Surface (Input/Tabs/Table/Modal), and 200-row <table> + <Button> SSR workloads; styles registered at runtime via @ant-design/cssinjs.",
+        "Matched button and 200-row SSR. Multi-surface samples differ. Uses styles registered at runtime via @ant-design/cssinjs.",
       stylingModel: "Runtime CSS-in-JS (@ant-design/cssinjs)",
       singleButton: antdSingle,
       multiSurface: antdMulti,
@@ -742,14 +700,14 @@ export async function runCompetitive() {
     },
     {
       id: "vanilla-extract",
-      label: "vanilla-extract (Static CSS Authoring Tool Only)",
-      version: compPkg.devDependencies["@vanilla-extract/css"] ?? "1.21.3",
+      label: "Static class model",
+      version: "model",
       category: "css-authoring-tool-only",
       workloadParity: "styling-engine-only-no-ui-components",
       cssScope: "atomic-or-static-authoring-css",
       workloadDisclosure:
-        "Build-time CSS authoring engine only (not a UI component library); ships zero accessible Dialog, Combobox, Table, or form primitives.",
-      stylingModel: "Build-time .css.ts static extraction (0 B runtime)",
+        "Handwritten class map. No vanilla-extract compiler was used.",
+      stylingModel: "Handwritten static CSS",
       singleButton: veSingle,
       multiSurface: veMulti
     },

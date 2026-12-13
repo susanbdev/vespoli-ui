@@ -1,22 +1,50 @@
-let canvas;
-let color;
+import { decimateMinMax, interpolateColumns } from "vespoli-ui/canvas";
+
+let context;
+let previous;
+let frame;
+let image;
+let pixels;
+let ink;
 self.addEventListener("message", ({ data }) => {
   if (data.type === "init") {
-    canvas = data.canvas;
-    color = data.palette.accent;
+    context = data.canvas.getContext("2d");
+    context.fillStyle = data.palette.accent;
+    context.fillRect(0, 0, 1, 1);
+    ink = new Uint32Array(context.getImageData(0, 0, 1, 1).data.buffer)[0];
+    image = context.createImageData(data.canvas.width, data.canvas.height);
+    pixels = new Uint32Array(image.data.buffer);
     return;
   }
-  if (data.type !== "data" || !canvas || !data.samples.length) return;
-  const context = canvas.getContext("2d");
-  if (!context) return;
-  const { width, height } = canvas;
-  context.clearRect(0, 0, width, height);
-  context.strokeStyle = color;
-  context.beginPath();
-  context.moveTo(0, height * (1 - data.samples[0] / 100));
-  for (let column = 1; column < width; column += 1) {
-    const sample = data.samples[Math.floor(column * data.samples.length / width)];
-    context.lineTo(column, height * (1 - sample / 100));
+  if (data.type !== "data" || !context || !data.samples.length) return;
+  const { width, height } = context.canvas;
+  const next = decimateMinMax(data.samples, width);
+  const current = new Float32Array(next.length);
+  const from = previous ?? next;
+  if (frame !== undefined) cancelAnimationFrame(frame);
+  const times = [];
+  function draw(time) {
+    times.push(time);
+    const progress = previous ? Math.min(1, (time - times[0]) / 120) : 1;
+    interpolateColumns(from, next, progress, current);
+    pixels.fill(0);
+    for (let x = 0; x < width; x += 1) {
+      const top = (100 - current[x * 2 + 1]) * height / 100;
+      const bottom = (100 - current[x * 2]) * height / 100;
+      const start = Math.max(0, Math.min(height - 1, Math.floor(top)));
+      const end = Math.min(height, Math.max(start + 1, Math.ceil(bottom)));
+      for (let y = start; y < end; y++) pixels[y * width + x] = ink;
+    }
+    context.putImageData(image, 0, 0);
+    if (progress < 1) frame = requestAnimationFrame(draw);
+    else {
+      frame = undefined;
+      previous = next;
+      self.postMessage({ type: "complete", points: data.samples.length, times });
+    }
   }
-  context.stroke();
+  if (!previous || data.reducedMotion || typeof requestAnimationFrame !== "function") {
+    previous = undefined;
+    draw(performance.now());
+  } else frame = requestAnimationFrame(draw);
 });

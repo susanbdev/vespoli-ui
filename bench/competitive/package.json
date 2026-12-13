@@ -2,6 +2,7 @@
   "name": "vespoli-ui-competitive-bench",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "devDependencies": {
     "@emotion/react": "11.14.0",
@@ -10,7 +11,6 @@
     "@radix-ui/react-dialog": "1.3.1",
     "@radix-ui/react-tabs": "1.2.1",
     "@stylexjs/stylex": "0.19.2",
-    "@vanilla-extract/css": "1.21.3",
     "antd": "6.7.2",
     "bootstrap": "5.3.9",
     "esbuild": "0.28.2",

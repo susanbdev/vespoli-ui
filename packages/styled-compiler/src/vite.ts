@@ -19,7 +19,7 @@ import {
 } from "./style-retention.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(THIS_DIR, "../../..");
+const REPO_ROOT = path.resolve(THIS_DIR, path.basename(THIS_DIR) === "dist" ? ".." : "../../..");
 
 export interface VitePluginOptions {
   readonly overrides?: Readonly<Record<string, string>>;

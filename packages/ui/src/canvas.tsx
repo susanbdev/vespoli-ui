@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+"use client";
+
+import * as React from "react";
 import type { ComponentPropsWithRef, Ref } from "react";
 import { styled, t } from "@vespoli/styled";
 
@@ -353,7 +355,7 @@ export function CanvasStage({
 }: CanvasStageProps) {
   let canvasNode: HTMLCanvasElement | null = null;
 
-  useEffect(() => {
+  React.useEffect(() => {
     const node = canvasNode;
     if (!node) return;
     const channel = connectCanvas(node, {
@@ -409,7 +411,7 @@ export function RangeBar({
 }: RangeBarProps) {
   let canvasNode: HTMLCanvasElement | null = null;
 
-  useEffect(() => {
+  React.useEffect(() => {
     const node = canvasNode;
     if (!node || !buffer) return;
     const channel = connectCanvas(node, { buffer, mode: "range" });
@@ -465,7 +467,7 @@ export function HeatmapCanvas({
 }: HeatmapCanvasProps) {
   let canvasNode: HTMLCanvasElement | null = null;
 
-  useEffect(() => {
+  React.useEffect(() => {
     const node = canvasNode;
     if (!node) return;
     const channel = connectCanvas(node, {

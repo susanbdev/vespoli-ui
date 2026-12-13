@@ -1,6 +1,7 @@
 {
   "name": "vui-browser-compat",
   "private": true,
+  "license": "MIT",
   "dependencies": {
     "preact": "10.29.0"
   }

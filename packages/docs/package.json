@@ -9,5 +9,6 @@
     ".": "./src/index.ts",
     "./showcase": "./src/showcase.tsx",
     "./edge-ssr": "./src/edge-ssr.tsx"
-  }
+  },
+  "license": "MIT"
 }

@@ -5,32 +5,37 @@
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",
-  "types": "./src/index.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
+      "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
     "./client": {
-      "types": "./src/client.ts",
+      "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
     },
     "./query": {
-      "types": "./src/query.ts",
+      "types": "./dist/query.d.ts",
       "default": "./dist/query.js"
     },
     "./ssr": {
-      "types": "./src/ssr.ts",
+      "types": "./dist/ssr.d.ts",
       "default": "./dist/ssr.js"
     },
     "./manifest.json": "./dist/manifest.json"
   },
   "files": [
-    "dist",
-    "src"
+    "dist"
   ],
   "peerDependencies": {
     "@tanstack/react-query": "^5.0.0",
     "react": "^18.3.0 || ^19.0.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/susanbdev/vespoli-ui.git",
+    "directory": "packages/data"
   }
 }

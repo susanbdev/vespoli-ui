@@ -6,7 +6,7 @@ import path from "node:path";
 import type { FontManifestDoc } from "../packages/styled-compiler/src/manifests.ts";
 
 const requireFont = createRequire(import.meta.url);
-const glyphLicense = "LicenseRef-susanbdev-Personal-Non-Commercial-1.0";
+const glyphLicense = "MIT";
 const noticeFile = "fonts/COPYRIGHT.txt";
 const proseFonts = [
   ["instrument-sans", "Instrument Sans"],
@@ -29,7 +29,7 @@ export function verifyArchiveLicenses(root: string, uiArchive: string, lifecycle
   for (const [name, read] of [["vespoli-ui", ui], ["@vespoli/lifecycle", lifecycle]] as const) {
     const metadata = JSON.parse(read("package.json").toString("utf8"));
     assert.equal(metadata.name, name);
-    assert.equal(metadata.license, "SEE LICENSE IN LICENSE", `${name} must declare its bundled LICENSE`);
+    assert.equal(metadata.license, "MIT", `${name} must declare its bundled LICENSE`);
     assert.ok(read("LICENSE").equals(canonicalLicense), `${name} LICENSE differs from the repository LICENSE`);
   }
 

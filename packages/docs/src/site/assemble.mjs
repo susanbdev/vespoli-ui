@@ -44,10 +44,20 @@ export function assembleSite(root, write) {
     write(path + "index.html", renderPage({ title, prefix: "../".repeat(path.split("/").length - 1), section, children, scripts }));
 
   for (const asset of assets) write(asset, docsRead(`site/${asset}`));
+  write("fonts/COPYRIGHT.txt", read("dist/fonts/COPYRIGHT.txt"));
+  write("THIRD_PARTY.md", read("THIRD_PARTY.md"));
   for (const name of references) write(`reference/${name}.md`, docsRead(`reference/${name}.md`));
   page("", "Build interfaces with Vespoli UI", "", [
     paragraph("Compose stateless React primitives with semantic HTML, static styles, and a strict content security policy."),
-    heading("Get started"), block(imports(json("manifests/Button.json"))),
+    heading("Render a button"),
+    paragraph("Use React 18.3 or 19 with the compiled package. Load the shared stylesheet once in your application entry."),
+    block('import "vespoli-ui/styles.css";\nimport { Button } from "vespoli-ui";\n\nexport function Save() {\n  return <Button type="submit">Save changes</Button>;\n}'),
+    heading("Choose styles for a smaller build"),
+    paragraph("For component-level CSS, replace the shared stylesheet with the complete dependency list from each component page. Keep these imports in order."),
+    block(imports(json("manifests/Button.json"))),
+    heading("Build a working screen"),
+    paragraph("Start with the account settings form for labels, validation and focus. Use the dashboard to see table updates and the telemetry example for a canvas worker."),
+    paragraph(link("cookbook/account-settings-form/", "Try the account settings form")),
     paragraph(link("components/", `Browse all ${names.length} components`)),
     paragraph(link("cookbook/", "Explore working recipes"))
   ]);
@@ -55,6 +65,8 @@ export function assembleSite(root, write) {
   page("foundations/", "Foundations", "foundations/", [
     paragraph("Use design tokens and the 12-column grid to compose consistent layouts. Use lifecycle primitives to coordinate pending, reveal, and recovery states."),
     list([link("../reference/tokens.md", "Generated design tokens"),
+      link("../fonts/COPYRIGHT.txt", "Font licenses and attribution"),
+      link("../THIRD_PARTY.md", "Third-party notices"),
       link("../reference/lifecycle.md", "Generated lifecycle and motion reference"),
       link("../cookbook/editorial-typography/", "Responsive layout and typography recipe")])
   ]);
@@ -87,7 +99,8 @@ export function assembleSite(root, write) {
   }
   write("cookbook/examples.tsx", read("packages/docs/src/examples.tsx"));
   write("cookbook/canvas.mjs", docsRead("site/canvas.mjs"));
-  for (const name of ["account.mjs", "canvas-worker.mjs", "dashboard.mjs"]) {
+  write("cookbook/canvas-worker.mjs", docsRead("site/canvas-worker.mjs"));
+  for (const name of ["account.mjs", "dashboard.mjs"]) {
     write(`cookbook/${name}`, read(`packages/docs/src/site/${name}`));
   }
   for (const name of names) {

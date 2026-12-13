@@ -4,7 +4,6 @@ import AjvModule from "ajv";
 import standaloneCodeModule from "ajv/dist/standalone/index.js";
 import addFormatsModule from "ajv-formats";
 import * as esbuild from "esbuild";
-import openapiTS, { astToString } from "openapi-typescript";
 import {
   computeContractDigest,
   sha256Hex,
@@ -478,6 +477,7 @@ export function generateTypeScriptBindings(doc: OpenApiDocument): string {
 export async function verifyWithOpenApiTypescript(
   doc: OpenApiDocument
 ): Promise<{ readonly verified: true; readonly astNodeCount: number; readonly outputPreviewLength: number }> {
+  const { default: openapiTS, astToString } = await import("openapi-typescript");
   const ast = await openapiTS(doc as unknown as Parameters<typeof openapiTS>[0]);
   const printed = astToString(ast);
   if (!printed.includes("paths")) {

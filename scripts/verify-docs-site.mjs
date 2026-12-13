@@ -4,11 +4,12 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
 import { chromium } from "playwright";
+import { verifyZoom, verifyLighthouse } from "../tests/browser/quality/site.mjs";
 import { checkedPath } from "../packages/docs/src/benchmarks/io.mjs";
 
 const media = new Map([
   ["html", "text/html; charset=utf-8"], ["css", "text/css"], ["woff2", "font/woff2"],
-  ["md", "text/plain"], ["tsx", "text/plain"], ["mjs", "text/javascript"], ["js", "text/javascript"], ["json", "application/json"]
+  ["txt", "text/plain"], ["md", "text/plain"], ["tsx", "text/plain"], ["mjs", "text/javascript"], ["js", "text/javascript"], ["json", "application/json"]
 ]);
 
 async function auditAccessibility() {
@@ -125,6 +126,8 @@ export async function verifySite(directory) {
     }
     assert.deepEqual(errors, []);
     console.log(`Static site validated in Chromium: ${routes.length} HTML routes.`);
+    await verifyZoom(executablePath, origin, routes);
+    if (process.env.VUI_LIGHTHOUSE === "1") await verifyLighthouse(executablePath, origin, routes);
   } finally {
     try {
       await browser?.close();

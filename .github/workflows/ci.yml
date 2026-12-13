@@ -21,8 +21,8 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -61,6 +61,9 @@ jobs:
           if test -n "$HEAD_BRANCH"; then branch=(--branch "$HEAD_BRANCH"); fi
           node "$validator" check --package state --base "$BASE_SHA" --head "$HEAD_SHA" "${branch[@]}"
 
+      - name: Verify dependency integrity and current npm advisories
+        run: node scripts/check-dependencies.mjs --advisories
+
       - name: Install locked workspace dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
 
@@ -69,11 +72,20 @@ jobs:
           CARGO_BUILD_JOBS: "1"
         run: sh ./scripts/check
 
+      - name: Verify release archives in React 18 and 19 consumers
+        run: node scripts/check-consumers.mjs
+
+      - name: Verify Firefox and WebKit with the locked Playwright build
+        run: |
+          npm exec --offline -- playwright install --with-deps firefox webkit
+          node tests/browser/run-browser-tests.ts --require-secondary
+
       - name: Build and validate the complete documentation site
         if: github.event_name == 'pull_request'
         run: |
           npm ci --prefix bench/competitive --ignore-scripts --no-audit --no-fund
-          npm run docs:site
+          npm ci --prefix tests/browser/quality --ignore-scripts --no-audit --no-fund
+          VUI_LIGHTHOUSE=1 npm run docs:site
 
       - name: Verify the deployed Preact compatibility aliases
         run: |
@@ -85,7 +97,7 @@ jobs:
   performance:
     if: github.event_name == 'pull_request'
     name: ${{ matrix.label }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       GIT_NO_REPLACE_OBJECTS: "1"
@@ -177,13 +189,11 @@ jobs:
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
       inputs.pages_access_verified && inputs.pages_reviewed_sha == github.sha &&
       github.repository == 'susanbdev/vespoli-ui' &&
-      vars.VUI_DOCS_PAGES_URL != '' &&
-      vars.VUI_DOCS_BUILD_RUNNER != '' && vars.VUI_DOCS_DEPLOY_RUNNER != '' &&
-      vars.VUI_DOCS_BUILD_RUNNER != vars.VUI_DOCS_DEPLOY_RUNNER
+      github.event.repository.private && vars.VUI_DOCS_PAGES_URL != ''
     needs: verify
     env:
       GIT_NO_REPLACE_OBJECTS: "1"
-    runs-on: [self-hosted, linux, x64, "${{ vars.VUI_DOCS_BUILD_RUNNER }}"]
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -204,6 +214,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Install the pinned Pages toolchain
+        run: |
+          sh scripts/install-node "$RUNNER_TEMP/vui-node"
+          echo "$RUNNER_TEMP/vui-node/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.100.1 --profile minimal
+          echo 'RUSTUP_TOOLCHAIN=1.100.1' >> "$GITHUB_ENV"
       - name: Verify local toolchain and source
         run: |
           test "$(git rev-parse --verify HEAD)" = "$GITHUB_SHA"
@@ -236,7 +252,7 @@ jobs:
 
   docs_deploy:
     needs: docs_build
-    runs-on: [self-hosted, linux, x64, "${{ vars.VUI_DOCS_DEPLOY_RUNNER }}"]
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
       group: vui-private-pages

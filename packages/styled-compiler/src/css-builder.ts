@@ -21,9 +21,17 @@ import type {
 export type { ComponentManifestEntry, ManifestDoc };
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(THIS_DIR, "../../..");
+const REPO_ROOT = path.resolve(THIS_DIR, path.basename(THIS_DIR) === "dist" ? ".." : "../../..");
 
 export function ensureRustCompiler(): string {
+  if (path.basename(THIS_DIR) === "dist") {
+    const target = path.resolve("target/vui-compiler");
+    execFileSync("cargo", ["build", "--locked", "--offline", "--manifest-path",
+      path.join(THIS_DIR, "native/Cargo.toml"), "--target-dir", target, "-p", "compiler"], {
+      cwd: THIS_DIR, env: { ...process.env, CARGO_BUILD_JOBS: "1" }
+    });
+    return path.join(target, "debug", "vui-compile");
+  }
   const debugBin = path.join(REPO_ROOT, "target", "debug", "vui-compile");
   const rustSrcDir = path.join(REPO_ROOT, "crates", "compiler", "src");
   let needsBuild = !fs.existsSync(debugBin);

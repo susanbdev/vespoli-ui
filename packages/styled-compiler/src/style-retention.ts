@@ -5,7 +5,7 @@ import ts from "typescript";
 import type { ComponentManifestEntry, ManifestDoc } from "./manifests.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT_REPO_ROOT = path.resolve(THIS_DIR, "../../..");
+const DEFAULT_REPO_ROOT = path.resolve(THIS_DIR, path.basename(THIS_DIR) === "dist" ? ".." : "../../..");
 
 export const FOUNDATION_ORDER = [
   "reset",

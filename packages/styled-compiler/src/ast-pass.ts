@@ -2317,5 +2317,7 @@ function finalizeEsmImports(jsCode: string): string {
       ? `import { ${runtimeSpecs.join(", ")} } from "react/jsx-runtime";\n`
       : "";
 
-  return (header + rewrittenImports).trim() + "\n";
+  // A component boundary directive must precede the injected JSX runtime.
+  const directive = rewrittenImports.match(/^["']use client["'];?(?:\n|$)/)?.[0] ?? "";
+  return (directive + header + rewrittenImports.slice(directive.length)).trim() + "\n";
 }
