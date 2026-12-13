@@ -118,22 +118,25 @@ export async function verifySite(directory) {
     await page.locator("#account-consent").check();
     await page.getByRole("button", { name: "Save changes" }).click();
     assert.match(await page.locator("#account-status").textContent(), /sharing enabled/);
-    await page.goto(origin + "/docs/");
-    await page.getByRole("navigation", { name: "Documentation" }).getByRole("link", { name: "Benchmarks" }).click();
-    await page.waitForURL(origin + "/docs/benchmarks/", { waitUntil: "load" });
-    // Let the cross-document navigation finish before starting a download.
-    await page.evaluate(() => document.activeViewTransition?.finished);
-    assert.equal(page.url(), origin + "/docs/benchmarks/");
-    const [download] = await Promise.all([
-      page.waitForEvent("download"),
-      page.getByRole("link", { name: "Download the retained results and browser samples" }).click()
-    ]);
-    assert.equal(download.suggestedFilename(), "qualification.json");
-    const chunks = [];
-    for await (const chunk of await download.createReadStream()) chunks.push(chunk);
-    assert.ok(Buffer.concat(chunks).equals(files.get("/docs/benchmarks/qualification.json")));
-    await page.locator("#framework-query").fill("vui-no-matching-implementation");
-    assert.match(await page.locator("#framework-count").textContent(), /^0 of [0-9]+ implementations$/);
+    for (const reducedMotion of ["reduce", "no-preference"]) {
+      await page.emulateMedia({ reducedMotion });
+      await page.goto(origin + "/docs/");
+      await page.getByRole("navigation", { name: "Documentation" }).getByRole("link", { name: "Benchmarks" }).click();
+      await page.waitForURL(origin + "/docs/benchmarks/", { waitUntil: "load" });
+      assert.equal(page.url(), origin + "/docs/benchmarks/");
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByRole("link", { name: "Download the retained results and browser samples" }).click()
+      ]);
+      assert.equal(download.suggestedFilename(), "qualification.json");
+      const chunks = [];
+      for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+      assert.ok(Buffer.concat(chunks).equals(files.get("/docs/benchmarks/qualification.json")));
+      await page.locator("#framework-query").fill("vui-no-matching-implementation");
+      assert.match(await page.locator("#framework-count").textContent(), /^0 of [0-9]+ implementations$/);
+      assert.deepEqual(errors, [], "Benchmark navigation with motion preference " + reducedMotion);
+    }
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const path of ["/docs/", "/docs/components/", "/docs/foundations/", "/docs/cookbook/", "/docs/benchmarks/", "/docs/architecture/"]) {
       await page.goto(origin + path);
