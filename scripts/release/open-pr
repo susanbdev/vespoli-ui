@@ -4,11 +4,11 @@ set -euo pipefail
 [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
 main=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq 'select(.protected == true) | .commit.sha')
 [[ "$main" == "$GITHUB_SHA" ]] || { echo 'Dispatch from the current protected main branch.' >&2; exit 1; }
-[[ -n "$RELEASE_NOTES" ]] || { echo 'Release notes are required.' >&2; exit 1; }
+[[ "$RELEASE_PACKAGE" == state || "$RELEASE_PACKAGE" == ui ]]
 scratch=$(mktemp -d "$RUNNER_TEMP/release-pr.XXXXXX")
-printf '%s\n' "$RELEASE_NOTES" > "$scratch/notes"
 node scripts/release/prepare.mjs prepare --package "$RELEASE_PACKAGE" --base "$main" \
-  --bump "$RELEASE_BUMP" --notes-file "$scratch/notes" > "$scratch/plan.json"
+  --bump "$RELEASE_BUMP" > "$scratch/plan.json"
+RELEASE_BUMP=$(node -p 'require(process.argv[1]).bump' "$scratch/plan.json")
 branch=$(node -p 'require(process.argv[1]).branch' "$scratch/plan.json")
 version=$(node -p 'require(process.argv[1]).version' "$scratch/plan.json")
 [[ "$branch" == "chore/release/$RELEASE_PACKAGE-v$version" ]]

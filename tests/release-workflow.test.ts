@@ -6,15 +6,10 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { hashArchive, verifyArchive } from "../scripts/release/archive.mjs";
-import { resolveRun, verifyPublicationPolicy } from "../scripts/release/authorize.mjs";
+import { resolveRun, verifyPublishedRelease } from "../scripts/release/authorize.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const repository = "susanbdev/vespoli-ui";
-const settings = { enabled: "true", repository, repositoryId: "1455515324", environment: "npm-state" };
-const repositoryPath = `repos/${repository}`;
-const environmentPath = `${repositoryPath}/environments/npm-state`;
-const policiesPath = `${environmentPath}/deployment-branch-policies?per_page=100`;
-
 function withReleaseFiles(callback: (directory: string) => void) {
   const parent = join(root, "dist");
   mkdirSync(parent, { recursive: true });
@@ -39,27 +34,31 @@ test("automatically selects one exact push and pins the run through approval", (
   assert.throws(() => resolveRun(repository, "b".repeat(40), "", () => page), /Unexpected/);
 });
 
-test("live approval requires an eligible source and a protected deployment environment", () => {
-  const responses = {
-    [repositoryPath]: { id: 1455515324, full_name: repository, default_branch: "main", private: false, visibility: "public" },
-    [environmentPath]: {
-      name: "npm-state", can_admins_bypass: false,
-      protection_rules: [{ type: "required_reviewers", prevent_self_review: true, reviewers: [{ type: "User", id: 1 }] }],
-      deployment_branch_policy: { protected_branches: false, custom_branch_policies: true }
-    },
-    [policiesPath]: { total_count: 1, branch_policies: [{ type: "branch", name: "main" }] }
-  };
-  const read = (path: string) => responses[path as keyof typeof responses];
-  assert.doesNotThrow(() => verifyPublicationPolicy(settings, read));
-  assert.throws(() => verifyPublicationPolicy({ ...settings, enabled: "" }, read), /operator/);
-  assert.throws(() => verifyPublicationPolicy(settings, (path) =>
-    path === repositoryPath ? { ...responses[repositoryPath], private: true, visibility: "private" } : read(path)), /public source/);
-  assert.throws(() => verifyPublicationPolicy(settings, (path) =>
-    path === environmentPath ? { ...responses[environmentPath], can_admins_bypass: true } : read(path)), /administrator bypass/);
-  assert.throws(() => verifyPublicationPolicy(settings, (path) =>
-    path === environmentPath ? { ...responses[environmentPath], protection_rules: [] } : read(path)), /independent reviewer/);
-  assert.throws(() => verifyPublicationPolicy(settings, (path) =>
-    path === policiesPath ? { total_count: 1, branch_policies: [{ type: "tag", name: "main" }] } : read(path)), /main branch/);
+test("only the live published release can identify a single package, version, tag and source", () => {
+  for (const [id, version, prerelease] of [["state", "0.1.1-rc.1", true], ["ui", "1.0.1", false]] as const) {
+    const tag = id + "/v" + version;
+    const ref = "refs/tags/" + tag;
+    const release = { id: 17, tag_name: tag, draft: false, published_at: "2026-12-13", prerelease };
+    const source = { id: 1455515324, owner: { id: 355701240 }, full_name: repository, default_branch: "main",
+      private: false, visibility: "public" };
+    const env = {
+      GITHUB_EVENT_NAME: "release", RELEASE_ACTION: "published", RELEASE_ID: "17",
+      RELEASE_TAG: tag, RELEASE_PRERELEASE: String(prerelease), GITHUB_REF: ref, GITHUB_REPOSITORY: repository,
+      GITHUB_SHA: "a".repeat(40), GITHUB_WORKFLOW_SHA: "a".repeat(40),
+      GITHUB_WORKFLOW_REF: repository + "/" + releaseWorkflow + "@" + ref,
+      RELEASE_PACKAGE: id, RELEASE_VERSION: version, RELEASE_NAME: "@susanbdev/" + id
+    };
+    const read = (path: string) => path === "repos/" + repository ? source : release;
+    assert.doesNotThrow(() => verifyPublishedRelease(env, read));
+    for (const changes of [
+      { GITHUB_EVENT_NAME: "workflow_dispatch" }, { RELEASE_ACTION: "edited" }, { RELEASE_ID: "18" },
+      { RELEASE_TAG: "data/v1.0.1" }, { RELEASE_TAG: tag + "\n" }, { RELEASE_PRERELEASE: String(!prerelease) },
+      { RELEASE_PACKAGE: id === "ui" ? "state" : "ui" }, { RELEASE_VERSION: "1.1.1" },
+      { GITHUB_REF: "refs/heads/main" }, { GITHUB_WORKFLOW_SHA: "b".repeat(40) }
+    ]) assert.throws(() => verifyPublishedRelease({ ...env, ...changes }, read));
+    assert.throws(() => verifyPublishedRelease(env, path => ({ ...read(path), draft: true })), /published event/);
+    assert.throws(() => verifyPublishedRelease(env, path => ({ ...read(path), private: true })), /public canonical/);
+  }
 });
 
 test("either artifact digest changing blocks publication", () => {
@@ -75,17 +74,19 @@ test("either artifact digest changing blocks publication", () => {
   });
 });
 
-test("one workflow binds each public package to its own signed release controls", () => {
+test("only UI and State publication is enabled and isolated from preparation", () => {
   const workflow = readFileSync(join(root, releaseWorkflow), "utf8");
   const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
-  assert.ok(workflow.includes("options: [" + packageIds.join(", ") + "]"));
+  assert.ok(workflow.includes("options: [ui, state]"));
+  assert.ok(workflow.includes("types: [published]"));
+  assert.ok(workflow.includes("github.event_name == 'release'"));
+  assert.doesNotMatch(workflow, /environment:|PUBLICATION_ENABLED|SIGNER_|npm_token/i);
   assert.ok(ci.includes("for (const packageId of packageIds)"));
   assert.ok(ci.includes("github.event.repository.private && github.event.pull_request.head.repo.id == github.event.repository.id"));
   assert.ok(ci.includes("steps.classify.outputs.candidate"));
   assert.ok(workflow.includes("needs.artifact.outputs.ci-run"));
-  assert.ok(workflow.includes("environment: npm-${{ inputs.package }}"));
-  assert.ok(workflow.includes("RELEASE_NAME: '@susanbdev/${{ inputs.package }}'"));
-  assert.equal(new Set(packageIds.map(id => resolveDistribution(id).variable)).size, 7);
+  // ID downloads otherwise introduce an artifact-name directory above package.tgz.
+  assert.match(workflow, /artifact-ids: \x24\{\{ needs\.artifact\.outputs\.id \}\}\s+merge-multiple: true\s+path: \x24\{\{ runner\.temp \}\}\/vui-release\/artifact\n/);
   for (const id of packageIds) {
     const target = resolveDistribution(id);
     const manifest = JSON.parse(readFileSync(join(root, target.directory, "package.json"), "utf8"));
@@ -95,11 +96,9 @@ test("one workflow binds each public package to its own signed release controls"
     assert.equal(manifest.repository.directory, target.directory);
     assert.equal(manifest.repository.url, "git+https://github.com/" + repository + ".git");
     assert.deepEqual(manifest.publishConfig, { access: "public", registry: "https://registry.npmjs.org/" });
-    assert.equal(target.environment, "npm-" + id);
     assert.ok(readFileSync(join(root, target.directory, "CHANGELOG.md"), "utf8")
       .startsWith("# Changelog\n\n## [" + manifest.version + "]\n"));
   }
-  assert.equal(resolveDistribution("styled-compiler").variable, "STYLED_COMPILER");
   for (const id of ["docs", "../state", "STATE", "ui\n", ""]) assert.throws(() => resolveDistribution(id));
 });
 
@@ -148,6 +147,9 @@ case "${"$"}{1##*/}" in
   registry.mjs)
     printf '%s\\n' "$2" >> "$EVENT_LOG"
     test -z "${"$"}{ACTIONS_ID_TOKEN_REQUEST_URL:-}${"$"}{GH_TOKEN:-}"
+    if [[ "$2" == registration ]]; then
+      if [[ "${"$"}{CASE:-}" == initial ]]; then echo unregistered; else echo registered; fi
+    fi
     if [[ "$2" == preflight ]]; then
       if [[ "${"$"}{CASE:-}" == already-published ]]; then echo verified; else echo absent; fi
       if [[ "${"$"}{CASE:-}" == preflight-error ]]; then exit 1; fi
@@ -175,13 +177,14 @@ test "$(cat "$PWD/../../case")" != write-error
 
     function run(scenario: string) {
       const scratch = mkdtempSync(join(directory, "run-"));
-      mkdirSync(join(scratch, "vui-release"));
+      mkdirSync(join(scratch, "vui-release", "artifact"), { recursive: true });
+      writeFileSync(join(scratch, "vui-release", "artifact", "package.tgz"), "fixture");
       const log = join(scratch, "events");
       writeFileSync(log, "");
       writeFileSync(join(scratch, "case"), scenario);
       const executed = spawnSync("bash", ["scripts/release/publish"], {
         cwd: root, encoding: "utf8", env: {
-          PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: scratch, EVENT_LOG: log, CASE: scenario,
+          PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: scratch, GITHUB_OUTPUT: join(scratch, "out"), EVENT_LOG: log, CASE: scenario,
           RUNNER_ENVIRONMENT: "github-hosted",
           REAL_NODE: process.execPath,
           RELEASE_TAG_OBJECT: "1".repeat(40), RELEASE_VERSION: scenario === "prerelease" ? "1.2.3-rc.1" : "1.2.3", GITHUB_SHA: "2".repeat(40),
@@ -195,7 +198,8 @@ test "$(cat "$PWD/../../case")" != write-error
       return { status: executed.status, calls: readFileSync(log, "utf8").trim().split("\n").filter(Boolean) };
     }
 
-    const published = ["archive", "authorize", "preflight", "archive", "authorize", "npm", "oidc-only", "verify"];
+    assert.deepEqual(run("initial"), { status: 0, calls: ["archive", "authorize", "preflight", "registration"] });
+    const published = ["archive", "authorize", "preflight", "registration", "archive", "authorize", "npm", "oidc-only", "verify"];
     assert.deepEqual(run("prerelease"), { status: 0, calls: published });
     assert.deepEqual(run("first-publish"), { status: 0, calls: published });
     assert.deepEqual(run("write-error"), { status: 0, calls: published });
@@ -203,6 +207,6 @@ test "$(cat "$PWD/../../case")" != write-error
     assert.deepEqual(run("already-published"), { status: 0, calls: ["archive", "authorize", "preflight"] });
     assert.deepEqual(run("preflight-error"), { status: 1, calls: ["archive", "authorize", "preflight"] });
     assert.deepEqual(run("artifact-changed"), { status: 1, calls: ["archive"] });
-    assert.deepEqual(run("main-moved"), { status: 1, calls: ["archive", "authorize", "preflight", "archive", "authorize"] });
+    assert.deepEqual(run("main-moved"), { status: 1, calls: ["archive", "authorize", "preflight", "registration", "archive", "authorize"] });
   });
 });

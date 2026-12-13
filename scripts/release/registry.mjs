@@ -11,7 +11,6 @@ const run = promisify(execFile);
 const registry = "https://registry.npmjs.org";
 const defaultName = "@susanbdev/state";
 const defaultPackage = "state";
-const ref = "refs/heads/main";
 const predicateType = "https://slsa.dev/provenance/v1";
 const retryDelays = [1_000, 2_000, 4_000, 8_000, 16_000];
 // DER OIDs for Fulcio's OIDC issuer and GitHub source/build configuration.
@@ -96,7 +95,10 @@ export function verifyAttestation(report, { version, hexDigest, repository, comm
   requireMatch(packages?.length === 1, "npm did not verify provenance for the exact npm package version");
   const entries = packages[0].attestationBundles?.filter((entry) => entry.predicateType === predicateType);
   requireMatch(entries?.length === 1, "npm did not verify exactly one SLSA v1 provenance attestation");
-  const { bundle } = entries[0];
+  verifyBundle(entries[0].bundle, { version, hexDigest, repository, commit, packageName, packageDirectory });
+}
+
+export function verifyBundle(bundle, { version, hexDigest, repository, commit, packageName, packageDirectory }) {
   const envelope = bundle?.dsseEnvelope;
   requireMatch(envelope?.payloadType === "application/vnd.in-toto+json" && typeof envelope.payload === "string", "Verified provenance has an unexpected envelope");
   const statement = JSON.parse(Buffer.from(envelope.payload, "base64").toString("utf8"));
@@ -107,11 +109,13 @@ export function verifyAttestation(report, { version, hexDigest, repository, comm
   const definition = statement.predicate?.buildDefinition;
   const expectedRepository = `https://github.com/${repository}`;
   requireMatch(resolveDistribution(packageDirectory).name === packageName, "Wrong provenance package");
+  const ref = "refs/tags/" + packageDirectory + "/v" + version;
   const workflowPath = releaseWorkflow;
   const workflow = definition?.externalParameters?.workflow;
-  requireMatch(definition?.buildType === "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1" &&
+  requireMatch(["https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+    "https://actions.github.io/buildtypes/workflow/v1"].includes(definition?.buildType) &&
     workflow?.repository === expectedRepository && workflow?.path === workflowPath && workflow?.ref === ref &&
-    definition.internalParameters?.github?.event_name === "workflow_dispatch" &&
+    definition.internalParameters?.github?.event_name === "release" &&
     definition.resolvedDependencies?.length === 1 &&
     definition.resolvedDependencies[0]?.uri === `git+${expectedRepository}@${ref}` &&
     definition.resolvedDependencies[0]?.digest?.gitCommit === commit, "Verified provenance does not identify the expected release source");
@@ -158,6 +162,17 @@ async function auditSignatures({ packageName, version, integrity, tarball }) {
 
 async function authenticateRelease(release) {
   verifyAttestation(await auditSignatures(release), release);
+}
+
+export async function registration(packageName, fetchRegistry = fetch) {
+  const response = await get(registry + "/" + packageName.replace("/", "%2f"), fetchRegistry, { accept: "application/json" });
+  const info = await response.json();
+  if (response.status === 404) {
+    requireMatch(info?.error === "Not found", "Unexpected package registration response");
+    return "unregistered";
+  }
+  requireMatch(info?.name === packageName && info.versions, "Unexpected package listing");
+  return "registered";
 }
 
 export async function verifyRegistry({ mode, archive, version, repository, commit, packageName = defaultName, packageDirectory = defaultPackage }, {
@@ -229,10 +244,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     requireMatch(path, "Usage: node scripts/release/registry.mjs preflight|verify ARCHIVE VERSION COMMIT [OWNER/REPO]");
     requireMatch(resolveDistribution(process.env.RELEASE_PACKAGE).name === process.env.RELEASE_NAME, "Wrong registry package");
-    console.log(await verifyRegistry({
-      mode, archive: await readFile(path), version, repository, commit,
-      packageName: process.env.RELEASE_NAME, packageDirectory: process.env.RELEASE_PACKAGE,
-    }));
+    const release = { version, repository, commit,
+      packageName: process.env.RELEASE_NAME, packageDirectory: process.env.RELEASE_PACKAGE };
+    const archive = await readFile(path);
+    if (mode === "registration") {
+      console.log(await registration(release.packageName));
+    } else if (mode === "bundle") {
+      const bundle = JSON.parse(await readFile(process.env.BUNDLE, "utf8"));
+      verifyBundle(bundle, { ...release, hexDigest: createHash("sha512").update(archive).digest("hex") });
+      console.log("Verified the CI bundle identity, released workflow, source, package and SHA-512.");
+    } else {
+      console.log(await verifyRegistry({ ...release, mode, archive }));
+    }
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

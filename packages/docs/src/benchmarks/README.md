@@ -96,24 +96,14 @@ includes the rendered component catalog, generated Markdown references,
 and compiled dashboard assets. It excludes the server build and the local
 benchmark run archive.
 
-### Private GitHub Pages
+### GitHub Pages
 
-Select GitHub Actions as the Pages source and set visibility to Private.
-Pages grants access to repository readers. For owner-only access, verify the
-repository's effective read grants first.
-
-Set the `VUI_DOCS_PAGES_URL` Actions variable to the exact HTTPS `html_url`
-from the authenticated repository Pages API. All jobs, including the separately
-gated build and deployment, use GitHub-hosted Ubuntu runners. Keep the
-repository out of private runner groups. Restrict the `github-pages`
-environment to `main`. The private workflow refuses a public destination.
-
-A push to `main` runs verification. For promotion, a maintainer must verify the
-private site and destination, effective reader grants (including inherited team
-and organization access), and runner isolation. Record the verification by
-manually dispatching the CI workflow from `main` with the reviewed full commit
-SHA and the access verification checkbox selected. The dispatch records the
-operator and inputs. The build and deploy jobs each require a private Pages
-site at the configured URL. Deployment also requires the run to match current
-`main`. The deployment environment links to `/docs/`. GitHub retains the
-deployment artifact for one day.
+The [documentation](https://susanbdev.github.io/vespoli-ui/docs/) and
+[benchmarks](https://susanbdev.github.io/vespoli-ui/docs/benchmarks/) deploy
+after successful main push CI. Retry the Documentation workflow on main to
+rebuild the current verified revision. The build rechecks the source,
+refreshes measurements, verifies accessibility and validates every file.
+The deployment rechecks main and the public Pages destination, then compares
+the live pages and benchmark JSON with the signed source build's manifest.
+The [manifest](https://susanbdev.github.io/vespoli-ui/provenance.json)
+identifies the deployed revision and file digests.
