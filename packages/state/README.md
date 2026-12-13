@@ -243,7 +243,7 @@ See the [baseline](bench/BASELINE.md) for workloads and comparison details.
 
 ### npm publication
 
-Use `prepare`, `verify`, and `publish` in the manual release workflow.
+Select the `state` package for `prepare`, `verify` and `publish` in the shared workflow.
 Every release starts with a reviewed pull request. A human signer tags the
 merged source, and an environment reviewer approves live publication.
 [Release workflow](../../.github/workflows/publish-state.yml)
@@ -334,7 +334,6 @@ publication and verifies the source, npm publisher, and GitHub controls.
    archive integrity, and provenance against the release run.
    [Verify npm provenance](https://docs.npmjs.com/generating-provenance-statements#verifying-provenance-attestations)
 
-To reuse the release scripts for another VUI package, give it a changelog,
-add its version classification to `ci.yml`, and use `publish-<directory>.yml`
-with that package's name, directory, signer, environment, and tag rules. Match
-that workflow filename and environment in npm Trusted Publishing.
+All seven libraries use the same workflow file. Each package has its own
+tag prefix, signing configuration, approval environment and npm publisher.
+See the [distribution and owner checklist](https://github.com/susanbdev/vespoli-ui/blob/main/RELEASING.md).

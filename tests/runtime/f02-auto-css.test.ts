@@ -37,7 +37,7 @@ function extractViteOutputs(viteResult: Awaited<ReturnType<typeof viteBuild>>): 
 }
 
 describe("F-02 -- Automatic static stylesheet retention across Vite 8, esbuild, and SSR", () => {
-  it("automatically retains Button.css from ordinary `import { Button } from 'vespoli-ui'` and excludes unrelated component styles in Vite 8 and esbuild", async () => {
+  it("automatically retains Button.css from ordinary `import { Button } from '@susanbdev/ui'` and excludes unrelated component styles in Vite 8 and esbuild", async () => {
     const workDir = path.join(REPO_ROOT, ".f02-auto-button");
     fs.rmSync(workDir, { recursive: true, force: true });
     fs.mkdirSync(workDir, { recursive: true });
@@ -48,7 +48,7 @@ describe("F-02 -- Automatic static stylesheet retention across Vite 8, esbuild, 
       entryFile,
       [
         'import React from "react";',
-        'import { Button, Dialog, type TableStyleProps, transitionTo } from "vespoli-ui";',
+        'import { Button, Dialog, type TableStyleProps, transitionTo } from "@susanbdev/ui";',
         "",
         "export type UnusedTableType = TableStyleProps;",
         "",
@@ -95,8 +95,8 @@ describe("F-02 -- Automatic static stylesheet retention across Vite 8, esbuild, 
 
       assert.ok(!viteOut.jsCode.includes("insertRule"), "Zero runtime CSS injection in Vite JS");
       assert.ok(!viteOut.jsCode.includes("CSSStyleSheet"), "Zero CSSStyleSheet runtime in Vite JS");
-      assert.ok(!viteOut.jsCode.includes("@vespoli/styled"), "Zero @vespoli/styled runtime in Vite JS");
-      assert.deepEqual(vitePlugin.getRetainedCssAssets(), ["vespoli-ui/css/Button.css"]);
+      assert.ok(!viteOut.jsCode.includes("@susanbdev/styled"), "Zero @susanbdev/styled runtime in Vite JS");
+      assert.deepEqual(vitePlugin.getRetainedCssAssets(), ["@susanbdev/ui/css/Button.css"]);
 
       // 2. Production esbuild build
       const esbPlugin = createEsbuildPlugin({ minify: true });
@@ -121,7 +121,7 @@ describe("F-02 -- Automatic static stylesheet retention across Vite 8, esbuild, 
       assert.ok(!esbCss.includes(".vui-table"), "esbuild CSS must exclude .vui-table");
       assert.ok(!esbCss.includes(".vui-canvas-stage"), "esbuild CSS must exclude .vui-canvas-stage");
       assert.ok(!esbJs.includes("insertRule"), "Zero runtime style injection in esbuild JS");
-      assert.deepEqual(esbPlugin.getRetainedCssAssets(), ["vespoli-ui/css/Button.css"]);
+      assert.deepEqual(esbPlugin.getRetainedCssAssets(), ["@susanbdev/ui/css/Button.css"]);
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true });
     }
@@ -141,10 +141,10 @@ describe("F-02 -- Automatic static stylesheet retention across Vite 8, esbuild, 
       entryFile,
       [
         'import React from "react";',
-        'import { styled, t } from "@vespoli/styled";',
-        'import { AlertBanner, FacetList } from "vespoli-ui";',
-        'import IconButton from "vespoli-ui/IconButton";',
-        'import Pagination from "vespoli-ui/Pagination";',
+        'import { styled, t } from "@susanbdev/styled";',
+        'import { AlertBanner, FacetList } from "@susanbdev/ui";',
+        'import IconButton from "@susanbdev/ui/IconButton";',
+        'import Pagination from "@susanbdev/ui/Pagination";',
         "",
         "export const HeroAction = styled(IconButton)`",
         "  padding-inline: ${t.space[5]};",
@@ -236,7 +236,7 @@ describe("F-02 -- Automatic static stylesheet retention across Vite 8, esbuild, 
       entryFile,
       [
         'import React from "react";',
-        'import { AlertBanner, Button } from "vespoli-ui";',
+        'import { AlertBanner, Button } from "@susanbdev/ui";',
         "",
         "export function SsrPage() {",
         '  return <div><AlertBanner tone="info">Ready</AlertBanner><Button>Continue</Button></div>;',
@@ -299,11 +299,11 @@ describe("F-02 -- Automatic static stylesheet retention across Vite 8, esbuild, 
       );
       const discovered = ssrEsbPlugin.getRetainedCssAssets();
       assert.deepEqual(discovered, [
-        "vespoli-ui/css/reset.css",
-        "vespoli-ui/css/tokens.css",
-        "vespoli-ui/css/Notice.css",
-        "vespoli-ui/css/AlertBanner.css",
-        "vespoli-ui/css/Button.css"
+        "@susanbdev/ui/css/reset.css",
+        "@susanbdev/ui/css/tokens.css",
+        "@susanbdev/ui/css/Notice.css",
+        "@susanbdev/ui/css/AlertBanner.css",
+        "@susanbdev/ui/css/Button.css"
       ]);
 
       // 3. Vite transform(..., { ssr: true }) parity
@@ -313,7 +313,7 @@ describe("F-02 -- Automatic static stylesheet retention across Vite 8, esbuild, 
         entryFile,
         { ssr: true }
       );
-      assert.equal(ssrTransformed, null, "Non-@vespoli/styled SSR module needs zero CSS side-effect injection");
+      assert.equal(ssrTransformed, null, "Non-@susanbdev/styled SSR module needs zero CSS side-effect injection");
       assert.deepEqual(viteSsrPlugin.getRetainedCssAssets(), discovered);
 
       // 4. Standalone manifest-driven SSR link discovery
@@ -337,7 +337,7 @@ describe("F-02 -- Automatic static stylesheet retention across Vite 8, esbuild, 
 
       // 5. Explicit manual CSS & SCSS consumption without compiler plugin remains intact
       const scssCustom = compileScssInline(
-        '@use "vespoli-ui/scss" with ($ButtonPaddingX: 22px);',
+        '@use "@susanbdev/ui/scss" with ($ButtonPaddingX: 22px);',
         path.join(REPO_ROOT, "dist", "scss"),
         true
       );

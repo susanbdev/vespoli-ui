@@ -23,8 +23,8 @@ const REPO_ROOT = path.resolve(THIS_DIR, "../..");
 describe("checkpoint 2 -- static compiler, lexical BEM scope, fonts, and tree shaking", () => {
   it("compiles ActionButton = styled(Button) with local css fragments and ternary selection", () => {
     const src = `
-      import { css, styled, t } from "@vespoli/styled";
-      import { Button } from "vespoli-ui";
+      import { css, styled, t } from "@susanbdev/styled";
+      import { Button } from "@susanbdev/ui";
 
       const primary = css\`
         background: \${t.colorPrimary};
@@ -43,7 +43,7 @@ describe("checkpoint 2 -- static compiler, lexical BEM scope, fonts, and tree sh
 
     const compiled = compileModule(src, "ActionButton.tsx");
     assert.equal(compiled.diagnostics.length, 0);
-    assert.ok(!compiled.esmCode.includes("@vespoli/styled"));
+    assert.ok(!compiled.esmCode.includes("@susanbdev/styled"));
     assert.equal(compiled.fragments.length, 2);
     assert.equal(compiled.fragments[0]?.className, "vui-action-button__primary");
     assert.equal(compiled.fragments[1]?.className, "vui-action-button__danger");
@@ -61,7 +61,7 @@ describe("checkpoint 2 -- static compiler, lexical BEM scope, fonts, and tree sh
   it("prevents lexical collisions across modules declaring identically named fragments", () => {
     const formMod = compileModule(
       `
-      import { css, styled, t } from "@vespoli/styled";
+      import { css, styled, t } from "@susanbdev/styled";
       const danger = css\`color: \${t.color.danger};\`;
       export const Form = styled.form\`
         display: grid;
@@ -72,7 +72,7 @@ describe("checkpoint 2 -- static compiler, lexical BEM scope, fonts, and tree sh
     );
     const cardMod = compileModule(
       `
-      import { css, styled, t } from "@vespoli/styled";
+      import { css, styled, t } from "@susanbdev/styled";
       const danger = css\`border-color: \${t.color.dangerBorder};\`;
       export const Card = styled.section\`
         display: block;
@@ -89,7 +89,7 @@ describe("checkpoint 2 -- static compiler, lexical BEM scope, fonts, and tree sh
 
   it("supports style maps, compound variants without Cartesian blowup, sharedCss, and container queries", () => {
     const src = `
-      import { container, css, sharedCss, styled, t } from "@vespoli/styled";
+      import { container, css, sharedCss, styled, t } from "@susanbdev/styled";
 
       export const focusRing = sharedCss("focus-ring")\`
         outline-offset: 3px;
@@ -133,7 +133,7 @@ describe("checkpoint 2 -- static compiler, lexical BEM scope, fonts, and tree sh
 
   it("rejects unbounded runtime expressions with source line and actionable fix", () => {
     const bad = [
-      'import { styled } from "@vespoli/styled";',
+      'import { styled } from "@susanbdev/styled";',
       "export interface BoxProps { width?: number; }",
       "export const DynamicBox = styled.div<BoxProps>`",
       '  width: ${p => p.width + "px"};',
@@ -149,7 +149,7 @@ describe("checkpoint 2 -- static compiler, lexical BEM scope, fonts, and tree sh
   it("caches deterministic compilations and invalidates cleanly", () => {
     clearCompileCache();
     const src = `
-      import { styled } from "@vespoli/styled";
+      import { styled } from "@susanbdev/styled";
       export const Tag = styled.span\`display: inline-block;\`;
     `;
     const first = compileModuleCached(src, "Tag.tsx", { filePath: "/virtual/Tag.tsx" });
@@ -228,9 +228,9 @@ describe("checkpoint 2 -- static compiler, lexical BEM scope, fonts, and tree sh
     const subpathBundle = await esbuild.build({
       stdin: {
         contents: `
-          import Button from "vespoli-ui/Button";
-          import "vespoli-ui/css/tokens.css";
-          import "vespoli-ui/css/Button.css";
+          import Button from "@susanbdev/ui/Button";
+          import "@susanbdev/ui/css/tokens.css";
+          import "@susanbdev/ui/css/Button.css";
           export { Button };
         `,
         resolveDir: REPO_ROOT,
@@ -258,11 +258,11 @@ describe("checkpoint 2 -- static compiler, lexical BEM scope, fonts, and tree sh
     assert.ok(!cssOut.includes(".vui-table"), "Unrelated .vui-table CSS leaked into modular CSS bundle");
     assert.ok(!cssOut.includes(".vui-dialog"), "Unrelated .vui-dialog CSS leaked into modular CSS bundle");
 
-    // 2. Barrel named import { Button } from "vespoli-ui" via esbuild
+    // 2. Barrel named import { Button } from "@susanbdev/ui" via esbuild
     const barrelBundle = await esbuild.build({
       stdin: {
         contents: `
-          import { Button } from "vespoli-ui";
+          import { Button } from "@susanbdev/ui";
           export { Button };
         `,
         resolveDir: REPO_ROOT,
@@ -286,7 +286,7 @@ describe("checkpoint 2 -- static compiler, lexical BEM scope, fonts, and tree sh
     const viteEntry = path.join(REPO_ROOT, "dist", "__vite_consumer_entry.js");
     fs.writeFileSync(
       viteEntry,
-      `import Button from "vespoli-ui/Button";\nimport { Card } from "vespoli-ui";\nexport { Button, Card };\n`,
+      `import Button from "@susanbdev/ui/Button";\nimport { Card } from "@susanbdev/ui";\nexport { Button, Card };\n`,
       "utf8"
     );
     try {

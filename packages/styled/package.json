@@ -1,5 +1,5 @@
 {
-  "name": "@vespoli/styled",
+  "name": "@susanbdev/styled",
   "version": "1.0.0",
   "type": "module",
   "sideEffects": false,
@@ -31,5 +31,9 @@
   "files": [
     "dist"
   ],
-  "description": "Vespoli compile-time styling tags and design tokens for React."
+  "description": "Vespoli compile-time styling tags and design tokens for React.",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
 }

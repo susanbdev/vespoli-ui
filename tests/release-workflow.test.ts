@@ -1,3 +1,4 @@
+import { distribution, packageIds, releaseWorkflow } from "../scripts/release/prepare.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
@@ -61,12 +62,29 @@ test("either artifact digest changing blocks publication", () => {
   });
 });
 
-test("the State workflow targets the distribution name in the package manifest", () => {
-  const manifest = JSON.parse(readFileSync(join(root, "packages/state/package.json"), "utf8"));
-  const workflow = readFileSync(join(root, ".github/workflows/publish-state.yml"), "utf8");
-  assert.equal(manifest.name, "@susanbdev/state");
-  assert.match(workflow, /^  RELEASE_PACKAGE: state$/m);
-  assert.equal(workflow.match(/^  RELEASE_NAME: '([^']+)'$/m)?.[1], manifest.name);
+test("one workflow binds each public package to its own signed release controls", () => {
+  const workflow = readFileSync(join(root, releaseWorkflow), "utf8");
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  assert.ok(workflow.includes("options: [" + packageIds.join(", ") + "]"));
+  assert.ok(ci.includes("for package in " + packageIds.join(" ") + "; do"));
+  assert.ok(workflow.includes("environment: npm-${{ inputs.package }}"));
+  assert.ok(workflow.includes("RELEASE_NAME: '@susanbdev/${{ inputs.package }}'"));
+  assert.equal(new Set(packageIds.map(id => distribution(id).variable)).size, 7);
+  for (const id of packageIds) {
+    const target = distribution(id);
+    const manifest = JSON.parse(readFileSync(join(root, target.directory, "package.json"), "utf8"));
+    assert.equal(manifest.name, target.name);
+    assert.equal(manifest.private, undefined);
+    assert.equal(manifest.license, "MIT");
+    assert.equal(manifest.repository.directory, target.directory);
+    assert.equal(manifest.repository.url, "git+https://github.com/" + repository + ".git");
+    assert.deepEqual(manifest.publishConfig, { access: "public", registry: "https://registry.npmjs.org/" });
+    assert.equal(target.environment, "npm-" + id);
+    assert.ok(readFileSync(join(root, target.directory, "CHANGELOG.md"), "utf8")
+      .startsWith("# Changelog\n\n## [" + manifest.version + "]\n"));
+  }
+  assert.equal(distribution("styled-compiler").variable, "STYLED_COMPILER");
+  for (const id of ["docs", "../state", "STATE", "ui\n", ""]) assert.throws(() => distribution(id));
 });
 
 test("an archive with the wrong package name or version fails even with matching digests", () => {

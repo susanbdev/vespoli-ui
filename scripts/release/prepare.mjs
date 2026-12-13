@@ -4,6 +4,18 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+// This file is also run directly from the protected base by CI. Keep it standalone.
+export const packageIds = Object.freeze(["state", "ui", "contracts", "data", "lifecycle", "styled", "styled-compiler"]);
+export const releaseWorkflow = ".github/workflows/publish-state.yml";
+
+export function distribution(id) {
+  if (!packageIds.includes(id)) throw new Error("Unknown release package");
+  return {
+    name: "@susanbdev/" + id, directory: "packages/" + id,
+    environment: "npm-" + id, variable: id.toUpperCase().replaceAll("-", "_")
+  };
+}
+
 const title = "# Changelog\n\n";
 const versionPattern = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const bumps = ["major", "minor", "patch"];
@@ -27,7 +39,7 @@ export function bumpVersion(version, bump) {
 function checkPackage(packageId) {
   if (typeof packageId !== "string" || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(packageId) ||
       /[\r\n]/.test(packageId)) throw new Error("Expected a package directory name");
-  return `packages/${packageId}`;
+  return distribution(packageId).directory;
 }
 
 function identifyRelease(packageId, version, bump) {
@@ -120,6 +132,18 @@ function readRelease(repo, revision, packageId) {
   };
 }
 
+function updateWorkspaceLock(repo, base, previous, version) {
+  if (previous.manifestPath === "packages/state/package.json") return null;
+  const raw = readBlob(repo, base, "package-lock.json");
+  const lock = JSON.parse(raw);
+  const entry = lock.packages[dirname(previous.manifestPath)];
+  if (entry?.name !== previous.manifest.name || entry.version !== previous.manifest.version) {
+    throw new Error("Release workspace differs from the lockfile");
+  }
+  entry.version = version;
+  return { path: "package-lock.json", raw, next: JSON.stringify(lock, null, 2) + "\n" };
+}
+
 function checkBaseIsAncestor(repo, base, head) {
   const result = spawnSync("git", ["--no-replace-objects", "-C", repo, "merge-base", "--is-ancestor", base, head]);
   if (result.error) throw result.error;
@@ -153,8 +177,12 @@ export function checkRelease({ repo, base, head, branch, packageId = "state" }) 
   checkBaseIsAncestor(repo, base, head);
 
   const changed = new Set(git(repo, ["diff", "--no-renames", "--name-only", "-z", base, head, "--"]).split("\0").filter(Boolean));
+  const lock = updateWorkspaceLock(repo, base, previous, version);
+  if (lock && (!changed.delete(lock.path) || readBlob(repo, head, lock.path) !== lock.next)) {
+    throw new Error("Only the selected workspace version may change in the release lockfile");
+  }
   if (changed.size !== 2 || !changed.has(previous.manifestPath) || !changed.has(previous.logPath)) {
-    throw new Error("Release commits may change only the package manifest and changelog");
+    throw new Error("Release commits may change only the package manifest and changelog plus its workspace version");
   }
   if (candidate.rawManifest !== serializeManifest(previous.manifest, version)) {
     throw new Error("Only the package version may change in a release manifest");
@@ -171,31 +199,32 @@ export function checkRelease({ repo, base, head, branch, packageId = "state" }) 
   return result;
 }
 
-function replaceReleaseFiles(repo, previous, nextManifest, nextLog) {
-  const manifest = join(repo, previous.manifestPath);
-  const log = join(repo, previous.logPath);
-  const staging = join(dirname(manifest), ".release-prep");
+function replaceReleaseFiles(repo, previous, nextManifest, nextLog, lock) {
+  const files = [
+    { path: previous.manifestPath, raw: previous.rawManifest, next: nextManifest },
+    { path: previous.logPath, raw: previous.changelog, next: nextLog }
+  ];
+  if (lock) files.push(lock);
+  const staging = join(repo, dirname(previous.manifestPath), ".release-prep");
   mkdirSync(staging, { mode: 0o700 });
+  const changed = [];
   try {
-    for (const [file, raw] of [[manifest, previous.rawManifest], [log, previous.changelog]]) {
-      if (!lstatSync(file).isFile() || readFileSync(file, "utf8") !== raw) {
+    for (const [index, file] of files.entries()) {
+      const target = join(repo, file.path);
+      if (!lstatSync(target).isFile() || readFileSync(target, "utf8") !== file.raw) {
         throw new Error("Release files must match the selected base exactly");
       }
+      writeFileSync(join(staging, index + ".before"), file.raw);
+      writeFileSync(join(staging, index + ".after"), file.next);
     }
-
-    const before = join(staging, "manifest.before");
-    const after = join(staging, "manifest.after");
-    const notes = join(staging, "changelog.after");
-    writeFileSync(before, previous.rawManifest);
-    writeFileSync(after, nextManifest);
-    writeFileSync(notes, nextLog);
-    renameSync(after, manifest);
-    try {
-      renameSync(notes, log);
-    } catch (error) {
-      renameSync(before, manifest);
-      throw error;
+    for (const [index, file] of files.entries()) {
+      const target = join(repo, file.path);
+      renameSync(join(staging, index + ".after"), target);
+      changed.push({ index, target });
     }
+  } catch (error) {
+    for (const { index, target } of changed.reverse()) renameSync(join(staging, index + ".before"), target);
+    throw error;
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
@@ -213,7 +242,8 @@ export function prepareRelease({ repo, base, bump, notes, packageId = "state" })
   checkCurrentLog(previous.changelog, original);
   const nextManifest = serializeManifest(previous.manifest, next);
   const nextLog = title + entry(next, parseNotes(notes)) + "\n" + previous.changelog.slice(title.length);
-  replaceReleaseFiles(repo, previous, nextManifest, nextLog);
+  if (previous.manifest.name !== distribution(packageId).name) throw new Error("Unexpected distribution name");
+  replaceReleaseFiles(repo, previous, nextManifest, nextLog, updateWorkspaceLock(repo, base, previous, next));
   return identifyRelease(packageId, next, bump);
 }
 
@@ -230,6 +260,10 @@ function run() {
       "notes-file": { type: "string" }
     }
   });
+  if (action === "target") {
+    const target = distribution(values.package);
+    return "variable=" + target.variable;
+  }
   const options = { repo: process.cwd(), base: values.base, packageId: values.package };
   if (action === "prepare" && values.bump && values["notes-file"] && !values.head && !values.branch) {
     return prepareRelease({ ...options, bump: values.bump, notes: readFileSync(values["notes-file"], "utf8") });
@@ -242,7 +276,8 @@ function run() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    console.log(JSON.stringify(run()));
+    const result = run();
+    console.log(typeof result === "string" ? result : JSON.stringify(result));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

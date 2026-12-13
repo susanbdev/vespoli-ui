@@ -1,5 +1,5 @@
 import type { ComponentPropsWithRef, KeyboardEvent, MouseEvent } from "react";
-import { styled, css, t } from "@vespoli/styled";
+import { styled, css, t } from "@susanbdev/styled";
 
 export const FacetBar = styled.aside`
   display: flex;

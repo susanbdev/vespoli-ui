@@ -18,12 +18,12 @@ import {
   s,
   schemaNodeToJsonSchema,
   toEndpointContract
-} from "@vespoli/contracts";
+} from "@susanbdev/contracts";
 import {
   compileStandaloneValidatorRegistry,
   generateStandaloneValidators
-} from "@vespoli/contracts/codegen";
-import { ContractValidationError, createDataClient } from "@vespoli/data";
+} from "@susanbdev/contracts/codegen";
+import { ContractValidationError, createDataClient } from "@susanbdev/data";
 import {
   PARITY_VALIDATOR_INPUTS,
   evaluateParitySuite,

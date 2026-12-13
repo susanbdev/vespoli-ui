@@ -131,5 +131,5 @@ export function flushTasks(): Promise<void> {
 }
 
 export async function loadModule(name: string): Promise<ModuleExports> {
-  return (await import(`vespoli-ui/${name}`)) as ModuleExports;
+  return (await import(`@susanbdev/ui/${name}`)) as ModuleExports;
 }

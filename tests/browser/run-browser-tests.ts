@@ -292,7 +292,7 @@ async function main(): Promise<void> {
     });
     assert.deepEqual(glyphFaces, ["loaded"], "The packaged glyph font must load in Chromium");
 
-    // 1. Verify @vespoli/lifecycle usePaint & useRender under StrictMode in a real browser
+    // 1. Verify @susanbdev/lifecycle usePaint & useRender under StrictMode in a real browser
     await page.waitForFunction(() => {
       const hud = document.querySelector('[data-testid="lifecycle-hud"]');
       const paint = hud?.getAttribute("data-paint") ?? "";
@@ -549,7 +549,7 @@ async function main(): Promise<void> {
       verifiedCapabilities: [
         "Strict CSP (style-src 'self'; script-src 'self')",
         "WCAG 2.2 AA axe-core across verdant-light, verdant-dark, editorial, expressive, dense",
-        "@vespoli/lifecycle usePaint, useRender, useMotion, useOperation under React 19 StrictMode",
+        "@susanbdev/lifecycle usePaint, useRender, useMotion, useOperation under React 19 StrictMode",
         "Native HTMLDialogElement :modal top-layer Dialog and Inspector",
         "Native Popover API :popover-open and Escape light-dismiss",
         "Keyboard ARIA 1.2 Combobox ArrowDown/Enter/Escape",

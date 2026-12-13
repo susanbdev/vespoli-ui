@@ -1,11 +1,11 @@
 # Vespoli Lifecycle
 
-`@vespoli/lifecycle`
+`@susanbdev/lifecycle`
 
 Opt into React lifecycle observation outside the stateless UI package. Import a single feature from `/paint`, `/motion`, `/render` or `/operation`.
 
 ```tsx
-import { useMotion } from "@vespoli/lifecycle/motion";
+import { useMotion } from "@susanbdev/lifecycle/motion";
 
 export function ShowDetails({ reveal }: { reveal: () => void }) {
   const { transition } = useMotion();

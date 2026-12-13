@@ -1,5 +1,5 @@
 {
-  "name": "@vespoli/data",
+  "name": "@susanbdev/data",
   "version": "1.0.0",
   "description": "Optional native Fetch, TanStack Query, and validated OpenAPI endpoint integration for VUI.",
   "type": "module",
@@ -37,5 +37,9 @@
     "type": "git",
     "url": "git+https://github.com/susanbdev/vespoli-ui.git",
     "directory": "packages/data"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

@@ -28,7 +28,7 @@ import {
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "..");
 
-const ui = (await import("vespoli-ui")) as Record<string, any>;
+const ui = (await import("@susanbdev/ui")) as Record<string, any>;
 
 describe("Law 1 -- 100% Dumb Stateless 1-In -> 1-Out Primitives", () => {
   it("rejects banned stateful hooks, network calls, and timers with VUI002", () => {
@@ -197,8 +197,8 @@ describe("Law 2 -- 1 JSX Tag = 1 Honest Native HTML Element & Ontology", () => {
     }
   });
 
-  it("resolves 1:1 PascalCase subpath imports (vespoli-ui/Button)", async () => {
-    const subMod = (await import("vespoli-ui/Button")) as { Button: unknown };
+  it("resolves 1:1 PascalCase subpath imports (@susanbdev/ui/Button)", async () => {
+    const subMod = (await import("@susanbdev/ui/Button")) as { Button: unknown };
     assert.equal(subMod.Button, ui.Button);
   });
 
@@ -230,7 +230,7 @@ describe("Law 3 -- Static styled -> SCSS Extraction & Bundler Plugins", () => {
 
   it("rejects unbounded dynamic interpolations with VUI001", () => {
     const badStyled = `
-      import { styled } from "@vespoli/styled";
+      import { styled } from "@susanbdev/styled";
       export interface BadProps { width?: number; }
       export const BadBox = styled.div<BadProps>\`
         width: \${p => p.width + "px"};
@@ -243,7 +243,7 @@ describe("Law 3 -- Static styled -> SCSS Extraction & Bundler Plugins", () => {
   it("keeps client module directives ahead of injected JSX imports", () => {
     for (const prefix of ['/* license */ "use client";', '"use client"; // boundary\n',
       "'use strict'; 'use client'; ", '"use client"\n']) {
-      const output = compileModule(prefix + 'import { styled } from "@vespoli/styled";\nexport const Action = styled.button`color: red;`;', "action.tsx");
+      const output = compileModule(prefix + 'import { styled } from "@susanbdev/styled";\nexport const Action = styled.button`color: red;`;', "action.tsx");
       assert.equal(output.diagnostics.length, 0);
       assert.match(output.perComponentEsm.Action, /["']use client["'][\s\S]+react\/jsx-runtime/);
       assert.match(output.esmCode, /["']use client["'][\s\S]+react\/jsx-runtime/);
@@ -252,7 +252,7 @@ describe("Law 3 -- Static styled -> SCSS Extraction & Bundler Plugins", () => {
 
   it("inlines file-local styled components to direct HTML elements with 0 Fiber wrappers", () => {
     const localSrc = `
-      import { styled, t } from "@vespoli/styled";
+      import { styled, t } from "@susanbdev/styled";
       const InnerSlot = styled.span\`
         padding: \${t.space[1]};
       \`;
@@ -273,7 +273,7 @@ describe("Law 3 -- Static styled -> SCSS Extraction & Bundler Plugins", () => {
 
     const vitePlugin = createVitePlugin();
     const consumerCode = `
-      import { styled, configure, t } from "@vespoli/styled";
+      import { styled, configure, t } from "@susanbdev/styled";
       configure("ActionBtn", \`letter-spacing: 0.04em;\`);
       export const ActionBtn = styled.button\`
         padding: \${t.space[2]} \${t.space[3]};
@@ -284,7 +284,7 @@ describe("Law 3 -- Static styled -> SCSS Extraction & Bundler Plugins", () => {
     `;
     const transformed = vitePlugin.transform(consumerCode, "/app/src/ActionBtn.tsx");
     assert.ok(transformed);
-    assert.ok(!transformed.code.includes("@vespoli/styled"));
+    assert.ok(!transformed.code.includes("@susanbdev/styled"));
     assert.ok(transformed.code.includes("vui-action-btn vui-super-btn"));
     const virtualScss = vitePlugin.load("\0virtual:vespoli-styled.css");
     assert.ok(virtualScss?.includes("letter-spacing: 0.04em;"));
@@ -299,10 +299,10 @@ describe("Law 3 -- Static styled -> SCSS Extraction & Bundler Plugins", () => {
     assert.equal(registered, true);
   });
 
-  it("compiles @use 'vespoli-ui/scss' with (...) variable overrides deterministically", () => {
+  it("compiles @use '@susanbdev/ui/scss' with (...) variable overrides deterministically", () => {
     const scssDir = path.join(REPO_ROOT, "dist", "scss");
     const overridden = compileScssInline(
-      `@use "vespoli-ui/scss" with ($ButtonPaddingX: 18px, $color-accent: #22d3ee);`,
+      `@use "@susanbdev/ui/scss" with ($ButtonPaddingX: 18px, $color-accent: #22d3ee);`,
       scssDir,
       true
     );
@@ -760,7 +760,7 @@ describe("Adversarial Security & Hardening Regressions", () => {
     }
 
     const injectedSrc = `
-      import { styled, css } from "@vespoli/styled";
+      import { styled, css } from "@susanbdev/styled";
       export interface EvilProps { variant?: "ok" | "x { color: red } .pwn"; }
       export const EvilBtn = styled.button<EvilProps>\`
         \${p => p.variant === "x { color: red } .pwn" && css\`color: red;\`}
@@ -872,7 +872,7 @@ describe("Adversarial Security & Hardening Regressions", () => {
     // Vite query-string IDs, HMR deduplication, and valid CSS compilation
     const vite = createVitePlugin();
     const src = `
-      import { styled, t } from "@vespoli/styled";
+      import { styled, t } from "@susanbdev/styled";
       export const Pill = styled.span\`padding: \${t.space[2]};\`;
     `;
     assert.ok(vite.transform(src, "/app/Pill.tsx?v=1"));
@@ -933,7 +933,7 @@ describe("Adversarial Security & Hardening Regressions", () => {
   it("scales VirtualSpacer heights when $RowHeight is overridden in SCSS", () => {
     const scssDir = path.join(REPO_ROOT, "dist", "scss");
     const cssOut = compileScssInline(
-      `@use "vespoli-ui/scss" with ($RowHeight: 44px);`,
+      `@use "@susanbdev/ui/scss" with ($RowHeight: 44px);`,
       scssDir,
       true
     );

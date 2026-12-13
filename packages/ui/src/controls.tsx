@@ -1,5 +1,5 @@
 import type { ComponentPropsWithRef } from "react";
-import { styled, css, media, t } from "@vespoli/styled";
+import { styled, css, media, t } from "@susanbdev/styled";
 
 export interface ButtonStyleProps {
   variant?: "primary" | "secondary" | "quiet" | "danger";

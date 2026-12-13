@@ -529,7 +529,7 @@ function buildLifecycleDist(): void {
   stripTsPackageDir(lcSrc, lcDist);
   const lcManifest = {
     schemaVersion: 1,
-    package: "@vespoli/lifecycle",
+    package: "@susanbdev/lifecycle",
     version: "1.0.0",
     ssrSafe: true,
     coreCoupling: false,
@@ -537,28 +537,28 @@ function buildLifecycleDist(): void {
     hooks: [
       {
         name: "usePaint",
-        subpath: "@vespoli/lifecycle/paint",
+        subpath: "@susanbdev/lifecycle/paint",
         events: ["onFirstPaint", "onFirstContentfulPaint", "onUnavailable"],
         source: "performance-observer",
         ssrBehavior: "no-op (reports unavailable only in non-SSR effect when unsupported)"
       },
       {
         name: "useRender",
-        subpath: "@vespoli/lifecycle/render",
+        subpath: "@susanbdev/lifecycle/render",
         events: ["onFirstCommit", "onCommit", "onRerender"],
         source: "react-commit | react-profiler",
         ssrBehavior: "no-op (commits observed post-hydration in browser)"
       },
       {
         name: "useMotion",
-        subpath: "@vespoli/lifecycle/motion",
+        subpath: "@susanbdev/lifecycle/motion",
         events: ["onTransitionStart", "onTransitionReady", "onTransitionEnd", "onTransitionCancel"],
         source: "view-transition | css-transition",
         ssrBehavior: "SSR-safe import; transitions execute synchronously with unsupported outcome without document"
       },
       {
         name: "useOperation",
-        subpath: "@vespoli/lifecycle/operation",
+        subpath: "@susanbdev/lifecycle/operation",
         events: ["onLoadingStart", "onLoadingEnd", "onSuccess", "onError", "onCancel"],
         source: "operation",
         ssrBehavior: "SSR-safe import; cleans up active AbortControllers on unmount"
@@ -614,19 +614,19 @@ function buildContractsDist(): void {
 
   const ctManifest = {
     schemaVersion: 1,
-    package: "@vespoli/contracts",
+    package: "@susanbdev/contracts",
     version: "1.0.0",
     coreCoupling: false,
     browserSafeEntrypoints: [
-      "@vespoli/contracts",
-      "@vespoli/contracts/schema",
-      "@vespoli/contracts/openapi",
-      "@vespoli/contracts/validator",
-      "@vespoli/contracts/reference-validators"
+      "@susanbdev/contracts",
+      "@susanbdev/contracts/schema",
+      "@susanbdev/contracts/openapi",
+      "@susanbdev/contracts/validator",
+      "@susanbdev/contracts/reference-validators"
     ],
     buildTimeEntrypoints: [
-      "@vespoli/contracts/codegen",
-      "@vespoli/contracts/conformance"
+      "@susanbdev/contracts/codegen",
+      "@susanbdev/contracts/conformance"
     ],
     referenceContract: {
       title: REFERENCE_API_CONTRACT.info.title,
@@ -661,16 +661,16 @@ function buildDataDist(): void {
 
   const dtManifest = {
     schemaVersion: 1,
-    package: "@vespoli/data",
+    package: "@susanbdev/data",
     version: "1.0.0",
     ssrSafe: true,
     coreCoupling: false,
     telemetry: false,
     subpaths: [
-      "@vespoli/data",
-      "@vespoli/data/client",
-      "@vespoli/data/query",
-      "@vespoli/data/ssr"
+      "@susanbdev/data",
+      "@susanbdev/data/client",
+      "@susanbdev/data/query",
+      "@susanbdev/data/ssr"
     ],
     capabilities: [
       "AbortSignal + deterministic timeout propagation",

@@ -292,7 +292,7 @@ export function auditSourceLaws(
           code: "VUI002",
           line: lineNo,
           message: "Disallowed network API property lookup in stateless UI primitive (Law 1).",
-          fix: "Perform data fetching outside vespoli-ui and pass typed props/typed arrays."
+          fix: "Perform data fetching outside @susanbdev/ui and pass typed props/typed arrays."
         });
       }
 
@@ -336,7 +336,7 @@ export function auditSourceLaws(
         code: "VUI002",
         line: lineAtOffset(source, fm.index),
         message: "Disallowed network fetch() inside stateless UI primitive (Law 1).",
-        fix: "Perform data fetching outside vespoli-ui and pass typed props/typed arrays."
+        fix: "Perform data fetching outside @susanbdev/ui and pass typed props/typed arrays."
       });
     }
 
@@ -473,7 +473,7 @@ function parseImportedIdentifiers(source: string): {
     const clause = (m[1] ?? "").trim();
     const spec = m[2] ?? "";
     if (
-      spec.includes("@vespoli/styled") ||
+      spec.includes("@susanbdev/styled") ||
       spec.includes("/styled/src/index.ts")
     ) {
       continue;
@@ -827,9 +827,9 @@ export function compileModule(
   }
   rewritten += sourceAfterMaps.slice(cursor);
 
-  // Erase @vespoli/styled imports completely so 0 B style runtime remains
+  // Erase @susanbdev/styled imports completely so 0 B style runtime remains
   rewritten = rewritten.replace(
-    /import\s+(?:type\s+)?\{[^}]*\}\s+from\s+["']@vespoli\/styled["'];?\n?/g,
+    /import\s+(?:type\s+)?\{[^}]*\}\s+from\s+["']@susanbdev\/styled["'];?\n?/g,
     ""
   );
   rewritten = rewritten.replace(

@@ -1,6 +1,6 @@
 import { memo } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, MouseEvent } from "react";
-import { styled, css, t } from "@vespoli/styled";
+import { styled, css, t } from "@susanbdev/styled";
 
 export interface TableStyleProps {
   loading?: boolean;

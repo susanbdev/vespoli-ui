@@ -1,8 +1,14 @@
-name: Release @susanbdev/state
+name: Release Vespoli libraries
 
 on:
   workflow_dispatch:
     inputs:
+      package:
+        description: Public library directory
+        type: choice
+        options: [state, ui, contracts, data, lifecycle, styled, styled-compiler]
+        required: true
+        default: state
       operation:
         description: Prepare a release PR, verify a signed release, or authorize publication
         type: choice
@@ -28,11 +34,11 @@ permissions:
   contents: read
 
 env:
-  RELEASE_PACKAGE: state
-  RELEASE_NAME: '@susanbdev/state'
+  RELEASE_PACKAGE: ${{ inputs.package }}
+  RELEASE_NAME: '@susanbdev/${{ inputs.package }}'
   RELEASE_REPOSITORY_ID: '1455515324'
   RELEASE_OWNER_ID: '355701240'
-  RELEASE_ENVIRONMENT: npm-state
+  RELEASE_ENVIRONMENT: npm-${{ inputs.package }}
   RELEASE_OPERATION: ${{ inputs.operation }}
   RELEASE_VERSION: ${{ inputs.version }}
   RELEASE_CI_RUN_ID: ${{ inputs.ci_run_id }}
@@ -46,7 +52,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
-      group: release-prepare-state
+      group: release-prepare-${{ inputs.package }}
       cancel-in-progress: false
     permissions:
       contents: write
@@ -73,6 +79,7 @@ jobs:
       actions: read
       contents: read
     outputs:
+      variable: ${{ steps.target.outputs.variable }}
       tag-object: ${{ steps.authorization.outputs.tag-object }}
       sha256: ${{ steps.pack.outputs.sha256 }}
       integrity: ${{ steps.pack.outputs.integrity }}
@@ -85,14 +92,23 @@ jobs:
           persist-credentials: false
       - name: Install pinned Node and npm
         run: sh scripts/release/install-node
+      - name: Resolve the enrolled package
+        id: target
+        run: node scripts/release/prepare.mjs target --package "$RELEASE_PACKAGE" >> "$GITHUB_OUTPUT"
       - name: Verify the owner-signed tag and exact CI
         id: authorization
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_PUBLIC_KEY: ${{ vars.STATE_SIGNER_PUBLIC_KEY }}
-          RELEASE_FINGERPRINT: ${{ vars.STATE_SIGNER_FINGERPRINT }}
-          RELEASE_ENABLED: ${{ vars.STATE_PUBLICATION_ENABLED }}
+          RELEASE_PUBLIC_KEY: ${{ vars[format('{0}_SIGNER_PUBLIC_KEY', steps.target.outputs.variable)] }}
+          RELEASE_FINGERPRINT: ${{ vars[format('{0}_SIGNER_FINGERPRINT', steps.target.outputs.variable)] }}
+          RELEASE_ENABLED: ${{ vars[format('{0}_PUBLICATION_ENABLED', steps.target.outputs.variable)] }}
         run: node scripts/release/authorize.mjs "$RELEASE_OPERATION"
+      - name: Select the compiler toolchain for workspace builds
+        if: inputs.package != 'state'
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          echo 'RUSTUP_TOOLCHAIN=1.100.1' >> "$GITHUB_ENV"
+          echo 'CARGO_BUILD_JOBS=1' >> "$GITHUB_ENV"
       - name: Build, reproduce and test the archive
         id: pack
         run: bash scripts/release/pack
@@ -100,7 +116,7 @@ jobs:
         id: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: state-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ inputs.package }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/vui-release/artifact/package.tgz
           compression-level: 0
           if-no-files-found: error
@@ -112,9 +128,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
-      group: npm-publish-state
+      group: npm-publish-${{ inputs.package }}
       cancel-in-progress: false
-    environment: npm-state
+    environment: npm-${{ inputs.package }}
     permissions:
       actions: read
       contents: read
@@ -135,9 +151,9 @@ jobs:
       - name: Verify the artifact, publish through OIDC and verify the registry
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_PUBLIC_KEY: ${{ vars.STATE_SIGNER_PUBLIC_KEY }}
-          RELEASE_FINGERPRINT: ${{ vars.STATE_SIGNER_FINGERPRINT }}
-          RELEASE_ENABLED: ${{ vars.STATE_PUBLICATION_ENABLED }}
+          RELEASE_PUBLIC_KEY: ${{ vars[format('{0}_SIGNER_PUBLIC_KEY', needs.artifact.outputs.variable)] }}
+          RELEASE_FINGERPRINT: ${{ vars[format('{0}_SIGNER_FINGERPRINT', needs.artifact.outputs.variable)] }}
+          RELEASE_ENABLED: ${{ vars[format('{0}_PUBLICATION_ENABLED', needs.artifact.outputs.variable)] }}
           RELEASE_TAG_OBJECT: ${{ needs.artifact.outputs.tag-object }}
           RELEASE_SHA256: ${{ needs.artifact.outputs.sha256 }}
           RELEASE_INTEGRITY: ${{ needs.artifact.outputs.integrity }}

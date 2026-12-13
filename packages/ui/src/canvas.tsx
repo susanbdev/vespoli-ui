@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type { ComponentPropsWithRef, Ref } from "react";
-import { styled, t } from "@vespoli/styled";
+import { styled, t } from "@susanbdev/styled";
 
 export interface RingBuffer {
   readonly data: Float32Array;

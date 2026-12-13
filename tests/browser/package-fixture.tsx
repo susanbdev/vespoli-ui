@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { useMotion, useOperation } from "@vespoli/lifecycle";
-import { Button, CanvasStage, Dialog, Icon } from "vespoli-ui";
+import { useMotion, useOperation } from "@susanbdev/lifecycle";
+import { Button, CanvasStage, Dialog, Icon } from "@susanbdev/ui";
 
 const glyphs = ["shield", "branch", "lock", "merkle", "commit", "snapshot", "alert", "terminal"] as const;
 const samples = new Float32Array([1, 2, 3]);
@@ -77,7 +77,7 @@ declare global {
   interface Window {
     vuiFixture: {
       events: string[];
-      start(): import("@vespoli/lifecycle").OperationHandle<number>;
+      start(): import("@susanbdev/lifecycle").OperationHandle<number>;
       resolve(): void;
       checkUnmount(): Promise<{ events: string[]; aborted: boolean[]; outcomes: string[]; staleMotion?: string }>;
     };

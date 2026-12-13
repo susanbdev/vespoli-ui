@@ -339,7 +339,7 @@ module.registerHooks({
     if (specifier === "react-dom/server") {
       return { url: "virtual:react-dom-server", shortCircuit: true };
     }
-    if (specifier === "@vespoli/styled") {
+    if (specifier === "@susanbdev/styled") {
       return {
         url: pathToFileURL(
           path.join(REPO_ROOT, "packages", "styled", "src", "index.ts")
@@ -347,7 +347,7 @@ module.registerHooks({
         shortCircuit: true
       };
     }
-    if (specifier === "@vespoli/styled-compiler") {
+    if (specifier === "@susanbdev/styled-compiler") {
       return {
         url: pathToFileURL(
           path.join(REPO_ROOT, "packages", "styled-compiler", "src", "index.ts")
@@ -356,7 +356,7 @@ module.registerHooks({
       };
     }
     for (const wsPkg of ["lifecycle", "data", "contracts", "docs"] as const) {
-      if (specifier === `@vespoli/${wsPkg}`) {
+      if (specifier === (wsPkg === "docs" ? "@vespoli/docs" : "@susanbdev/" + wsPkg)) {
         return {
           url: pathToFileURL(
             path.join(REPO_ROOT, "packages", wsPkg, "src", "index.ts")
@@ -365,14 +365,14 @@ module.registerHooks({
         };
       }
     }
-    if (specifier === "vespoli-ui") {
+    if (specifier === "@susanbdev/ui") {
       return {
         url: pathToFileURL(path.join(REPO_ROOT, "dist", "esm", "index.js")).href,
         shortCircuit: true
       };
     }
-    if (specifier.startsWith("vespoli-ui/")) {
-      const sub = specifier.slice("vespoli-ui/".length);
+    if (specifier.startsWith("@susanbdev/ui/")) {
+      const sub = specifier.slice("@susanbdev/ui/".length);
       const subpathFile = path.join(
         REPO_ROOT,
         "dist",

@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { checkRelease, distribution, releaseWorkflow } from "./prepare.mjs";
 
 function readApi(path) {
   return JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8" }));
@@ -46,15 +47,24 @@ function runScript(script, args) {
 function authorize(operation, env) {
   assert.ok(operation === "verify" || operation === "publish", "Unknown release operation");
   const packageName = env.RELEASE_PACKAGE;
-  assert.match(packageName ?? "", /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+  const target = distribution(packageName);
+  assert.equal(env.RELEASE_NAME, target.name);
+  assert.equal(env.RELEASE_ENVIRONMENT, target.environment);
+  assert.equal(env.RUNNER_ENVIRONMENT, "github-hosted");
+  assert.equal(env.GITHUB_REPOSITORY, "susanbdev/vespoli-ui");
+  assert.equal(env.GITHUB_REPOSITORY_ID, env.RELEASE_REPOSITORY_ID);
+  assert.equal(env.GITHUB_REPOSITORY_OWNER_ID, env.RELEASE_OWNER_ID);
   assert.equal(env.GITHUB_EVENT_NAME, "workflow_dispatch");
   assert.equal(env.GITHUB_REF, "refs/heads/main");
   assert.equal(env.GITHUB_WORKFLOW_REF,
-    `${env.GITHUB_REPOSITORY}/.github/workflows/publish-${packageName}.yml@refs/heads/main`);
+    `${env.GITHUB_REPOSITORY}/${releaseWorkflow}@refs/heads/main`);
   assert.match(env.GITHUB_SHA ?? "", /^[a-f0-9]{40}$/);
   assert.match(env.GITHUB_REPOSITORY ?? "", /^[\w.-]+\/[\w.-]+$/);
   assert.match(env.RELEASE_PUBLIC_KEY ?? "", /^-----BEGIN PGP PUBLIC KEY BLOCK-----\r?\n/);
 
+  const base = execFileSync("git", ["rev-parse", env.GITHUB_SHA + "^"], { encoding: "utf8" }).trim();
+  const release = checkRelease({ repo: process.cwd(), base, head: env.GITHUB_SHA, packageId: packageName });
+  assert.ok(release.release && release.version === env.RELEASE_VERSION, "Expected an isolated, classified release commit");
   if (operation === "publish") {
     verifyPublicationPolicy({
       enabled: env.RELEASE_ENABLED,

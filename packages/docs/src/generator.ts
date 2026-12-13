@@ -336,8 +336,8 @@ function renderComponentMarkdown(record: AgentComponentRecord): string {
     `- **Native HTML Element**: \`<${record.element}>\``,
     `- **Root CSS Selector**: \`.${record.styles.rootClass}\``,
     `- **Granular JS Import**: \`import { ${record.component} } from "${record.import}"\``,
-    `- **Granular CSS Asset**: \`vespoli-ui/${record.styles.cssAsset}\``,
-    `- **SCSS Partial**: \`vespoli-ui/${record.styles.scssPartial}\``,
+    `- **Granular CSS Asset**: \`${record.styles.cssAsset}\``,
+    `- **SCSS Partial**: \`@susanbdev/ui/${record.styles.scssPartial}\``,
     `- **SSR Compatible**: \`${String(record.ssrCompatible)}\` | **State Ownership**: \`${record.stateOwnership}\` | **Network Access**: \`false\``,
     "",
     "## Props",
@@ -510,7 +510,7 @@ export function generateAllDocumentation(
       element,
       namespace: entry.namespace,
       import: entry.importPath,
-      namedImport: "vespoli-ui",
+      namedImport: "@susanbdev/ui",
       sourceModule: `packages/ui/src/${entry.module}.${entry.module === "a11y" || entry.module === "transitions" ? "ts" : "tsx"}`,
       composition: isCanvas ? "canvas" : isVoid ? "void" : "children",
       stateOwnership: hasBrowserSync ? "browser-native" : "external",
@@ -567,11 +567,11 @@ export function generateAllDocumentation(
 
   // Generate Lifecycle Reference
   const lifecycleMd = [
-    "# `@vespoli/lifecycle` -- Opt-In Lifecycle Observation",
+    "# `@susanbdev/lifecycle` -- Opt-In Lifecycle Observation",
     "",
     "Strictly opt-in React hooks and framework-neutral observers for browser paint, React commit, native motion, and async operation lifecycles.",
     "",
-    "- **Core UI Coupling**: `false` (zero automatic installation inside `vespoli-ui`)",
+    "- **Core UI Coupling**: `false` (zero automatic installation inside `@susanbdev/ui`)",
     "- **Telemetry / Network**: `false` (strictly local callbacks; zero background beacons)",
     "- **Bundle Overhead When Unimported**: `0 B`",
     "",
@@ -590,7 +590,7 @@ export function generateAllDocumentation(
 
   // Generate Data & Contracts Reference
   const dataMd = [
-    "# `@vespoli/data` -- Native Fetch & TanStack Query Integration",
+    "# `@susanbdev/data` -- Native Fetch & TanStack Query Integration",
     "",
     "Optional protocol-safe data acquisition, pagination, optimistic updates, and SSR hydration.",
     "",
@@ -605,7 +605,7 @@ export function generateAllDocumentation(
   generatedFiles.push("reference/data.md");
 
   const contractsMd = [
-    "# `@vespoli/contracts` -- Code-First OpenAPI 3.0/3.1 & Runtime Validation",
+    "# `@susanbdev/contracts` -- Code-First OpenAPI 3.0/3.1 & Runtime Validation",
     "",
     `- **Reference Contract**: ${ctManifest.referenceContract.title}`,
     `- **OpenAPI 3.0.3 Digest**: \`${ctManifest.referenceContract.openApi30Digest}\``,
@@ -622,7 +622,7 @@ export function generateAllDocumentation(
 
   // Generate Tokens Reference
   const tokensMd = [
-    "# `@vespoli/styled` -- Semantic Token & Theme Architecture",
+    "# `@susanbdev/styled` -- Semantic Token & Theme Architecture",
     "",
     `- **Total Canonical Tokens**: \`${tokenManifest.tokenCount}\``,
     `- **Domains (${tokenManifest.domains.length})**: ${tokenManifest.domains.map((d) => `\`${d}\``).join(", ")}`,
@@ -644,12 +644,12 @@ export function generateAllDocumentation(
     "Beautiful interfaces. Boring implementation. Built for agents. Designed for humans. Compiled for the browser.",
     "",
     "## Workspace Packages",
-    `- \`vespoli-ui\`: ${records.length} stateless \`1-In -> 1-Out\` semantic HTML primitives (\`0 B\` runtime style engine)`,
-    "- `@vespoli/styled`: TypeScript-authored static CSS/SCSS & semantic token schema",
-    "- `@vespoli/styled-compiler`: AST style extractor, SCSS/CSS emitter, Vite/esbuild plugins, WOFF2 pipeline",
-    "- `@vespoli/lifecycle`: Opt-in `usePaint`, `useRender`, `useMotion`, `useOperation` hooks",
-    "- `@vespoli/data`: Native `fetch` + `@tanstack/react-query` client, pagination, optimistic rollback, SSR",
-    "- `@vespoli/contracts`: Code-first OpenAPI 3.0/3.1 emitter, TS bindings, and `ajv` boundary validator",
+    `- \`@susanbdev/ui\`: ${records.length} stateless \`1-In -> 1-Out\` semantic HTML primitives (\`0 B\` runtime style engine)`,
+    "- `@susanbdev/styled`: TypeScript-authored static CSS/SCSS & semantic token schema",
+    "- `@susanbdev/styled-compiler`: AST style extractor, SCSS/CSS emitter, Vite/esbuild plugins, WOFF2 pipeline",
+    "- `@susanbdev/lifecycle`: Opt-in `usePaint`, `useRender`, `useMotion`, `useOperation` hooks",
+    "- `@susanbdev/data`: Native `fetch` + `@tanstack/react-query` client, pagination, optimistic rollback, SSR",
+    "- `@susanbdev/contracts`: Code-first OpenAPI 3.0/3.1 emitter, TS bindings, and `ajv` boundary validator",
     "",
     "## Executable Typed Examples",
     ...exampleNames.map((ex) => `- \`${ex}\` (\`packages/docs/src/examples.tsx\`)`),

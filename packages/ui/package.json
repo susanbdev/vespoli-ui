@@ -1,5 +1,5 @@
 {
-  "name": "vespoli-ui",
+  "name": "@susanbdev/ui",
   "version": "1.0.0",
   "description": "Stateless, zero-runtime-overhead React UI primitives, static SCSS system, and OffscreenCanvas telemetry engine.",
   "license": "MIT",
@@ -56,5 +56,9 @@
     "type": "git",
     "url": "git+https://github.com/susanbdev/vespoli-ui.git",
     "directory": "packages/ui"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

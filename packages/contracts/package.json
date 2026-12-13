@@ -1,5 +1,5 @@
 {
-  "name": "@vespoli/contracts",
+  "name": "@susanbdev/contracts",
   "version": "1.0.0",
   "description": "Code-first OpenAPI 3.0/3.1 contract emitter, TypeScript bindings generator, runtime schema validator, and conformance harness.",
   "type": "module",
@@ -56,5 +56,9 @@
     "type": "git",
     "url": "git+https://github.com/susanbdev/vespoli-ui.git",
     "directory": "packages/contracts"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

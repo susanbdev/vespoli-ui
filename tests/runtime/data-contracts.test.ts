@@ -13,20 +13,20 @@ import {
   emitOpenApiDocument,
   s,
   sha256Hex
-} from "@vespoli/contracts";
+} from "@susanbdev/contracts";
 import {
   UnsupportedContractFeatureError,
   compileStandaloneValidatorRegistry,
   generateTypeScriptBindings,
   verifyWithOpenApiTypescript
-} from "@vespoli/contracts/codegen";
+} from "@susanbdev/contracts/codegen";
 import {
   REFERENCE_API_CONTRACT,
   REFERENCE_ENDPOINTS,
   diffOpenApiContracts,
   startReferenceApiServer,
   type OpenApiDocument
-} from "@vespoli/contracts/conformance";
+} from "@susanbdev/contracts/conformance";
 import {
   ContractValidationError,
   HttpStatusError,
@@ -43,12 +43,12 @@ import {
   hydrateSafe,
   offsetInfiniteQueryOptions,
   serializeHydrationState
-} from "@vespoli/data";
+} from "@susanbdev/data";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "..", "..");
 
-describe("checkpoint 4 -- @vespoli/contracts & @vespoli/data end-to-end verification", () => {
+describe("checkpoint 4 -- @susanbdev/contracts & @susanbdev/data end-to-end verification", () => {
   it("emits deterministic OpenAPI 3.0.3 and 3.1.0 documents with verified SHA-256 digests and openapi-typescript ASTs", async () => {
     assert.equal(
       sha256Hex(""),
@@ -537,11 +537,11 @@ describe("checkpoint 4 -- @vespoli/contracts & @vespoli/data end-to-end verifica
     });
   });
 
-  it("enforces zero optional-package bundle leakage into vespoli-ui and zero build-time codegen leakage into browser bundles", async () => {
-    // 1. Core vespoli-ui Button bundle contains 0 bytes from @vespoli/data or @vespoli/contracts
+  it("enforces zero optional-package bundle leakage into @susanbdev/ui and zero build-time codegen leakage into browser bundles", async () => {
+    // 1. Core @susanbdev/ui Button bundle contains 0 bytes from @susanbdev/data or @susanbdev/contracts
     const uiBundle = await esbuild.build({
       stdin: {
-        contents: `import { Button } from "vespoli-ui"; console.log(Button);`,
+        contents: `import { Button } from "@susanbdev/ui"; console.log(Button);`,
         resolveDir: REPO_ROOT,
         loader: "ts"
       },
@@ -554,13 +554,13 @@ describe("checkpoint 4 -- @vespoli/contracts & @vespoli/data end-to-end verifica
     assert.equal(uiCode.includes("createDataClient"), false);
     assert.equal(uiCode.includes("Ajv"), false);
 
-    // 2. Browser bundle of @vespoli/contracts + @vespoli/data succeeds with 0 build-time codegen, 0 eval/Function, and 0 node:http imports
+    // 2. Browser bundle of @susanbdev/contracts + @susanbdev/data succeeds with 0 build-time codegen, 0 eval/Function, and 0 node:http imports
     const dataBundle = await esbuild.build({
       stdin: {
         contents: `
-          import { s, defineRoute, toEndpointContract, createSchemaValidator } from "@vespoli/contracts";
-          import REFERENCE_VALIDATORS from "@vespoli/contracts/reference-validators";
-          import { createDataClient, endpointQueryOptions } from "@vespoli/data";
+          import { s, defineRoute, toEndpointContract, createSchemaValidator } from "@susanbdev/contracts";
+          import REFERENCE_VALIDATORS from "@susanbdev/contracts/reference-validators";
+          import { createDataClient, endpointQueryOptions } from "@susanbdev/data";
           const route = defineRoute({
             operationId: "ping",
             method: "GET",

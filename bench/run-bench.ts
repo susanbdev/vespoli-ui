@@ -32,7 +32,7 @@ export async function runBenchmarkSuite(): Promise<void> {
   ) as Budgets;
 
   const stats = buildAll();
-  const ui = (await import("vespoli-ui")) as Record<string, any>;
+  const ui = (await import("@susanbdev/ui")) as Record<string, any>;
 
   const failures: string[] = [];
 

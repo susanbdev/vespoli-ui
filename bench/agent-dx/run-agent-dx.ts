@@ -41,7 +41,7 @@ const PINNED_AGENT_TASKS: readonly AgentTaskDefinition[] = [
     id: "task-01-accessible-form",
     title: "Accessible Validated Account Form",
     prompt:
-      "Compose an accessible account settings form using vespoli-ui Form, Fieldset, Legend, ErrorSummary, Field, Label, Input, FieldError, Select, Checkbox, Switch, Toolbar, and Button with explicit htmlFor/id and aria-describedby bindings.",
+      "Compose an accessible account settings form using @susanbdev/ui Form, Fieldset, Legend, ErrorSummary, Field, Label, Input, FieldError, Select, Checkbox, Switch, Toolbar, and Button with explicit htmlFor/id and aria-describedby bindings.",
     requiredTags: ["form", "fieldset", "legend", "label", "input", "select", "button"],
     maxEffectHooks: 0,
     maxJsGzipBytes: 3072,
@@ -51,7 +51,7 @@ const PINNED_AGENT_TASKS: readonly AgentTaskDefinition[] = [
         Button, Checkbox, ErrorSummary, Field, FieldError, Fieldset,
         Form, Heading, Input, Label, Legend, Link, List, ListItem,
         Select, Stack, Switch, Toolbar
-      } from "vespoli-ui";
+      } from "@susanbdev/ui";
 
       export function renderTask() {
         return (
@@ -106,7 +106,7 @@ const PINNED_AGENT_TASKS: readonly AgentTaskDefinition[] = [
       import {
         Avatar, Badge, Caption, CodeBlock, Col, Container,
         Figure, Heading, Image, Paragraph, Quote, Row, Stack, Toolbar
-      } from "vespoli-ui";
+      } from "@susanbdev/ui";
 
       export function renderTask() {
         return (
@@ -153,7 +153,7 @@ const PINNED_AGENT_TASKS: readonly AgentTaskDefinition[] = [
         Badge, Button, Chip, ChipBar, HeaderCell, Pagination, Stack,
         Table, TableBody, TableCell, TableHead, TableRow, VirtualSpacer,
         computeVirtualRange
-      } from "vespoli-ui";
+      } from "@susanbdev/ui";
 
       export function renderTask() {
         const range = computeVirtualRange(1440, 216, 36, 10000, 1);
@@ -191,17 +191,17 @@ const PINNED_AGENT_TASKS: readonly AgentTaskDefinition[] = [
   },
   {
     id: "task-04-custom-theme-surface",
-    title: "TypeScript-Authored Custom Brand Surface (@vespoli/styled)",
+    title: "TypeScript-Authored Custom Brand Surface (@susanbdev/styled)",
     prompt:
-      "Author a custom themed callout component and token configuration in TypeScript using @vespoli/styled (styled, css, t, configure) with zero inline styles or authored .css files.",
+      "Author a custom themed callout component and token configuration in TypeScript using @susanbdev/styled (styled, css, t, configure) with zero inline styles or authored .css files.",
     requiredTags: ["aside", "h2", "button"],
     maxEffectHooks: 0,
     maxJsGzipBytes: 3072,
     usesStyledCompiler: true,
     referenceSolution: `
       import React from "react";
-      import { configure, css, styled, t } from "@vespoli/styled";
-      import { Button, Heading, Paragraph, Toolbar } from "vespoli-ui";
+      import { configure, css, styled, t } from "@susanbdev/styled";
+      import { Button, Heading, Paragraph, Toolbar } from "@susanbdev/ui";
 
       export const brandConfig = configure({
         color: {
@@ -255,7 +255,7 @@ const PINNED_AGENT_TASKS: readonly AgentTaskDefinition[] = [
         Alert, Button, ErrorPanel, Heading, Inspector, Paragraph,
         PendingSurface, Properties, PropertyItem, Stack, Toolbar,
         beginAsyncOrigin, settleAsyncOrigin
-      } from "vespoli-ui";
+      } from "@susanbdev/ui";
 
       export function triggerVerification(setPending: (v: boolean) => void) {
         return beginAsyncOrigin(() => setPending(true)).then(() =>
@@ -301,11 +301,11 @@ function checkTypeScriptStrict(sourceCode: string, taskName: string): string[] {
     allowImportingTsExtensions: true,
     baseUrl: REPO_ROOT,
     paths: {
-      "vespoli-ui": ["./packages/ui/src/index.ts"],
-      "@vespoli/styled": ["./packages/styled/src/index.ts"],
-      "@vespoli/lifecycle": ["./packages/lifecycle/src/index.ts"],
-      "@vespoli/data": ["./packages/data/src/index.ts"],
-      "@vespoli/contracts": ["./packages/contracts/src/index.ts"]
+      "@susanbdev/ui": ["./packages/ui/src/index.ts"],
+      "@susanbdev/styled": ["./packages/styled/src/index.ts"],
+      "@susanbdev/lifecycle": ["./packages/lifecycle/src/index.ts"],
+      "@susanbdev/data": ["./packages/data/src/index.ts"],
+      "@susanbdev/contracts": ["./packages/contracts/src/index.ts"]
     }
   });
 
@@ -333,11 +333,11 @@ function checkTypeScriptStrict(sourceCode: string, taskName: string): string[] {
     allowImportingTsExtensions: true,
     baseUrl: REPO_ROOT,
     paths: {
-      "vespoli-ui": ["./packages/ui/src/index.ts"],
-      "@vespoli/styled": ["./packages/styled/src/index.ts"],
-      "@vespoli/lifecycle": ["./packages/lifecycle/src/index.ts"],
-      "@vespoli/data": ["./packages/data/src/index.ts"],
-      "@vespoli/contracts": ["./packages/contracts/src/index.ts"]
+      "@susanbdev/ui": ["./packages/ui/src/index.ts"],
+      "@susanbdev/styled": ["./packages/styled/src/index.ts"],
+      "@susanbdev/lifecycle": ["./packages/lifecycle/src/index.ts"],
+      "@susanbdev/data": ["./packages/data/src/index.ts"],
+      "@susanbdev/contracts": ["./packages/contracts/src/index.ts"]
     }
   }, defaultHost);
 
@@ -563,7 +563,7 @@ async function main(): Promise<void> {
   const hallucinatedPropCheck = await evaluateAgentSubmission(
     formTask,
     `import React from "react";
-     import { Button } from "vespoli-ui";
+     import { Button } from "@susanbdev/ui";
      export function renderTask() {
        return <Button colorScheme="blue">Invalid Prop</Button>;
      }`
@@ -595,7 +595,7 @@ async function main(): Promise<void> {
       requiredTags: ["input"]
     },
     `import React from "react";
-     import { Input } from "vespoli-ui";
+     import { Input } from "@susanbdev/ui";
      export function renderTask() {
        return <Input type="email" />;
      }`

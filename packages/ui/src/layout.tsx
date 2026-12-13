@@ -1,5 +1,5 @@
 import type { ComponentPropsWithRef } from "react";
-import { styled, css, t } from "@vespoli/styled";
+import { styled, css, t } from "@susanbdev/styled";
 
 export interface ShellStyleProps {
   loading?: boolean;

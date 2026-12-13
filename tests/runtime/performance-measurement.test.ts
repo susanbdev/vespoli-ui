@@ -95,7 +95,7 @@ it("rejects a changed or omitted component subpath binding even with matching as
   const fixture = copyFixture(test);
   for (const exports of ["Button, IconButton as default", "Button as default"]) {
     replaceArtifact(fixture, "esm/subpaths/Button.js", `export { ${exports} } from "../controls.js";\n`);
-    await assert.rejects(measureFixture(fixture), /Invalid component subpath bindings: vespoli-ui\/Button/);
+    await assert.rejects(measureFixture(fixture), /Invalid component subpath bindings: @susanbdev\/ui\/Button/);
   }
 });
 
@@ -105,7 +105,7 @@ it("requires an explicit public a11y subpath even when the JS file remains", asy
   const metadata = JSON.parse(fs.readFileSync(file, "utf8"));
   delete metadata.exports["./a11y"];
   fs.writeFileSync(file, JSON.stringify(metadata));
-  await assert.rejects(measureFixture(fixture), /Missing public runtime entry: vespoli-ui\/a11y/);
+  await assert.rejects(measureFixture(fixture), /Missing public runtime entry: @susanbdev\/ui\/a11y/);
 });
 
 it("rejects masked or redirected package exports for measured components and styles", async (test) => {

@@ -59,13 +59,13 @@ try {
     plugins: [{
       name: "packed-exports",
       setup(builder) {
-        builder.onResolve({ filter: /^vespoli-ui($|\/)/ }, ({ path }) => ({ path: ui.resolve(path) }));
-        builder.onResolve({ filter: /^@vespoli\/lifecycle($|\/)/ }, ({ path }) => ({ path: lifecycle.resolve(path) }));
+        builder.onResolve({ filter: /^@susanbdev\/ui($|\/)/ }, ({ path }) => ({ path: ui.resolve(path) }));
+        builder.onResolve({ filter: /^@susanbdev\/lifecycle($|\/)/ }, ({ path }) => ({ path: lifecycle.resolve(path) }));
       }
     }]
   });
   assert.ok(bundle);
-  const { fonts } = JSON.parse(fs.readFileSync(ui.resolve("vespoli-ui/font-manifest.json"), "utf8")) as FontManifestDoc;
+  const { fonts } = JSON.parse(fs.readFileSync(ui.resolve("@susanbdev/ui/font-manifest.json"), "utf8")) as FontManifestDoc;
   assert.deepEqual(fonts.map(({ id }) => id), ["vui-glyphs", "instrument-sans-latin", "fraunces-latin"]);
   assert.equal(new Set(fonts.map(({ sha256 }) => sha256)).size, fonts.length);
   const [glyph] = fonts;
@@ -74,17 +74,17 @@ try {
   function serve(path: string, content: string | Buffer | Uint8Array, mime: string): void {
     assets.set(path, { content, mime });
   }
-  serve("/styles.css", fs.readFileSync(ui.resolve("vespoli-ui/styles.css")), "text/css");
+  serve("/styles.css", fs.readFileSync(ui.resolve("@susanbdev/ui/styles.css")), "text/css");
   for (const font of fonts) {
-    const binary = fs.readFileSync(ui.resolve(`vespoli-ui/fonts/${font.fileName}`));
+    const binary = fs.readFileSync(ui.resolve(`@susanbdev/ui/fonts/${font.fileName}`));
     assert.equal(binary.length, font.bytes);
     assert.equal(hash("sha256", binary), font.sha256);
-    const notice = fs.readFileSync(ui.resolve(`vespoli-ui/${font.licenseNoticeFile}`), "utf8");
+    const notice = fs.readFileSync(ui.resolve(`@susanbdev/ui/${font.licenseNoticeFile}`), "utf8");
     assert.ok(notice.includes(font.family));
     serve(`/fonts/${font.fileName}`, binary, "font/woff2");
   }
   for (const name of ["fonts-instrument-sans", "fonts-fraunces"]) {
-    serve(`/css/${name}.css`, fs.readFileSync(ui.resolve(`vespoli-ui/css/${name}.css`)), "text/css");
+    serve(`/css/${name}.css`, fs.readFileSync(ui.resolve(`@susanbdev/ui/css/${name}.css`)), "text/css");
   }
   serve("/fixture.js", bundle.contents, "text/javascript");
   serve("/axe.js", fs.readFileSync(hostRequire.resolve("axe-core")), "text/javascript");

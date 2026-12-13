@@ -1,4 +1,4 @@
-import { css, styled, t } from "@vespoli/styled";
+import { css, styled, t } from "@susanbdev/styled";
 
 const danger = css`
   border-color: ${t.color.dangerBorder};

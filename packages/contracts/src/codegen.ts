@@ -390,7 +390,7 @@ function emitOperationType(
 export function generateTypeScriptBindings(doc: OpenApiDocument): string {
   const digest = computeContractDigest(doc);
   const out: string[] = [
-    "// Generated deterministically by @vespoli/contracts/codegen -- DO NOT EDIT.",
+    "// Generated deterministically by @susanbdev/contracts/codegen -- DO NOT EDIT.",
     `// OpenAPI: ${doc.openapi} | Title: ${doc.info.title} (${doc.info.version}) | Digest: ${digest}`,
     ""
   ];
@@ -700,14 +700,14 @@ export function generateStandaloneValidators(
 
   const digest = `sha256:${sha256Hex(rawBody)}`;
   const code = [
-    "// Generated deterministically by @vespoli/contracts/codegen -- DO NOT EDIT.",
+    "// Generated deterministically by @susanbdev/contracts/codegen -- DO NOT EDIT.",
     `// Validators: ${validatorKeys.length} | Digest: ${digest}`,
     rawBody,
     ""
   ].join("\n");
 
   const dtsCode = [
-    "// Generated deterministically by @vespoli/contracts/codegen -- DO NOT EDIT.",
+    "// Generated deterministically by @susanbdev/contracts/codegen -- DO NOT EDIT.",
     'import type { PrecompiledValidatorRegistry } from "./validator.js";',
     `export declare const ${exportName}: PrecompiledValidatorRegistry;`,
     `export default ${exportName};`,

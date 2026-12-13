@@ -36,7 +36,7 @@ export function loadStyleManifest(repoRoot = DEFAULT_REPO_ROOT): ManifestDoc {
   const found = candidates.find((p) => fs.existsSync(p));
   if (!found) {
     throw new Error(
-      "Missing vespoli-ui dist/manifest.json -- run `npm run build` before invoking stylesheet retention."
+      "Missing @susanbdev/ui dist/manifest.json -- run `npm run build` before invoking stylesheet retention."
     );
   }
   const stat = fs.statSync(found);
@@ -115,7 +115,7 @@ export function resolveComponentStylesheets(
   // 1. Foundations in canonical @layer priority order
   for (const fid of FOUNDATION_ORDER) {
     if (selectedFoundations.has(fid)) {
-      const asset = foundationMap.get(fid) ?? `vespoli-ui/css/${fid}.css`;
+      const asset = foundationMap.get(fid) ?? `@susanbdev/ui/css/${fid}.css`;
       pushUnique(asset);
     }
   }
@@ -155,19 +155,19 @@ function inferScriptKind(fileName: string): ts.ScriptKind {
 
 function isNonPackageStyleSpecifier(specifier: string): boolean {
   return (
-    specifier === "vespoli-ui/styles.css" ||
-    specifier.startsWith("vespoli-ui/css/") ||
-    specifier === "vespoli-ui/scss" ||
-    specifier.startsWith("vespoli-ui/scss/") ||
-    specifier.startsWith("vespoli-ui/fonts/") ||
-    specifier.startsWith("vespoli-ui/manifests/") ||
+    specifier === "@susanbdev/ui/styles.css" ||
+    specifier.startsWith("@susanbdev/ui/css/") ||
+    specifier === "@susanbdev/ui/scss" ||
+    specifier.startsWith("@susanbdev/ui/scss/") ||
+    specifier.startsWith("@susanbdev/ui/fonts/") ||
+    specifier.startsWith("@susanbdev/ui/manifests/") ||
     specifier.endsWith(".json") ||
     specifier.endsWith(".md")
   );
 }
 
 function normalizeCssSpecifier(spec: string): string {
-  if (spec.startsWith("vespoli-ui/css/") && !spec.endsWith(".css")) {
+  if (spec.startsWith("@susanbdev/ui/css/") && !spec.endsWith(".css")) {
     return `${spec}.css`;
   }
   return spec;
@@ -178,9 +178,9 @@ export function extractRetainedStylesheets(
   fileName: string,
   options: ResolveStylesheetsOptions = {}
 ): RetainedModuleStyles {
-  // Quick check: if source neither references vespoli-ui nor requests foundations, return empty fast
+  // Quick check: if source neither references @susanbdev/ui nor requests foundations, return empty fast
   const hasFoundations = (options.foundations?.length ?? 0) > 0;
-  if (!sourceCode.includes("vespoli-ui") && !hasFoundations) {
+  if (!sourceCode.includes("@susanbdev/ui") && !hasFoundations) {
     return {
       usedComponents: [],
       cssAssets: [],
@@ -213,16 +213,16 @@ export function extractRetainedStylesheets(
   for (const stmt of sf.statements) {
     if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
       const modSpec = stmt.moduleSpecifier.text;
-      if (modSpec === "vespoli-ui/styles.css") {
+      if (modSpec === "@susanbdev/ui/styles.css") {
         hasAggregateStylesImport = true;
         existingCssImports.add(modSpec);
         continue;
       }
-      if (modSpec.startsWith("vespoli-ui/css/")) {
+      if (modSpec.startsWith("@susanbdev/ui/css/")) {
         existingCssImports.add(normalizeCssSpecifier(modSpec));
         continue;
       }
-      if (modSpec !== "vespoli-ui" && !modSpec.startsWith("vespoli-ui/")) {
+      if (modSpec !== "@susanbdev/ui" && !modSpec.startsWith("@susanbdev/ui/")) {
         continue;
       }
       if (isNonPackageStyleSpecifier(modSpec)) {
@@ -235,7 +235,7 @@ export function extractRetainedStylesheets(
       }
 
       const subpath =
-        modSpec === "vespoli-ui" ? null : modSpec.slice("vespoli-ui/".length);
+        modSpec === "@susanbdev/ui" ? null : modSpec.slice("@susanbdev/ui/".length);
       const subpathComponent =
         subpath && byName.has(subpath) ? subpath : null;
 
@@ -245,7 +245,7 @@ export function extractRetainedStylesheets(
 
       if (clause.namedBindings) {
         if (ts.isNamespaceImport(clause.namedBindings)) {
-          if (modSpec === "vespoli-ui") {
+          if (modSpec === "@susanbdev/ui") {
             namespaceBindings.add(clause.namedBindings.name.text);
           }
         } else if (ts.isNamedImports(clause.namedBindings)) {
@@ -270,14 +270,14 @@ export function extractRetainedStylesheets(
       ts.isStringLiteral(stmt.moduleSpecifier)
     ) {
       const modSpec = stmt.moduleSpecifier.text;
-      if (modSpec !== "vespoli-ui" && !modSpec.startsWith("vespoli-ui/")) {
+      if (modSpec !== "@susanbdev/ui" && !modSpec.startsWith("@susanbdev/ui/")) {
         continue;
       }
       if (isNonPackageStyleSpecifier(modSpec)) {
         continue;
       }
       const subpath =
-        modSpec === "vespoli-ui" ? null : modSpec.slice("vespoli-ui/".length);
+        modSpec === "@susanbdev/ui" ? null : modSpec.slice("@susanbdev/ui/".length);
       const subpathComponent =
         subpath && byName.has(subpath) ? subpath : null;
 
@@ -450,9 +450,9 @@ export function renderSsrStylesheetLinks(
     .map((asset) => {
       const href = options.resolveHref
         ? options.resolveHref(asset)
-        : asset.startsWith("vespoli-ui/css/")
-          ? `${prefix}/${asset.slice("vespoli-ui/css/".length)}`
-          : asset === "vespoli-ui/styles.css"
+        : asset.startsWith("@susanbdev/ui/css/")
+          ? `${prefix}/${asset.slice("@susanbdev/ui/css/".length)}`
+          : asset === "@susanbdev/ui/styles.css"
             ? `${prefix}/styles.css`
             : asset;
       return `<link rel="stylesheet" href="${escapeAttr(href)}" />`;

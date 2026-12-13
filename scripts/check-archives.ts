@@ -26,7 +26,7 @@ export function verifyArchiveLicenses(root: string, uiArchive: string, lifecycle
   const canonicalLicense = fs.readFileSync(path.join(root, "LICENSE"));
   const ui = openArchive(uiArchive);
   const lifecycle = openArchive(lifecycleArchive);
-  for (const [name, read] of [["vespoli-ui", ui], ["@vespoli/lifecycle", lifecycle]] as const) {
+  for (const [name, read] of [["@susanbdev/ui", ui], ["@susanbdev/lifecycle", lifecycle]] as const) {
     const metadata = JSON.parse(read("package.json").toString("utf8"));
     assert.equal(metadata.name, name);
     assert.equal(metadata.license, "MIT", `${name} must declare its bundled LICENSE`);

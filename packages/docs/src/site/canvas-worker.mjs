@@ -1,4 +1,4 @@
-import { decimateMinMax, interpolateColumns } from "vespoli-ui/canvas";
+import { decimateMinMax, interpolateColumns } from "@susanbdev/ui/canvas";
 
 let context;
 let previous;
