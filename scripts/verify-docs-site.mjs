@@ -182,12 +182,33 @@ export async function verifySite(directory) {
     await page.getByRole("button", { name: "Save changes" }).click();
     assert.match(await page.locator("#account-status").textContent(), /sharing enabled/);
 
-    // Verify new ecosystem interactive flows (Cmd+K search, UI catalog, Reference knobs, Debounced Cookbook, Live Race Arena)
+    // Verify new ecosystem interactive flows (Cmd+K search, mobile drawer, Light surface axe, UI catalog, Reference knobs, Debounced Cookbook, Live Race Arena)
     await page.goto(origin + "/docs/");
+    await page.locator("#docs-drawer-toggle").click();
+    assert.equal(await page.locator(".docs-shell").getAttribute("data-drawer-open"), "true");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator(".docs-shell").getAttribute("data-drawer-open"), "false");
+
     await page.locator("#docs-search-trigger").click();
     await page.locator("#docs-search-input").fill("Button");
-    await page.waitForFunction(() => document.querySelectorAll("#docs-search-results li").length > 0);
+    await page.waitForFunction(() => document.querySelectorAll('#docs-search-results [role="option"]').length > 0);
+    await page.keyboard.press("ArrowDown");
+    assert.ok(await page.locator("#docs-search-input").getAttribute("aria-activedescendant"));
     await page.keyboard.press("Escape");
+
+    // Verify Light surface mode passes axe-core WCAG 2.2 AA across key routes
+    for (const lightRoute of ["/docs/", "/docs/ui/", "/docs/reference/Button.html", "/docs/cookbook/state-reactive-store/", "/docs/benchmarks/"]) {
+      await page.goto(origin + lightRoute);
+      if ((await page.locator(".docs-shell").getAttribute("data-theme")) !== "light") {
+        await page.locator("#docs-surface-toggle").click();
+      }
+      assert.equal(await page.locator(".docs-shell").getAttribute("data-theme"), "light", lightRoute);
+      await page.addScriptTag({ url: origin + axePath });
+      const lightViolations = await page.evaluate(auditAccessibility);
+      assert.deepEqual(lightViolations, [], `Light surface accessibility violations: ${lightRoute}`);
+    }
+    await page.locator("#docs-surface-toggle").click();
+    assert.equal(await page.locator(".docs-shell").getAttribute("data-theme"), "dark");
 
     await page.goto(origin + "/docs/ui/");
     assert.equal(await page.locator(".docs-comp-card").count(), 104);
@@ -227,6 +248,8 @@ export async function verifySite(directory) {
         await page.locator('tr[data-metric-row="ui-button-gzip"] button[data-test-live]').click();
         await page.waitForFunction(() => (document.querySelector("#race-arena-status")?.textContent || "").startsWith("Race complete"), null, { timeout: 10000 });
         assert.equal(await page.locator('#race-lanes-host iframe[sandbox="allow-scripts"]').count(), 4);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, "360px overflow with Race Arena open");
+        await page.locator("#race-close-btn").click();
       }
       assert.deepEqual(errors, [], "Benchmark navigation with motion preference " + reducedMotion);
     }

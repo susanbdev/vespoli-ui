@@ -8,13 +8,13 @@ const liveWrap = document.querySelector("#ref-live-target");
 const knobsRoot = document.querySelector("#ref-knobs");
 const readout = document.querySelector("#ref-state-readout");
 const copyBtn = document.querySelector("#ref-copy-import");
+const copyStatus = document.querySelector("#ref-copy-status");
 
 stageToggle?.addEventListener("click", () => {
   if (!stageSurface) return;
   const next = stageSurface.dataset.theme === "light" ? "dark" : "light";
   stageSurface.dataset.theme = next;
   stageToggle.setAttribute("aria-pressed", String(next === "light"));
-  stageToggle.textContent = next === "light" ? "Dark stage" : "Light stage";
 });
 
 let copyResetTimer = 0;
@@ -27,20 +27,46 @@ copyBtn?.addEventListener("click", async () => {
     }
     await navigator.clipboard.writeText(text);
     copyBtn.textContent = "Copied";
+    if (copyStatus) copyStatus.textContent = "Import snippet copied to clipboard.";
   } catch {
     copyBtn.textContent = "Copy unavailable";
+    if (copyStatus) copyStatus.textContent = "Clipboard copy unavailable.";
   }
-  copyResetTimer = window.setTimeout(() => { copyBtn.textContent = "Copy imports"; }, 1800);
+  copyResetTimer = window.setTimeout(() => {
+    copyBtn.textContent = "Copy imports";
+    if (copyStatus) copyStatus.textContent = "";
+  }, 1800);
 });
 
 const openDialogBtn = document.querySelector("#ref-open-dialog");
 const closeDialogBtn = document.querySelector("#ref-close-dialog");
 const dialogEl = document.querySelector("#ref-dialog-el");
-openDialogBtn?.addEventListener("click", () => {
-  if (dialogEl && typeof dialogEl.showModal === "function" && !dialogEl.open) dialogEl.showModal();
-});
-closeDialogBtn?.addEventListener("click", () => {
+
+let syncOpenKnobState = null;
+
+function openPreviewDialog() {
+  if (dialogEl && typeof dialogEl.showModal === "function" && !dialogEl.open) {
+    dialogEl.showModal();
+    if (syncOpenKnobState) syncOpenKnobState(true);
+  }
+}
+
+function closePreviewDialog() {
   if (dialogEl?.open) dialogEl.close();
+}
+
+openDialogBtn?.addEventListener("click", openPreviewDialog);
+closeDialogBtn?.addEventListener("click", closePreviewDialog);
+dialogEl?.addEventListener("click", (event) => {
+  if (event.target !== dialogEl) return;
+  if (event.clientX === 0 && event.clientY === 0) return;
+  const rect = dialogEl.getBoundingClientRect();
+  const outside = event.clientX < rect.left || event.clientX > rect.right
+    || event.clientY < rect.top || event.clientY > rect.bottom;
+  if (outside && dialogEl.open) dialogEl.close();
+});
+dialogEl?.addEventListener("close", () => {
+  if (syncOpenKnobState) syncOpenKnobState(false);
 });
 
 if (knobsRoot && liveWrap) {
@@ -98,10 +124,15 @@ if (knobsRoot && liveWrap) {
     return state;
   }
 
-  if (target && target.tagName === "DIALOG") {
+  syncOpenKnobState = (isOpen) => {
+    const openSwitch = knobsRoot.querySelector('[data-knob-name="open"]');
+    if (openSwitch) openSwitch.checked = Boolean(isOpen);
+    applyKnobState(false);
+  };
+
+  if (target && target.tagName === "DIALOG" && target !== dialogEl) {
     target.addEventListener("close", () => {
-      const openSwitch = knobsRoot.querySelector('[data-knob-name="open"]');
-      if (openSwitch) openSwitch.checked = false;
+      syncOpenKnobState(false);
     });
   }
 

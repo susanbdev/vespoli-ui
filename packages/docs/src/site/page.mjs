@@ -88,10 +88,13 @@ export function renderPage({
   const hasSidebar = layout !== "wide" && sidebar.length > 0;
   const hasToc = layout !== "wide" && toc.length > 0;
 
+  // Skip link is placed directly inside Shell (outside sticky backdrop-filter header)
+  // so it never gets trapped inside a lower stacking context.
+  const skipLink = h(Link, { href: "#main", className: "docs-skip" }, "Skip to content");
+
   const header = h("header", { className: "docs-header" },
     h("div", { className: "docs-header-inner" },
       h("div", { className: "docs-brand-group" },
-        h(Link, { href: "#main", className: "docs-skip" }, "Skip to content"),
         hasSidebar && h("button", {
           type: "button",
           id: "docs-drawer-toggle",
@@ -121,8 +124,9 @@ export function renderPage({
           id: "docs-search-trigger",
           className: "docs-util-btn",
           "aria-haspopup": "dialog",
-          "aria-controls": "docs-search-dialog"
-        }, "Search ", h("kbd", { className: "docs-kbd" }, "Cmd+K")),
+          "aria-controls": "docs-search-dialog",
+          "aria-keyshortcuts": "Control+K Meta+K"
+        }, "Search ", h("kbd", { className: "docs-kbd", "aria-hidden": "true" }, "Cmd+K")),
         h("button", {
           type: "button",
           id: "docs-surface-toggle",
@@ -137,13 +141,17 @@ export function renderPage({
     )
   );
 
+  const drawerBackdrop = hasSidebar
+    ? h("div", { id: "docs-drawer-backdrop", className: "docs-drawer-backdrop", hidden: true })
+    : null;
+
   const sidebarEl = hasSidebar ? h("aside", {
     id: "docs-sidebar",
     className: "docs-sidebar",
     "aria-label": "Section navigation"
   },
   h("div", { className: "docs-sidebar-head" },
-    h("span", { className: "docs-sidebar-eyebrow" }, "Navigation"),
+    h("span", { id: "docs-sidebar-title-label", className: "docs-sidebar-eyebrow" }, "Navigation"),
     h("button", {
       type: "button",
       id: "docs-drawer-close",
@@ -152,10 +160,11 @@ export function renderPage({
     }, "Close")
   ),
   h("nav", { "aria-label": "Submodule sections", className: "docs-sidebar-nav" },
-    ...sidebar.map((group) =>
-      h("section", { key: group.title, className: "docs-sidebar-group", "aria-label": group.title },
-        h("p", { className: "docs-sidebar-title" }, group.title),
-        h("ul", { className: "docs-sidebar-list" },
+    ...sidebar.map((group, groupIdx) => {
+      const groupId = `docs-nav-group-${groupIdx}`;
+      return h("div", { key: group.title, className: "docs-sidebar-group" },
+        h("p", { id: groupId, className: "docs-sidebar-title" }, group.title),
+        h("ul", { className: "docs-sidebar-list", "aria-labelledby": groupId },
           ...group.items.map((item) => {
             const href = prefix + item.href;
             const isCurrent = activeRoute === item.href || (item.href === "./" && activeRoute === "");
@@ -167,11 +176,11 @@ export function renderPage({
             );
           })
         )
-      )
-    )
+      );
+    })
   )) : null;
 
-  const tocEl = hasToc ? h("aside", {
+  const tocEl = hasToc ? h("nav", {
     className: "docs-toc",
     "aria-label": "On this page"
   },
@@ -187,7 +196,7 @@ export function renderPage({
   )) : null;
 
   const mainChildren = Array.isArray(children) ? children : [children];
-  const main = h("main", { id: "main", className: layout === "wide" ? "docs-main docs-main--wide" : "docs-main" },
+  const main = h("main", { id: "main", tabIndex: -1, className: layout === "wide" ? "docs-main docs-main--wide" : "docs-main" },
     h(Stack, { gap: 5 },
       h("div", { className: "docs-page-hero" },
         eyebrow && h("p", { className: "docs-eyebrow" }, eyebrow),
@@ -198,25 +207,32 @@ export function renderPage({
     )
   );
 
+  // Full-bleed inner body inside <dialog> so clicks on interior padding never trigger backdrop dismiss.
   const searchDialog = h("dialog", {
     id: "docs-search-dialog",
     className: "vui-dialog docs-search-dialog",
     "aria-labelledby": "docs-search-heading"
   },
-  h("div", { className: "docs-search-head" },
-    h("p", { id: "docs-search-heading", className: "docs-search-heading" }, "Search Vespoli Ecosystem"),
-    h("button", { type: "button", id: "docs-search-close", className: "docs-util-btn" }, "Esc")
-  ),
-  h("label", { htmlFor: "docs-search-input", className: "docs-sr-only" }, "Search components, modules, cookbook, and benchmarks"),
-  h("input", {
-    id: "docs-search-input",
-    className: "vui-input docs-search-input",
-    type: "search",
-    placeholder: `Search ${componentCount} UI primitives, state, router, compiler, cookbook...`,
-    autoComplete: "off"
-  }),
-  h("p", { id: "docs-search-status", className: "docs-search-status", role: "status", "aria-live": "polite" }, "Type to search across all 4 Vespoli submodules."),
-  h("ul", { id: "docs-search-results", className: "docs-search-results" }));
+  h("div", { className: "docs-search-body" },
+    h("div", { className: "docs-search-head" },
+      h("p", { id: "docs-search-heading", className: "docs-search-heading" }, "Search Vespoli Ecosystem"),
+      h("button", { type: "button", id: "docs-search-close", className: "docs-util-btn" },
+        "Close ", h("kbd", { className: "docs-kbd", "aria-hidden": "true" }, "Esc"))
+    ),
+    h("label", { htmlFor: "docs-search-input", className: "docs-sr-only" }, "Search components, modules, cookbook, and benchmarks"),
+    h("input", {
+      id: "docs-search-input",
+      className: "vui-input docs-search-input",
+      type: "search",
+      role: "combobox",
+      "aria-expanded": "false",
+      "aria-controls": "docs-search-results",
+      "aria-autocomplete": "list",
+      placeholder: `Search ${componentCount} UI primitives, state, router, compiler, cookbook...`,
+      autoComplete: "off"
+    }),
+    h("p", { id: "docs-search-status", className: "docs-search-status", role: "status", "aria-live": "polite" }, "Type to search across all 4 Vespoli submodules."),
+    h("ul", { id: "docs-search-results", className: "docs-search-results", role: "listbox", "aria-label": "Search results" })));
 
   const frameClass = layout === "wide"
     ? "docs-frame docs-frame--wide"
@@ -233,11 +249,13 @@ export function renderPage({
     "data-prefix": prefix,
     "data-drawer-open": "false"
   },
+  skipLink,
   header,
+  drawerBackdrop,
   h("div", { className: frameClass }, sidebarEl, main, tocEl),
   searchDialog);
 
-  return "<!doctype html>\n" + renderToStaticMarkup(h("html", { lang: "en" },
+  return "<!doctype html>\n" + renderToStaticMarkup(h("html", { lang: "en", "data-theme": "dark" },
     h("head", null,
       h("meta", { charSet: "utf-8" }),
       h("meta", { name: "viewport", content: "width=device-width, initial-scale=1" }),

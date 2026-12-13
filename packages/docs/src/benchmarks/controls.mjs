@@ -57,7 +57,6 @@ if (selector && search && toggle && body && status && medianLabel && p95Label) {
   toggle.addEventListener("click", () => {
     showAll = !showAll;
     toggle.setAttribute("aria-pressed", String(showAll));
-    toggle.textContent = showAll ? "Show major implementations" : `Show all ${rows.length} implementations`;
     updateFrameworks();
   });
 }
@@ -66,21 +65,35 @@ if (selector && search && toggle && body && status && medianLabel && p95Label) {
 const tabButtons = Array.from(document.querySelectorAll("[data-bench-tab]"));
 const tabPanels = Array.from(document.querySelectorAll("[data-bench-panel]"));
 const expandAllBtn = document.querySelector("#bench-expand-all");
+const tabStatus = document.querySelector("#bench-tab-status");
 const totalMetricsCount = Number(expandAllBtn?.dataset.totalMetrics) || document.querySelectorAll("tr[data-metric-row]").length;
 let activeTab = "ui";
 let expandedAll = false;
 
-function syncTabs() {
+function syncTabs(announce = false) {
   for (const btn of tabButtons) {
     const isCurrent = btn.dataset.benchTab === activeTab;
     btn.setAttribute("aria-selected", String(isCurrent));
+    btn.tabIndex = isCurrent ? 0 : -1;
   }
   for (const panel of tabPanels) {
     panel.hidden = !expandedAll && panel.dataset.benchPanel !== activeTab;
   }
   if (expandAllBtn) {
     expandAllBtn.setAttribute("aria-pressed", String(expandedAll));
-    expandAllBtn.textContent = expandedAll ? "Collapse to Submodule Tabs" : `Expand All ${totalMetricsCount} Metrics`;
+  }
+  if (announce && tabStatus) {
+    tabStatus.textContent = expandedAll
+      ? `Expanded all ${totalMetricsCount} metrics across all four submodules.`
+      : `Showing ${activeTab} submodule benchmarks.`;
+  }
+  if (arena && !arena.hidden) {
+    const hostPanel = arena.closest(".bench-panel");
+    if (hostPanel && hostPanel.hidden) {
+      cleanupRaceSession();
+      arena.hidden = true;
+      document.querySelector("#submodule-benchmarks")?.append(arena);
+    }
   }
 }
 
@@ -88,23 +101,27 @@ for (const btn of tabButtons) {
   btn.addEventListener("click", () => {
     expandedAll = false;
     activeTab = btn.dataset.benchTab || "ui";
-    syncTabs();
+    syncTabs(true);
   });
   btn.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-    event.preventDefault();
     const idx = tabButtons.indexOf(btn);
-    const nextIdx = (idx + (event.key === "ArrowRight" ? 1 : -1) + tabButtons.length) % tabButtons.length;
+    let nextIdx = -1;
+    if (event.key === "ArrowRight") nextIdx = (idx + 1) % tabButtons.length;
+    else if (event.key === "ArrowLeft") nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+    else if (event.key === "Home") nextIdx = 0;
+    else if (event.key === "End") nextIdx = tabButtons.length - 1;
+    if (nextIdx < 0) return;
+    event.preventDefault();
     expandedAll = false;
     activeTab = tabButtons[nextIdx].dataset.benchTab || "ui";
-    syncTabs();
+    syncTabs(true);
     tabButtons[nextIdx].focus();
   });
 }
 
 expandAllBtn?.addEventListener("click", () => {
   expandedAll = !expandedAll;
-  syncTabs();
+  syncTabs(true);
 });
 
 // Live Browser Race Arena (MessageChannel-authenticated sandbox="allow-scripts" swim lanes)
@@ -157,7 +174,7 @@ const LANE_PROFILES = new Map([
 ]);
 
 let laneStateMap = new Map();
-let activeInlineRow = null;
+let lastArenaTrigger = null;
 let raceTimeoutId = 0;
 
 function generateLaneId() {
@@ -181,17 +198,14 @@ function cleanupRaceSession() {
   lanesHost?.replaceChildren();
 }
 
-function detachInlineRow() {
-  if (activeInlineRow) {
-    activeInlineRow.remove();
-    activeInlineRow = null;
-  }
-}
-
 function selectOptionIfPresent(selectEl, value) {
   if (!selectEl) return;
   const exists = Array.from(selectEl.options).some((opt) => opt.value === value);
   if (exists) selectEl.value = value;
+}
+
+function readActiveTheme() {
+  return document.querySelector(".docs-shell")?.dataset.theme === "light" ? "light" : "dark";
 }
 
 function summarizeCompletedRace() {
@@ -214,6 +228,7 @@ function launchRace(labelText) {
   const target = LANE_PROFILES.has(targetSelect.value) ? targetSelect.value : "button";
   const scale = Math.max(50, Math.min(5000, Number(scaleSelect.value) || 1000));
   const profiles = LANE_PROFILES.get(target) || LANE_PROFILES.get("button");
+  const activeTheme = readActiveTheme();
 
   arena.hidden = false;
   if (arenaTitle && labelText) {
@@ -232,7 +247,8 @@ function launchRace(labelText) {
 
     const head = document.createElement("div");
     head.className = "bench-lane-head";
-    const nameEl = document.createElement("strong");
+    const nameEl = document.createElement("h4");
+    nameEl.className = "bench-lane-name";
     nameEl.textContent = profile.label;
     const timeEl = document.createElement("span");
     timeEl.className = "bench-lane-time";
@@ -288,7 +304,7 @@ function launchRace(labelText) {
       if (!laneStateMap.has(laneId)) return;
       try {
         frame.contentWindow?.postMessage(
-          { type: "race-init", laneId, lib: profile.lib, target, scale },
+          { type: "race-init", laneId, lib: profile.lib, target, scale, theme: activeTheme },
           "*",
           [channel.port2]
         );
@@ -312,31 +328,24 @@ function launchRace(labelText) {
 
 function mountArenaForButton(btn) {
   if (!arena || !targetSelect || !scaleSelect) return;
+  lastArenaTrigger = btn;
   const target = btn.dataset.raceTarget || "button";
   const scale = btn.dataset.raceScale || "1000";
   const label = btn.dataset.raceLabel || `${btn.dataset.runSection || "ecosystem"} submodule race`;
   selectOptionIfPresent(targetSelect, target);
   selectOptionIfPresent(scaleSelect, scale);
 
-  detachInlineRow();
-  const metricRow = btn.closest("tr[data-metric-row]");
-  if (metricRow && metricRow.parentElement) {
-    const tr = document.createElement("tr");
-    tr.className = "bench-arena-row";
-    const td = document.createElement("td");
-    td.colSpan = metricRow.cells.length || 6;
-    td.append(arena);
-    tr.append(td);
-    metricRow.after(tr);
-    activeInlineRow = tr;
-    const scroller = metricRow.closest(".benchmark-scroll");
-    if (scroller) scroller.scrollLeft = 0;
+  // Always mount outside horizontally scrolling tables so 320px/360px/768px never clip the arena.
+  const hostPanel = btn.closest(".bench-panel");
+  if (hostPanel) {
+    hostPanel.append(arena);
   } else {
     const sectionCard = document.querySelector("#submodule-benchmarks");
     sectionCard?.append(arena);
   }
   launchRace(label);
-  arena.scrollIntoView({ behavior: "auto", block: "nearest" });
+  arena.scrollIntoView({ behavior: "auto", block: "start" });
+  arenaTitle?.focus({ preventScroll: true });
 }
 
 document.addEventListener("click", (event) => {
@@ -345,7 +354,7 @@ document.addEventListener("click", (event) => {
   const sub = trigger.dataset.raceSubmodule || trigger.dataset.runSection;
   if (sub && !expandedAll && trigger.closest("#bench-hero")) {
     activeTab = sub;
-    syncTabs();
+    syncTabs(false);
   }
   mountArenaForButton(trigger);
 });
@@ -357,5 +366,7 @@ closeBtn?.addEventListener("click", () => {
   arena.hidden = true;
   const sectionCard = document.querySelector("#submodule-benchmarks");
   sectionCard?.append(arena);
-  detachInlineRow();
+  if (lastArenaTrigger && lastArenaTrigger.isConnected) {
+    lastArenaTrigger.focus();
+  }
 });

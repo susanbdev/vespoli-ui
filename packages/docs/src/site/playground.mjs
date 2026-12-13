@@ -15,6 +15,7 @@ const surfaceToggle = document.querySelector("#preview-surface-toggle");
 const controlsRoot = document.querySelector("#cookbook-controls");
 const stateLog = document.querySelector("#state-event-log");
 const routerLog = document.querySelector("#router-event-log");
+const telemetryStatus = document.querySelector("#pg-telemetry-status");
 const mutateBtn = document.querySelector("#pg-mutate-state");
 const routerBtn = document.querySelector("#pg-fire-router");
 const clearBtn = document.querySelector("#pg-clear-logs");
@@ -75,6 +76,11 @@ function clearRouterTimers() {
   routerTimers.clear();
 }
 
+function announceTelemetry(message) {
+  if (!telemetryStatus) return;
+  telemetryStatus.textContent = message;
+}
+
 function appendLog(listEl, text) {
   if (!listEl) return;
   const item = document.createElement("li");
@@ -93,6 +99,7 @@ store.$subscribe((snap) => {
 
 function setSyncState(state) {
   if (!syncStatus) return;
+  if (syncStatus.dataset.state === state) return;
   syncStatus.dataset.state = state;
   syncStatus.textContent = state === "syncing" ? "Syncing preview..." : "Live";
 }
@@ -135,6 +142,10 @@ function syncControlsFromStore(snap) {
   const safeVariant = VALID_VARIANTS.has(snap.variant) ? snap.variant : "primary";
   const radio = controlsRoot.querySelector(`input[name="pg-variant"][value="${CSS.escape(safeVariant)}"]`);
   if (radio) radio.checked = true;
+  const hookSet = new Set(Array.isArray(snap.routerHooks) ? snap.routerHooks : []);
+  for (const checkbox of controlsRoot.querySelectorAll('input[data-pg-control="routerHooks"]')) {
+    checkbox.checked = hookSet.has(checkbox.value);
+  }
 }
 
 function rewriteFirstButtonTag(code, transform) {
@@ -252,6 +263,7 @@ resetBtn?.addEventListener("click", () => {
   }
   setSyncState("live");
   appendLog(stateLog, "$reset() restored initial recipe snapshot");
+  announceTelemetry("Recipe editor and state store reset to initial snapshot.");
 });
 
 surfaceToggle?.addEventListener("click", () => {
@@ -259,7 +271,6 @@ surfaceToggle?.addEventListener("click", () => {
   const next = preview.dataset.theme === "light" ? "dark" : "light";
   preview.dataset.theme = next;
   surfaceToggle.setAttribute("aria-pressed", String(next === "light"));
-  surfaceToggle.textContent = next === "light" ? "Dark surface" : "Light surface";
 });
 
 controlsRoot?.addEventListener("input", (event) => {
@@ -303,6 +314,7 @@ mutateBtn?.addEventListener("click", () => {
   store.patchControl({ batchScale: nextScale, sourceOrigin: "action:promoteBatch" });
   syncControlsFromStore(store.$state);
   applyPreviewProps(store.$state);
+  announceTelemetry(`State store updated to revision ${store.$state.revision}, scale ${nextScale}.`);
 });
 
 function runRouterLifecycle() {
@@ -311,14 +323,25 @@ function runRouterLifecycle() {
   const route = store.$state.routePath || `/cookbook/${recipeId}`;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
   appendLog(routerLog, `prefetch(${route}) -> coalesced super-bundle HIT (1 cache hit, 0ms runtime CSS)`);
+  if (activeHooks.length === 0) {
+    announceTelemetry(`Prefetched ${route} with 0 lifecycle hooks enabled.`);
+    return;
+  }
   activeHooks.forEach((hook, idx) => {
+    const isLast = idx === activeHooks.length - 1;
     if (reducedMotion) {
       appendLog(routerLog, `${hook}({ to: "${route}", reducedMotion: true })`);
+      if (isLast) {
+        announceTelemetry(`Executed ${activeHooks.length} router hooks for ${route}.`);
+      }
       return;
     }
     const timerId = window.setTimeout(() => {
       routerTimers.delete(timerId);
       appendLog(routerLog, `${hook}({ to: "${route}", frameBudget: "16.6ms" })`);
+      if (isLast) {
+        announceTelemetry(`Executed ${activeHooks.length} router hooks for ${route}.`);
+      }
     }, idx * 24);
     routerTimers.add(timerId);
   });
@@ -329,4 +352,5 @@ clearBtn?.addEventListener("click", () => {
   clearRouterTimers();
   stateLog?.replaceChildren();
   routerLog?.replaceChildren();
+  announceTelemetry("Cleared state and router telemetry logs.");
 });

@@ -6,8 +6,15 @@ const statusEl = document.querySelector("#catalog-count");
 const emptyEl = document.querySelector("#catalog-empty");
 
 let activeCategory = "all";
+let announceTimer = 0;
 
-function updateCatalog() {
+function announceCount(visible) {
+  if (statusEl) {
+    statusEl.textContent = `Showing ${visible} of ${cards.length} components`;
+  }
+}
+
+function updateCatalog(immediateStatus = false) {
   const query = (filterInput?.value ?? "").trim().toLowerCase();
   let visible = 0;
   for (const card of cards) {
@@ -18,15 +25,16 @@ function updateCatalog() {
     card.hidden = !show;
     if (show) visible += 1;
   }
-  if (statusEl) {
-    statusEl.textContent = `Showing ${visible} of ${cards.length} components`;
-  }
-  if (emptyEl) {
-    emptyEl.hidden = visible > 0;
+  if (emptyEl) emptyEl.hidden = visible > 0;
+  window.clearTimeout(announceTimer);
+  if (immediateStatus) {
+    announceCount(visible);
+  } else {
+    announceTimer = window.setTimeout(() => announceCount(visible), 250);
   }
 }
 
-filterInput?.addEventListener("input", updateCatalog);
+filterInput?.addEventListener("input", () => updateCatalog(false));
 
 for (const chip of chips) {
   chip.addEventListener("click", () => {
@@ -34,6 +42,6 @@ for (const chip of chips) {
     for (const btn of chips) {
       btn.setAttribute("aria-pressed", String(btn === chip));
     }
-    updateCatalog();
+    updateCatalog(true);
   });
 }

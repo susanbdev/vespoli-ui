@@ -32,9 +32,9 @@ export function buildCookbookIndex(examples) {
         ...items.map((ex) =>
           h("article", { key: ex.id, className: "docs-pillar-card" },
             h("span", { className: "docs-pillar-pkg" }, `${group.id} / ${ex.category}`),
-            h("p", { className: "docs-pillar-title" }, ex.title),
-            h("p", { className: "docs-pillar-desc" }, `Interactive split-pane TSX/SCSS editor with 1.3s debounce, bidirectional prop controls, and live state/router telemetry.`),
-            link(`${ex.id}/`, "Open live recipe"))))
+            h("h3", { className: "docs-pillar-title" }, ex.title),
+            h("p", { className: "docs-pillar-desc" }, "Interactive split-pane TSX/SCSS editor with 1.3s debounce, bidirectional prop controls, and live state/router telemetry."),
+            link(`${ex.id}/`, "Open live recipe", { "aria-label": `Open live recipe: ${ex.title}` }))))
     ];
   });
 
@@ -93,7 +93,7 @@ export function buildCookbookRecipePage(example) {
           })
         )
       ),
-      h("section", { className: "docs-pane", "aria-label": "Live rendered output" },
+      h("div", { className: "docs-pane" },
         h("div", { className: "docs-pane-head" },
           h("span", { className: "docs-pane-title" }, "Live Rendered Output"),
           h("button", {
@@ -125,12 +125,12 @@ export function buildCookbookRecipePage(example) {
     h("div", { className: "docs-knobs-grid" },
       // Boolean Switches
       h("div", { className: "docs-knob-item" },
-        h("span", { className: "docs-knob-title" }, "compact (boolean)"),
+        h("span", { className: "docs-knob-title", "aria-hidden": "true" }, "compact (boolean)"),
         h("label", { htmlFor: "pg-compact", className: "docs-knob-switch" },
           h(Switch, { id: "pg-compact", "data-pg-control": "compact" }),
           h("span", null, "Compact density"))),
       h("div", { className: "docs-knob-item" },
-        h("span", { className: "docs-knob-title" }, "loading (boolean)"),
+        h("span", { className: "docs-knob-title", "aria-hidden": "true" }, "loading (boolean)"),
         h("label", { htmlFor: "pg-loading", className: "docs-knob-switch" },
           h(Switch, { id: "pg-loading", "data-pg-control": "loading" }),
           h("span", null, "Pending continuum"))),
@@ -138,30 +138,32 @@ export function buildCookbookRecipePage(example) {
       h("div", { className: "docs-knob-item" },
         h("fieldset", { className: "docs-knob-fieldset" },
           h("legend", { className: "docs-knob-title" }, "variant (oneOf)"),
-          ...["primary", "secondary", "quiet", "danger"].map((val) =>
-            h("label", { key: val, htmlFor: `pg-variant-${val}`, className: "docs-knob-radio" },
-              h("input", {
-                id: `pg-variant-${val}`,
-                type: "radio",
-                name: "pg-variant",
-                value: val,
-                defaultChecked: val === "primary",
-                "data-pg-control": "variant"
-              }),
-              h("span", null, val))))),
+          h("div", { className: "docs-knob-options" },
+            ...["primary", "secondary", "quiet", "danger"].map((val) =>
+              h("label", { key: val, htmlFor: `pg-variant-${val}`, className: "docs-knob-radio" },
+                h("input", {
+                  id: `pg-variant-${val}`,
+                  type: "radio",
+                  name: "pg-variant",
+                  value: val,
+                  defaultChecked: val === "primary",
+                  "data-pg-control": "variant"
+                }),
+                h("span", null, val)))))),
       // many Checkbox group
       h("div", { className: "docs-knob-item" },
         h("fieldset", { className: "docs-knob-fieldset" },
           h("legend", { className: "docs-knob-title" }, "routerHooks (many)"),
-          ...ROUTER_HOOK_NAMES.map((hookName) =>
-            h("label", { key: hookName, htmlFor: `pg-hook-${hookName}`, className: "docs-knob-radio" },
-              h(Checkbox, {
-                id: `pg-hook-${hookName}`,
-                value: hookName,
-                defaultChecked: true,
-                "data-pg-control": "routerHooks"
-              }),
-              h("span", null, hookName.replace(/^on/, "")))))),
+          h("div", { className: "docs-knob-options" },
+            ...ROUTER_HOOK_NAMES.map((hookName) =>
+              h("label", { key: hookName, htmlFor: `pg-hook-${hookName}`, className: "docs-knob-radio" },
+                h(Checkbox, {
+                  id: `pg-hook-${hookName}`,
+                  value: hookName,
+                  defaultChecked: true,
+                  "data-pg-control": "routerHooks"
+                }),
+                h("span", null, hookName.replace(/^on/, ""))))))),
       // string Input
       h("div", { className: "docs-knob-item" },
         h("label", { htmlFor: "pg-route-path", className: "docs-knob-title" }, "routePath (string)"),
@@ -193,14 +195,15 @@ export function buildCookbookRecipePage(example) {
 
     // Live State & Router Event Readout Panel
     h(Heading, { level: 2, id: "ecosystem-telemetry" }, "Live @susanbdev/state & @susanbdev/router readout"),
+    h("p", { id: "pg-telemetry-status", className: "docs-sr-only", role: "status", "aria-live": "polite" }),
     h("div", { className: "docs-event-grid" },
       h("section", { className: "docs-event-box", "aria-label": "State store mutations" },
         h("span", { className: "docs-pane-title" }, "@susanbdev/state store mutations"),
-        h("ul", { id: "state-event-log", className: "docs-event-list", "aria-live": "polite" },
+        h("ul", { id: "state-event-log", className: "docs-event-list" },
           h("li", null, "init: defineStore(\"cookbook\") hydrated (0ms runtime CSS)"))),
       h("section", { className: "docs-event-box", "aria-label": "Router lifecycle hook events" },
         h("span", { className: "docs-pane-title" }, "@susanbdev/router & compiler lifecycle hooks"),
-        h("ul", { id: "router-event-log", className: "docs-event-list", "aria-live": "polite" },
+        h("ul", { id: "router-event-log", className: "docs-event-list" },
           h("li", null, `ready: route=/cookbook/${example.id} cache=1-hit`)))
     ),
 

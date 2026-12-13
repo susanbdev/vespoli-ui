@@ -242,27 +242,34 @@
     const execMs = Math.max(0, performance.now() - t0);
     port.postMessage({ type: "race-progress", laneId, pct: 75, elapsedMs: Number(execMs.toFixed(2)) });
 
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        performance.mark(paintEndMark);
-        performance.measure(`race-paint-measure-${laneId}`, startMark, paintEndMark);
-        const paintMs = Math.max(execMs, performance.now() - t0);
-        if (status) {
-          status.textContent = `${displayLabel}: exec ${execMs.toFixed(2)} ms | paint ${paintMs.toFixed(2)} ms | ops ${workUnits}`;
-        }
-        port.postMessage({
-          type: "race-done",
-          laneId,
-          lib,
-          target,
-          scale,
-          execMs: Number(execMs.toFixed(2)),
-          paintMs: Number(paintMs.toFixed(2)),
-          workUnits,
-          observedEntries
-        });
-        port.close();
+    let finished = false;
+    function finishPaint() {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(fallbackTimer);
+      performance.mark(paintEndMark);
+      performance.measure(`race-paint-measure-${laneId}`, startMark, paintEndMark);
+      const paintMs = Math.max(execMs, performance.now() - t0);
+      if (status) {
+        status.textContent = `${displayLabel}: exec ${execMs.toFixed(2)} ms | paint ${paintMs.toFixed(2)} ms | ops ${workUnits}`;
+      }
+      port.postMessage({
+        type: "race-done",
+        laneId,
+        lib,
+        target,
+        scale,
+        execMs: Number(execMs.toFixed(2)),
+        paintMs: Number(paintMs.toFixed(2)),
+        workUnits,
+        observedEntries
       });
+      port.close();
+    }
+
+    const fallbackTimer = window.setTimeout(finishPaint, 600);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(finishPaint);
     });
   }
 
@@ -277,6 +284,8 @@
     if (typeof msg.target !== "string" || !ALLOWED_TARGETS.has(msg.target)) return;
     const rawScale = Number(msg.scale);
     const scale = Number.isFinite(rawScale) ? Math.max(50, Math.min(5000, Math.round(rawScale))) : 1000;
+    const theme = msg.theme === "light" ? "light" : "dark";
+    if (document.body) document.body.dataset.theme = theme;
     hasRun = true;
     executeRace(port, msg.laneId, msg.lib, msg.target, scale);
   });

@@ -191,7 +191,7 @@ function renderKnobControl(spec, usedIds) {
   const baseId = allocateUniqueId(`knob-${spec.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, usedIds);
   if (spec.kind === "boolean") {
     return h("div", { key: spec.name, className: "docs-knob-item" },
-      h("span", { className: "docs-knob-title" }, spec.name),
+      h("span", { className: "docs-knob-title", "aria-hidden": "true" }, "boolean"),
       h("label", { htmlFor: baseId, className: "docs-knob-switch" },
         h(Switch, {
           id: baseId,
@@ -199,43 +199,45 @@ function renderKnobControl(spec, usedIds) {
           "data-knob-kind": "boolean",
           defaultChecked: Boolean(spec.defaultValue)
         }),
-        h("span", null, "Enabled")));
+        h("span", null, spec.name)));
   }
   if (spec.kind === "oneOf") {
     return h("div", { key: spec.name, className: "docs-knob-item" },
       h("fieldset", { className: "docs-knob-fieldset" },
         h("legend", { className: "docs-knob-title" }, spec.name),
-        ...spec.options.map((option) => {
-          const optId = allocateUniqueId(`${baseId}-${option.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, usedIds);
-          return h("label", { key: option, htmlFor: optId, className: "docs-knob-radio" },
-            h("input", {
-              id: optId,
-              type: "radio",
-              name: baseId,
-              value: option,
-              defaultChecked: option === spec.defaultValue,
-              "data-knob-name": spec.name,
-              "data-knob-kind": "oneOf"
-            }),
-            h("span", null, option));
-        })));
+        h("div", { className: "docs-knob-options" },
+          ...spec.options.map((option) => {
+            const optId = allocateUniqueId(`${baseId}-${option.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, usedIds);
+            return h("label", { key: option, htmlFor: optId, className: "docs-knob-radio" },
+              h("input", {
+                id: optId,
+                type: "radio",
+                name: baseId,
+                value: option,
+                defaultChecked: option === spec.defaultValue,
+                "data-knob-name": spec.name,
+                "data-knob-kind": "oneOf"
+              }),
+              h("span", null, option));
+          }))));
   }
   if (spec.kind === "many") {
     return h("div", { key: spec.name, className: "docs-knob-item" },
       h("fieldset", { className: "docs-knob-fieldset" },
         h("legend", { className: "docs-knob-title" }, spec.name),
-        ...spec.options.map((option) => {
-          const optId = allocateUniqueId(`${baseId}-${option}`, usedIds);
-          return h("label", { key: option, htmlFor: optId, className: "docs-knob-radio" },
-            h(Checkbox, {
-              id: optId,
-              value: option,
-              defaultChecked: spec.defaultValue.includes(option),
-              "data-knob-name": spec.name,
-              "data-knob-kind": "many"
-            }),
-            h("span", null, option));
-        })));
+        h("div", { className: "docs-knob-options" },
+          ...spec.options.map((option) => {
+            const optId = allocateUniqueId(`${baseId}-${option}`, usedIds);
+            return h("label", { key: option, htmlFor: optId, className: "docs-knob-radio" },
+              h(Checkbox, {
+                id: optId,
+                value: option,
+                defaultChecked: spec.defaultValue.includes(option),
+                "data-knob-name": spec.name,
+                "data-knob-kind": "many"
+              }),
+              h("span", null, option));
+          }))));
   }
   if (spec.kind === "number") {
     return h("div", { key: spec.name, className: "docs-knob-item" },
@@ -342,7 +344,7 @@ export function buildReferenceContent({ record, importSnippet, cssAssetInfo, jsA
       h("div", { className: "docs-variant-row" },
         ...variants.map((item) =>
           h("div", { key: item.label, className: "docs-variant-cell" },
-            item.node,
+            h("div", { className: "docs-variant-specimen", "aria-hidden": "true", inert: true }, item.node),
             h("span", { className: "docs-variant-tag" }, item.label)))))),
     h("div", {
       id: "ref-knobs",
@@ -357,19 +359,27 @@ export function buildReferenceContent({ record, importSnippet, cssAssetInfo, jsA
     knobs.length > 0
       ? h("div", { className: "docs-knobs-grid" }, ...knobs.map((spec) => renderKnobControl(spec, usedIds)))
       : h(Paragraph, { muted: true }, `Pure semantic <${record.element}> primitive with zero variant modifiers.`),
-    h("div", { className: "docs-state-readout", id: "ref-state-readout", tabIndex: 0, "aria-live": "polite" },
-      `<${name} />  // class="${record.styles.rootClass}"`))),
+    h("div", {
+      className: "docs-state-readout",
+      id: "ref-state-readout",
+      tabIndex: 0,
+      role: "region",
+      "aria-label": "Live component JSX readout"
+    },
+    `<${name} />  // class="${record.styles.rootClass}"`))),
 
     h(Heading, { level: 2, id: "import-and-usage" }, "Import & granular CSS"),
     h("div", { className: "docs-code-card" },
       h("div", { className: "docs-code-head" },
         h("span", { className: "docs-pane-title" }, `${record.import} -- ordered static CSS`),
-        h("button", {
-          type: "button",
-          id: "ref-copy-import",
-          className: "docs-util-btn",
-          "data-copy-text": importSnippet
-        }, "Copy imports")
+        h("div", { className: "docs-util-group" },
+          h("span", { id: "ref-copy-status", className: "docs-sr-only", role: "status", "aria-live": "polite" }),
+          h("button", {
+            type: "button",
+            id: "ref-copy-import",
+            className: "docs-util-btn",
+            "data-copy-text": importSnippet
+          }, "Copy imports"))
       ),
       h(CodeBlock, null, h("code", null, ...tokenizeImportSnippet(importSnippet)))),
 

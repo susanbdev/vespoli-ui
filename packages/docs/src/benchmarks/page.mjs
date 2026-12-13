@@ -27,6 +27,8 @@ function computeBarPercent(metric) {
   return Math.max(4, Math.min(100, Math.round(ratio)));
 }
 
+const PROSE_COLUMNS = new Set(["SHA-256", "Workload", "Method"]);
+
 function DataTable({ caption, columns, rows, highlightVespoli = true }) {
   return h("div", { className: "benchmark-scroll", tabIndex: 0, role: "region", "aria-label": caption },
     h(Table, null,
@@ -37,7 +39,11 @@ function DataTable({ caption, columns, rows, highlightVespoli = true }) {
         const isVespoli = highlightVespoli && typeof label === "string" && /^Vespoli/i.test(label);
         return h(TableRow, { key: label, className: isVespoli ? "bench-row-vespoli" : undefined },
           h(HeaderCell, { scope: "row" }, label),
-          ...cells.map((value, i) => h(TableCell, { key: columns[i + 1], className: "bench-num" }, value ?? "No result")));
+          ...cells.map((value, i) => {
+            const colName = columns[i + 1];
+            const cellClass = PROSE_COLUMNS.has(colName) ? "bench-text-cell" : "bench-num";
+            return h(TableCell, { key: colName, className: cellClass }, value ?? "No result");
+          }));
       }))
     )
   );
@@ -63,6 +69,7 @@ function HeroSummary({ heroMetrics, totalCount }) {
         id: "bench-expand-all",
         className: "docs-util-btn",
         "aria-pressed": "false",
+        "aria-controls": "bench-panel-ui bench-panel-state bench-panel-router bench-panel-compiler",
         "data-total-metrics": String(totalCount)
       }, `Expand All ${totalCount} Metrics`)
     ),
@@ -73,13 +80,13 @@ function HeroSummary({ heroMetrics, totalCount }) {
           h("div", { className: "docs-card-head" },
             h("span", { className: "docs-pillar-pkg" }, `@susanbdev/${metric.submodule}`),
             h("span", { className: "bench-speedup" }, metric.speedup)),
-          h("strong", null, metric.name),
+          h("h3", { className: "bench-hero-name" }, metric.name),
           h("span", { className: "bench-hero-val" }, metric.vespoliDisplay),
           h("progress", {
             className: "bench-bar bench-bar--vespoli",
             max: 100,
             value: pct,
-            "aria-label": `${metric.name} Vespoli proportion`
+            "aria-hidden": "true"
           }),
           h("span", { className: "bench-hero-sub" }, `Peers: ${metric.peerLabel}`),
           h("div", { className: "docs-card-head" },
@@ -87,6 +94,7 @@ function HeroSummary({ heroMetrics, totalCount }) {
             h("button", {
               type: "button",
               className: "bench-test-btn",
+              "aria-label": `Test live: ${metric.name}`,
               "data-test-live": metric.id,
               "data-race-submodule": metric.submodule,
               "data-race-target": metric.raceTarget,
@@ -110,12 +118,14 @@ function SubmoduleArena({ submodules, totalCount }) {
           role: "tab",
           id: `bench-tab-${sub.id}`,
           className: "bench-tab-btn",
+          tabIndex: idx === 0 ? 0 : -1,
           "aria-selected": String(idx === 0),
           "aria-controls": `bench-panel-${sub.id}`,
           "data-bench-tab": sub.id
         }, sub.shortLabel)
       )
     ),
+    h("p", { id: "bench-tab-status", className: "docs-sr-only", role: "status", "aria-live": "polite" }),
     ...submodules.map((sub, idx) =>
       h("div", {
         key: sub.id,
@@ -163,7 +173,7 @@ function SubmoduleArena({ submodules, totalCount }) {
                     className: "bench-bar bench-bar--vespoli",
                     max: 100,
                     value: pct,
-                    "aria-label": `${metric.name} Vespoli bar`
+                    "aria-hidden": "true"
                   })
                 )
               ),
@@ -174,7 +184,7 @@ function SubmoduleArena({ submodules, totalCount }) {
                     className: "bench-bar",
                     max: 100,
                     value: 100,
-                    "aria-label": `${metric.name} peer baseline bar`
+                    "aria-hidden": "true"
                   })
                 )
               ),
@@ -184,6 +194,7 @@ function SubmoduleArena({ submodules, totalCount }) {
                 h("button", {
                   type: "button",
                   className: "bench-test-btn",
+                  "aria-label": `Test live: ${metric.name}`,
                   "data-test-live": metric.id,
                   "data-race-submodule": sub.id,
                   "data-race-target": metric.raceTarget,
@@ -202,10 +213,10 @@ function SubmoduleArena({ submodules, totalCount }) {
       id: "bench-race-arena",
       className: "bench-arena",
       hidden: true,
-      "aria-label": "Live Browser Race Arena"
+      "aria-labelledby": "race-arena-title"
     },
     h("div", { className: "docs-card-head" },
-      h("strong", { id: "race-arena-title" }, "Live Browser Race Arena"),
+      h("h3", { id: "race-arena-title", className: "bench-arena-title", tabIndex: -1 }, "Live Browser Race Arena"),
       h("button", { type: "button", id: "race-close-btn", className: "docs-util-btn" }, "Close Arena")
     ),
     h(Paragraph, { muted: true }, "Architectural micro-benchmark comparing equal logical workloads (static CSS vs runtime CSS hashing, O(1) indexed subscriptions vs linear scan, static route trie vs pattern scan, 1 coalesced bundle vs multi-chunk split) inside sandboxed iframes. See V1 qualification below for retained real-package Chromium trials."),
@@ -432,7 +443,7 @@ export function renderRaceLaneDocument() {
     '<link rel="stylesheet" href="../styles.css">',
     '<script defer src="race-lane.js"></script>',
     "</head>",
-    '<body class="race-lane-body">',
+    '<body class="race-lane-body" data-theme="dark">',
     '<main id="main">',
     '<h1 class="race-lane-title" id="race-status">Live Benchmark Race Lane</h1>',
     '<div id="race-stage" class="race-lane-stage"></div>',
