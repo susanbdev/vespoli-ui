@@ -211,6 +211,9 @@ html[data-theme="light"] body {
   --vui-color-primary-hover: #d5ef7b;
   --vui-color-on-primary: #0b1410;
 }
+.docs-shell .vui-link {
+  transition: none;
+}
 .docs-sr-only,
 .docs-skip:not(:focus) {
   position: absolute;

@@ -228,6 +228,11 @@ export async function verifySite(directory) {
         await page.locator("#docs-surface-toggle").click();
       }
       assert.equal(await page.locator(".docs-shell").getAttribute("data-theme"), "light", lightRoute);
+      await page.evaluate(() => Promise.all(
+        document.getAnimations()
+          .filter((anim) => anim.effect?.getComputedTiming?.().iterations !== Infinity)
+          .map((anim) => anim.finished.catch(() => {}))
+      ));
       await page.addScriptTag({ url: origin + axePath });
       const lightViolations = await page.evaluate(auditAccessibility);
       assert.deepEqual(lightViolations, [], `Light surface accessibility violations: ${lightRoute}`);
