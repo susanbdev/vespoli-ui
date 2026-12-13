@@ -45,7 +45,8 @@ and record a new release as a unit when refreshing this dataset.
 The current harness compares VUI, native HTML, Material UI and Ant Design.
 React is external to size measurements. Browser bundles use production
 esbuild, gzip level 9 and Brotli quality 11. Static CSS is counted alongside
-JS. Runtime styling code is included in JS. The separate style engine column
+JS. Both Vespoli workloads include the six shared foundations and ordered
+component styles. Runtime styling code is included in JS. The separate style engine column
 is a reference bundle and must not be added again.
 
 For SSR each library renders the same native three-column table, 200 service
@@ -57,6 +58,22 @@ Bootstrap, Radix Tabs, a handwritten static class model and StyleX use distinct
 workloads. The historical vanilla-extract identifier denotes the class map.
 No vanilla-extract compiler ran. A local rendering result cannot establish
 a universal ranking, network latency or hosted edge performance.
+
+## Browser comparison
+
+The same server fixture seeds a fresh Chromium document for each trial.
+An in-memory route serves the production JS, markup and CSS. The browser
+hydrates the original button, then a click changes the first service from
+paused to active. The test fails on replacement, a recoverable React error,
+or an unexpected control count or status. Four warmup rounds precede 20
+measured rounds. The starting library rotates each round. Raw samples,
+Chromium version, medians and nearest-rank p95 values are in the JSON.
+
+First contentful paint includes these local responses. Hydration spans the
+hydrate call to a layout effect. Update spans the click handler to that
+effect, excluding input delay and presentation. These timings cannot measure
+field INP or predict network performance. Compare within a single run on
+an idle machine. Repeat before drawing conclusions about small differences.
 
 ## Build the static documentation site
 

@@ -39,6 +39,10 @@ means a component dependency was omitted. Try the aggregate CSS first.
   `npm ci --prefix tests/browser/quality --ignore-scripts`. Run
   `VUI_LIGHTHOUSE=1 npm run docs:site`. Check keyboard focus, high contrast,
   reduced motion and real screen reader output on changed controls.
+- On Linux with AT-SPI 2, dbus-run-session and Python 3 GObject bindings,
+  run `npm run test:assist` after the docs build. This uses an isolated
+  accessibility bus to activate the form and read its status. Also verify
+  spoken labels, errors and focus restoration with a screen reader.
 - Run `npm run bench:canvas` alone. Record browser, load, draw rate, longest
   interval and React commits. Include misses as well as passes. See the
   [benchmark notes](packages/docs/src/benchmarks/README.md) for comparison scope.

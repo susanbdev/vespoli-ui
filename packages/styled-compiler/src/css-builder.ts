@@ -82,9 +82,9 @@ export function compileScssFile(
   const effectiveBase =
     baseDir ??
     (resolvedScss.startsWith(pkgScssRoot + path.sep) ? pkgScssRoot : undefined);
-  const args = ["scss", scssPath];
+  const args = ["scss", resolvedScss];
   if (effectiveBase) {
-    args.push("--base", effectiveBase);
+    args.push("--base", path.resolve(effectiveBase));
   }
   if (minify) args.push("--minify");
   return execFileSync(bin, args, {
@@ -99,7 +99,7 @@ export function compileScssInline(
   minify = true
 ): string {
   const bin = ensureRustCompiler();
-  const args = ["scss-inline", baseDir];
+  const args = ["scss-inline", path.resolve(baseDir)];
   if (minify) args.push("--minify");
   return execFileSync(bin, args, {
     cwd: REPO_ROOT,
@@ -110,7 +110,7 @@ export function compileScssInline(
 
 export function emitGlyphFont(outputWoff2Path: string): Buffer {
   const bin = ensureRustCompiler();
-  execFileSync(bin, ["font", outputWoff2Path], {
+  execFileSync(bin, ["font", path.resolve(outputWoff2Path)], {
     cwd: REPO_ROOT
   });
   return fs.readFileSync(outputWoff2Path);
@@ -260,6 +260,7 @@ export function buildAssetManifest(distDir: string): AssetManifestDoc {
     const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
     let kind: AssetEntry["kind"] = "manifest";
     if (rel.endsWith(".map")) kind = "sourcemap";
+    else if (rel.endsWith(".d.ts")) kind = "declaration";
     else if (rel.startsWith("esm/subpaths/")) kind = "subpath";
     else if (rel.endsWith(".js")) kind = "esm";
     else if (rel.endsWith(".css")) kind = "css";

@@ -8,6 +8,8 @@ import zlib from "node:zlib";
 import * as esbuild from "esbuild";
 import React, { createElement } from "react";
 import { renderToString } from "react-dom/server";
+import { FOUNDATION_ORDER, resolveComponentStylesheets } from "../../packages/styled-compiler/src/style-retention.ts";
+import { measureBrowser, type ServiceFixture } from "./browser.ts";
 import { createTestRoot } from "../dom-harness.ts";
 import { writeOutput } from "../../packages/docs/src/benchmarks/io.mjs";
 
@@ -173,22 +175,26 @@ async function bundleCodeSize(
   };
 }
 
-function measureServices(imports: string, control: string): Promise<TimingStats> {
-  return measureCompiledSsr(
-    `${imports}
-      const rows = Array.from({length: 200}, (_, i) => ({
-        id: i + 1, name: "service-" + (i + 1), status: i % 3 === 0 ? "paused" : "active"
-      }));
-      export function renderWorkload() {
-        return <table aria-label="Services"><tbody>
-          {rows.map(({id, name, status}) => <tr key={id}>
+function measureServices(fixtures: ServiceFixture[], id: string, css: string, imports: string, control: string) {
+  const entry = `${imports}
+    const rows = Array.from({length: 200}, (_, i) => ({
+      id: i + 1, name: "service-" + (i + 1), initial: i % 3 === 0 ? "paused" : "active"
+    }));
+    export function renderWorkload(update = () => {}, active = 0) {
+      return <table aria-label="Services"><tbody>
+        {rows.map(({id, name, initial}) => {
+          const status = id === active ? "active" : initial;
+          const change = () => update(id);
+          return <tr key={id}>
             <td>{String(id)}</td><td>{name}</td><td>${control}</td>
-          </tr>)}
-        </tbody></table>;
-      }`,
-    COMP_DIR,
-    true
-  );
+          </tr>;
+        })}
+      </tbody></table>;
+    }`;
+  return measureCompiledSsr(entry, COMP_DIR, html => {
+    verifyServices(html);
+    fixtures.push({ id, css, html, entry });
+  });
 }
 
 function verifyServices(html: string): void {
@@ -207,7 +213,7 @@ function verifyServices(html: string): void {
 async function measureCompiledSsr(
   entryCode: string,
   resolveDir: string,
-  services = false
+  verify?: (html: string) => void
 ): Promise<TimingStats> {
   const fullEntry = `
     import { renderToString } from "react-dom/server";
@@ -236,7 +242,7 @@ async function measureCompiledSsr(
   const url = `data:text/javascript;base64,${Buffer.from(entry.contents).toString("base64")}`;
   const mod = (await import(url)) as { renderOnce: () => string };
 
-  if (services) verifyServices(mod.renderOnce());
+  if (verify) verify(mod.renderOnce());
   for (let w = 0; w < 5; w += 1) mod.renderOnce();
   const samples: number[] = [];
   for (let i = 0; i < 30; i += 1) {
@@ -322,27 +328,19 @@ function measureDomMountAndUpdate(
 }
 
 export async function runCompetitive() {
+  const fixtures: ServiceFixture[] = [];
   const compPkg = JSON.parse(
     fs.readFileSync(path.join(COMP_DIR, "package.json"), "utf8")
   ) as { devDependencies: Record<string, string> };
 
-  const vuiButtonCss = fs.readFileSync(
-    path.join(REPO_ROOT, "dist", "css", "Button.css"),
-    "utf8"
-  );
-  const vuiSurfaceCssParts = [
-    path.join(REPO_ROOT, "dist", "css", "tokens.css"),
-    path.join(REPO_ROOT, "dist", "css", "Button.css"),
-    path.join(REPO_ROOT, "dist", "css", "Input.css"),
-    path.join(REPO_ROOT, "dist", "css", "Field.css"),
-    path.join(REPO_ROOT, "dist", "css", "Label.css"),
-    path.join(REPO_ROOT, "dist", "css", "Table.css"),
-    path.join(REPO_ROOT, "dist", "css", "Dialog.css"),
-    path.join(REPO_ROOT, "dist", "css", "Tabs.css")
-  ]
-    .filter((p) => fs.existsSync(p))
-    .map((p) => fs.readFileSync(p, "utf8"))
+  const styles = (names: string[]) => resolveComponentStylesheets(names, { foundations: FOUNDATION_ORDER })
+    .map(asset => fs.readFileSync(path.join(REPO_ROOT, "dist", asset.slice("vespoli-ui/".length)), "utf8"))
     .join("\n");
+  const vuiButtonCss = styles(["Button"]);
+  const vuiSurfaceCssParts = styles([
+    "Button", "Input", "Field", "Label", "Table", "TableHead", "TableBody", "TableRow",
+    "HeaderCell", "TableCell", "Dialog", "Tabs", "Tab", "TabPanel"
+  ]);
 
   const bootstrapCss = fs.readFileSync(
     requireComp.resolve("bootstrap/dist/css/bootstrap.min.css"),
@@ -380,7 +378,7 @@ export async function runCompetitive() {
     REPO_ROOT,
     vuiSurfaceCssParts
   );
-  const vuiSsr = await measureServices('import { Button } from "vespoli-ui/Button";', '<Button type="button">{status}</Button>');
+  const vuiSsr = await measureServices(fixtures, "vespoli-ui", vuiButtonCss, 'import { Button } from "vespoli-ui/Button";', '<Button type="button" onClick={change}>{status}</Button>');
   const vuiDom = measureDomMountAndUpdate((selected) =>
     createElement(
       vui.Table,
@@ -423,7 +421,7 @@ export async function runCompetitive() {
     COMP_DIR,
     rawBaselineSurfaceCss
   );
-  const rawSsr = await measureServices('', '<button type="button" className="raw-btn">{status}</button>');
+  const rawSsr = await measureServices(fixtures, "raw-html-css", rawBaselineBtnCss, '', '<button type="button" className="raw-btn" onClick={change}>{status}</button>');
   const rawDom = measureDomMountAndUpdate((selected) =>
     createElement(
       "table",
@@ -478,7 +476,7 @@ export async function runCompetitive() {
     "",
     `import { css } from "@emotion/react"; import styled from "@emotion/styled"; export { css, styled };`
   );
-  const muiSsr = await measureServices('import Button from "@mui/material/Button";', '<Button type="button">{status}</Button>');
+  const muiSsr = await measureServices(fixtures, "mui", "", 'import Button from "@mui/material/Button";', '<Button type="button" onClick={change}>{status}</Button>');
 
   // 4. Ant Design 6.7.2
   const antdSingle = await bundleCodeSize(
@@ -505,7 +503,7 @@ export async function runCompetitive() {
     "",
     `import { useStyleRegister } from "@ant-design/cssinjs"; export { useStyleRegister };`
   );
-  const antdSsr = await measureServices('import Button from "antd/es/button";', '<Button htmlType="button">{status}</Button>');
+  const antdSsr = await measureServices(fixtures, "antd", "", 'import Button from "antd/es/button";', '<Button htmlType="button" onClick={change}>{status}</Button>');
 
   // 5. Bootstrap 5.3.9 (Monolithic CSS + React markup)
   const bootstrapSingle = await bundleCodeSize(
@@ -608,6 +606,7 @@ export async function runCompetitive() {
     fs.readFileSync(path.join(REPO_ROOT, "dist", "styles.css"))
   );
 
+  const browser = await measureBrowser(fixtures, COMP_DIR);
   const competitors: CompetitorRecord[] = [
     {
       id: "vespoli-ui",
@@ -617,7 +616,7 @@ export async function runCompetitive() {
       workloadParity: "equivalent-component-workload",
       cssScope: "granular-component-css",
       workloadDisclosure:
-        "Matched button and 200-row SSR. Multi-surface samples differ. Includes granular CSS. The aggregate styles.css is reported separately in fullAggregateCssGzipBytes.",
+        "Matched button and 200-row SSR. Multi-surface samples differ. Includes all six foundations and ordered component CSS. The aggregate styles.css is reported separately in fullAggregateCssGzipBytes.",
       stylingModel: "Static JS->SCSS/CSS extraction (0 B runtime engine)",
       singleButton: vuiSingle,
       multiSurface: vuiMulti,
@@ -763,6 +762,11 @@ export async function runCompetitive() {
       agentDxNote:
         "Agent DX scores in agent-dx-report.json evaluate deterministic offline reference fixtures and negative law-violation controls (zero live LLM API calls), not live comparative coding-agent trials."
     },
+    chromium: browser.chromium,
+    browserTrials: browser.results.map(row => ({
+      id: row.id, samples: row.hydration.length, raw: row,
+      hydration: computeStats(row.hydration), update: computeStats(row.update), paint: computeStats(row.paint)
+    })),
     competitors
   };
 }
@@ -772,6 +776,9 @@ async function main(): Promise<void> {
   const report = await runCompetitive();
   writeOutput(REPO_ROOT, "packages/docs/dist/competitive-report.json", JSON.stringify(report, null, 2) + "\n");
 
+  for (const row of report.browserTrials) {
+    console.log(report.chromium, row.id, "ms median/p95", ...[row.paint, row.hydration, row.update].map(x => x.medianMs + "/" + x.p95Ms));
+  }
   console.log("[bench:competitive] Summary (React externalized, gzip level 9):");
   for (const c of report.competitors) {
     const ssrStr = c.ssrRender200Rows

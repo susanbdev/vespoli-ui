@@ -16,6 +16,7 @@
   "scripts": {
     "check:dependencies": "node scripts/check-dependencies.mjs",
     "test:packages": "node scripts/check-consumers.mjs",
+    "test:assist": "node tests/browser/assist.mjs",
     "bench:canvas": "node tests/browser/render-canvas.mjs",
     "build": "node --experimental-strip-types scripts/build.ts && npm --prefix packages/state run build",
     "fonts:import": "node --import ./scripts/require-node.mjs --experimental-strip-types scripts/vui-fonts.ts",

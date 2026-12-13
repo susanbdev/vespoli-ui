@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";
+import ts from "typescript";
 
 const root = process.cwd();
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
@@ -32,6 +33,16 @@ try {
     assert.equal(run("tar", ["-xOzf", archive, "package/LICENSE"], scratch), license);
     assert.ok(packed.has("README.md"), name + " needs a README");
     assert.ok(packed.has(manifest.types.slice(2)), name);
+    const declared = new Set([name, ...Object.keys(manifest.peerDependencies ?? {}), ...Object.keys(manifest.dependencies ?? {})]);
+    for (const file of packed) {
+      if (!file.startsWith("dist/") || !/\.(?:js|d\.ts)$/.test(file)) continue;
+      const code = readFileSync(path.join(dir, file), "utf8");
+      for (const { fileName } of ts.preProcessFile(code, true, true).importedFiles) {
+        if (fileName.startsWith(".") || fileName.startsWith("node:")) continue;
+        const dep = fileName.split("/").slice(0, fileName.startsWith("@") ? 2 : 1).join("/");
+        assert.ok(declared.has(dep), name + "/" + file + " has an undeclared dependency on " + dep);
+      }
+    }
     for (const [entry, spec] of Object.entries(manifest.exports)) {
       if (entry.includes("*")) continue;
       for (const target of typeof spec === "string" ? [spec] : Object.values(spec)) {
@@ -64,7 +75,7 @@ try {
       assert.ok(records[key]?.integrity, key);
     }
     for (const dep of ["react", "react-dom", "@types/react", "@types/react-dom", "@types/node", "typescript",
-      "@tanstack/react-query", "ajv", "ajv-formats", "openapi-typescript"]) {
+      "@tanstack/react-query", "ajv", "ajv-formats", "esbuild", "openapi-typescript"]) {
       deps[dep] = records["node_modules/" + dep].version;
     }
     for (const { name, version, file, integrity, peers } of archives) {
@@ -78,6 +89,17 @@ try {
     }));
     run("npm", ["ci", "--prefer-offline", "--ignore-scripts", "--no-fund", "--no-audit", "--workspaces=false"], cwd);
 
+    writeFileSync(path.join(cwd, "boundary.mjs"), `
+      import { registerHooks } from "node:module";
+      const prefix = new URL("./", import.meta.url).href;
+      registerHooks({ resolve(specifier, context, nextResolve) {
+        const result = nextResolve(specifier, context);
+        if (result.url.startsWith("file:") && !result.url.startsWith(prefix)) {
+          throw Error("Consumer resolution escaped the installed packages");
+        }
+        return result;
+      } });
+    `);
     const imports = entries.map((entry, i) => 'import * as unit' + i + ' from "' + entry + '";').join("\n");
     writeFileSync(path.join(cwd, "types.tsx"), imports + `
 import Button, { Button as Named } from "vespoli-ui/Button";
@@ -99,22 +121,47 @@ import { createElement as h, version } from "react";
 import { renderToString } from "react-dom/server";
 import { Button } from "vespoli-ui";
 import Single from "vespoli-ui/Button";
-import { compileScssInline, loadStyleManifest } from "@vespoli/styled-compiler";
+import { compileScssFile, compileScssInline, emitGlyphFont, loadStyleManifest } from "@vespoli/styled-compiler";
+import { readFileSync, writeFileSync } from "node:fs";
+import { generateStandaloneValidators } from "@vespoli/contracts/codegen";
+writeFileSync("sample.scss", ".external { color: blue; }");
+assert.match(compileScssFile("sample.scss", true, "."), /color:blue/);
+assert.deepEqual(emitGlyphFont("sample.woff2"), readFileSync("sample.woff2"));
+assert.equal(generateStandaloneValidators([{ type: "string", minLength: 2 }]).validatorKeys.length, 1);
 assert.equal(version.split(".")[0], "${react}");
 assert.equal(renderToString(h(Button, null, "Save")), renderToString(h(Single, null, "Save")));
 assert.match(renderToString(h(Single, null, "Save")), /type="button"/);
 assert.equal(loadStyleManifest().components.length, ${components.length});
 assert.match(compileScssInline(".demo { color: red; }", process.cwd()), /color:red/);
 `);
-    run(process.execPath, ["consumer.mjs"], cwd);
+    run(process.execPath, ["--import", "./boundary.mjs", "consumer.mjs"], cwd);
     if (react === 19) {
-      run(process.execPath, ["--conditions=react-server", "--input-type=module", "-e", `
+      run(process.execPath, ["--import", "./boundary.mjs", "--conditions=react-server", "--input-type=module", "-e", `
         import assert from "node:assert/strict";
         import { Button } from "vespoli-ui";
         import Single from "vespoli-ui/Button";
         assert.equal(Button({ children: "Save" }).type, "button");
         assert.equal(Single({ children: "Save" }).props.children, "Save");
       `], cwd);
+    }
+    for (const [name, symbol, excluded] of [
+      ["@vespoli/contracts", "s", /\/(?:codegen|conformance)\.js$/],
+      ["@vespoli/lifecycle", "mintLifecycleId", /\/(?:paint|motion|render|operation)\.js$/],
+      ["@vespoli/data", "shouldRetryRequest", /\/(?:query|ssr)\.js$/],
+      ["@vespoli/styled", "t", /\/globals\.js$/],
+      ["@vespoli/styled-compiler", "computeSha256", /\/(?:vite|esbuild|css-builder)\.js$/],
+      ["@susanbdev/state", "defineStore", /\/records\.js$/]
+    ]) {
+      const result = await build({
+        absWorkingDir: cwd, stdin: { resolveDir: cwd, contents: `export { ${symbol} } from "${name}";` },
+        write: false, bundle: true, treeShaking: true, format: "esm", platform: "node", minify: true,
+        external: Object.keys(deps).filter(dep => dep !== name), metafile: true
+      });
+      const [output] = Object.values(result.metafile.outputs);
+      assert.deepEqual(output.exports, [symbol]);
+      const files = Object.keys(output.inputs).filter(file => file !== "<stdin>");
+      assert.ok(files.length > 0 && files.every(file =>
+        file.startsWith("node_modules/" + name + "/dist/") && !excluded.test(file)), name + " retained unrelated modules");
     }
     for (const entry of ["vespoli-ui", "vespoli-ui/Button"]) {
       const result = await build({

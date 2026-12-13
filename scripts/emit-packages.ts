@@ -35,6 +35,8 @@ export function emitPackages(root: string, esm: string, components: ReadonlyMap<
     throw Error(result.diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n")).join("\n"));
   }
   for (const [name, target] of components) {
+    // An isolated runtime (controls/Button.js) shares its public declaration
+    // with the authored module (controls.d.ts). Never point at untyped JS.
     const source = target.split("/")[1]!.replace(/\.js$/, "");
     fs.writeFileSync(path.join(esm, "subpaths", name + ".d.ts"),
       `export { ${name}, ${name} as default } from "../${source}.js";\n`);

@@ -68,6 +68,14 @@ function Competition({ report, historical }) {
 function RuntimeEvidence({ model }) {
   const { competitive, browser, edge, agentDx } = model;
   return h(Section, { id: "runtime", title: "Browser, SSR, and runtime evidence" },
+    competitive.browserTrials && h(DataTable, {
+      caption: `Chromium ${competitive.chromium}. 200 rows, 20 measured navigations per library, median / p95.`,
+      columns: ["Fixture", "First contentful paint", "Hydration to commit", "Click handler to commit"],
+      rows: competitive.browserTrials.map(row =>
+        [scope.get(row.id), cpu(row, "paint"), cpu(row, "hydration"), cpu(row, "update")])
+    }),
+    competitive.browserTrials && h(Paragraph, null,
+      "Local responses in memory. Each button updates one service. Handler time excludes input delay and subsequent paint. Vespoli CSS includes all six foundations."),
     h(DataTable, {
       caption: "Synthetic DOM reconciliation. No browser layout or paint.",
       columns: ["Fixture", "100-row mount median / p95", "One-row update median / p95"],

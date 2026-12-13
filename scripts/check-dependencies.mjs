@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-
-process.chdir(fileURLToPath(new URL("../", import.meta.url)));
+const resolve = path => new URL("../" + path, import.meta.url);
 const workflows = ".github/workflows/";
-assert.deepEqual(readdirSync(workflows).sort(), ["ci.yml", "publish-state.yml"]);
+assert.deepEqual(readdirSync(resolve(workflows)).sort(), ["ci.yml", "publish-state.yml"]);
 for (const file of ["ci.yml", "publish-state.yml"]) {
-  const workflow = readFileSync(workflows + file, "utf8");
+  const workflow = readFileSync(resolve(workflows + file), "utf8");
   const runners = workflow.match(/^ +runs-on:.*$/gm) ?? [];
   assert.equal(runners.length, file === "ci.yml" ? 4 : 3);
   for (const line of runners) assert.equal(line.trim(), "runs-on: ubuntu-24.04");
@@ -14,12 +12,12 @@ for (const file of ["ci.yml", "publish-state.yml"]) {
   const grants = [...workflow.matchAll(/^ +([a-z-]+): write$/gm)].map(match => match[1]);
   assert.deepEqual(grants, file === "ci.yml" ? ["pages", "id-token"] : ["contents", "pull-requests", "id-token"]);
 }
-assert.doesNotMatch(readFileSync("Cargo.lock", "utf8"), /^(source|dependencies) =/m);
+assert.doesNotMatch(readFileSync(resolve("Cargo.lock"), "utf8"), /^(source|dependencies) =/m);
 console.log("Verified hosted runner and workflow permission declarations, dependency-free Rust workspace");
 
 // No private workspace names, lockfiles, registry tokens or paths leave this process.
 const inventory = new Map();
-const read = path => JSON.parse(readFileSync(path, "utf8"));
+const read = path => JSON.parse(readFileSync(resolve(path), "utf8"));
 for (const dir of [".", "bench/competitive", "tests/browser/compat", "tests/browser/quality"]) {
   const manifest = read(dir + "/package.json");
   const lock = read(dir + "/package-lock.json");

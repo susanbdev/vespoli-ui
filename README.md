@@ -38,8 +38,9 @@ export function Search() {
 }
 ```
 
-For granular CSS, use the ordered `styles.cssDependencies` list in each
-component manifest. Import `vespoli-ui/Button` for a single component.
+For granular CSS, first load the foundations from `vespoli-ui/manifest.json`
+in order (reset, tokens, typography, grid, motion, utilities). Then load each
+component's `styles.cssDependencies`. Import `vespoli-ui/Button` for a single component.
 The prebuilt CSS needs no Vespoli compiler. Keep event handlers, lifecycle
 hooks, dialogs and canvas workers behind a client boundary in server-component
 applications. The React 19 server export check covers static controls.
@@ -92,8 +93,6 @@ These limits applied to the December 4, 2026 V1 acceptance decision.
 | :--- | ---: | ---: | ---: |
 | Aggregate `styles.css`, gzip | 10,981 B | 16,384 B | 6,144 B |
 | Generated `packages/ui/REFERENCE.md` | 4,914 B | 8,192 B | 3,072 B |
-
-Approval records are in [SUS-8](https://linear.app/susanb/issue/SUS-8/independent-acceptance-of-vui-v1), [SUS-21](https://linear.app/susanb/issue/SUS-21/prepare-vui-v1-release-evidence), and the [VUI V1 project](https://linear.app/susanb/project/vui-v1-08610483b340).
 
 ## Pull request size review
 

@@ -21,7 +21,7 @@ The package gate compares the shipped notices with the licensed inputs.
 
 ## Dependencies
 
-React, TanStack Query, TypeScript, Ajv, ajv-formats and openapi-typescript
+React, TanStack Query, TypeScript, esbuild, Ajv, ajv-formats and openapi-typescript
 are separate peers. The npm lockfiles record version, integrity and license
 metadata. The static docs include React and its JSX runtime under this grant.
 

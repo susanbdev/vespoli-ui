@@ -28,7 +28,6 @@ import {
 } from "./validator.ts";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(THIS_DIR, "../../..");
 
 const AjvCtor = (
   typeof AjvModule === "function"
@@ -675,7 +674,7 @@ export function generateStandaloneValidators(
   const bundled = esbuild.buildSync({
     stdin: {
       contents: entrySource,
-      resolveDir: REPO_ROOT,
+      resolveDir: THIS_DIR,
       loader: "js"
     },
     bundle: true,

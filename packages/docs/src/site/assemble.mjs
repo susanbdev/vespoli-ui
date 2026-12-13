@@ -5,6 +5,7 @@ import { parseExamples } from "./examples.mjs";
 import { Badge, Card, CodeBlock, Disclosure, Heading, Link, List, ListItem, Paragraph, Stack, Summary } from "vespoli-ui";
 import { checkedPath } from "../benchmarks/io.mjs";
 import { renderPage } from "./page.mjs";
+import { FOUNDATION_ORDER, resolveComponentStylesheets } from "../../../styled-compiler/src/style-retention.ts";
 import { EXAMPLE_REGISTRY } from "../../dist/examples-bundle.js";
 
 const dist = "packages/docs/dist";
@@ -19,7 +20,8 @@ const list = (items, className) => h(List, { className }, items.map((item, index
 const code = (text) => h("code", null, text);
 const block = (text) => h(CodeBlock, null, code(text));
 const imports = (record) => [`import { ${record.component} } from "${record.import}";`,
-  ...record.styles.cssDependencies.map((asset) => `import "${asset}";`)].join("\n");
+  ...resolveComponentStylesheets([record.component], { foundations: FOUNDATION_ORDER })
+    .map((asset) => `import "${asset}";`)].join("\n");
 const heading = (title) => h(Heading, { level: 2 }, title);
 const paragraph = (text) => h(Paragraph, null, text);
 

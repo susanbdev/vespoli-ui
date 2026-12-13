@@ -13,6 +13,6 @@ export function Save() {
 }
 ```
 
-For a single control use the default export from `vespoli-ui/Button`. The aggregate stylesheet supplies all foundations. If you select per-component CSS, include every dependency in `vespoli-ui/manifest.json`. Use a client boundary for browser-only interactions. See [the API reference](REFERENCE.md).
+For a single control use the default export from `vespoli-ui/Button`. The aggregate stylesheet supplies all foundations. For granular CSS import the foundation files once in order (reset, tokens, typography, grid, motion, utilities), then every component dependency listed in `vespoli-ui/manifest.json`. Use a client boundary for browser-only interactions. See [the API reference](REFERENCE.md).
 
 [Repository and local setup](https://github.com/susanbdev/vespoli-ui) | [MIT license](LICENSE)

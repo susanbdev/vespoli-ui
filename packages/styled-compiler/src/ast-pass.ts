@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
 import { stripTypeScriptTypes } from "node:module";
+import ts from "typescript";
 import { TOKEN_LIST, t as TOKEN_REF } from "../../styled/src/tokens.ts";
 
 export interface Diagnostic {
@@ -846,7 +847,14 @@ export function compileModule(
 
   const loweredTs = transformJsxToRuntimeCalls(rewritten, localTags);
   const strippedJs = stripTypeScriptTypes(loweredTs, { mode: "strip" });
-  const cleanedEsm = finalizeEsmImports(strippedJs);
+  const sourceFile = ts.createSourceFile("output.js", strippedJs, ts.ScriptTarget.Latest);
+  let end = 0;
+  for (const statement of sourceFile.statements) {
+    if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression)) break;
+    end = statement.end;
+  }
+  const prologue = end ? strippedJs.slice(0, end).trim() + "\n" : "";
+  const cleanedEsm = finalizeEsmImports(strippedJs.slice(end), prologue);
 
   const perComponentEsm: Record<string, string> = {};
   for (const comp of components) {
@@ -855,7 +863,7 @@ export function compileModule(
     const singleTs = `${neededImports}${generateComponentTs(comp, components)}`;
     const singleLowered = transformJsxToRuntimeCalls(singleTs, localTags);
     const singleJs = finalizeEsmImports(
-      stripTypeScriptTypes(singleLowered, { mode: "strip" })
+      stripTypeScriptTypes(singleLowered, { mode: "strip" }), prologue
     );
     perComponentEsm[comp.name] = singleJs;
   }
@@ -2294,7 +2302,7 @@ function findBalancedBrace(code: string, openBraceIdx: number): number {
   return -1;
 }
 
-function finalizeEsmImports(jsCode: string): string {
+function finalizeEsmImports(jsCode: string, prologue: string): string {
   const usesJsx = /\b_jsx\s*\(/.test(jsCode);
   const usesJsxs = /\b_jsxs\s*\(/.test(jsCode);
   const usesFragment = /\b_Fragment\b/.test(jsCode);
@@ -2317,7 +2325,6 @@ function finalizeEsmImports(jsCode: string): string {
       ? `import { ${runtimeSpecs.join(", ")} } from "react/jsx-runtime";\n`
       : "";
 
-  // A component boundary directive must precede the injected JSX runtime.
-  const directive = rewrittenImports.match(/^["']use client["'];?(?:\n|$)/)?.[0] ?? "";
-  return (directive + header + rewrittenImports.slice(directive.length)).trim() + "\n";
+  // The same client boundary must apply to both the module and isolated exports.
+  return (prologue + header + rewrittenImports).trim() + "\n";
 }

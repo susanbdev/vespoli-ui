@@ -2,7 +2,7 @@
 
 `@vespoli/styled-compiler`
 
-Extract Vespoli templates at build time. Install TypeScript 5.9, Node 24 and Rust 1.100.1 with Cargo. The first compilation builds the bundled Rust sources offline in the application's target directory. No postinstall script runs.
+Extract Vespoli templates at build time. Use React 18.3 or 19 with matching types, TypeScript 5.9.3, Node 24 and Rust 1.100.1 with Cargo. The first compilation builds the bundled Rust sources offline in the application's target directory. No postinstall script runs.
 
 ```tsx
 import { createVitePlugin } from "@vespoli/styled-compiler/vite";
