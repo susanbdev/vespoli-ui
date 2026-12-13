@@ -1,6 +1,6 @@
 {
   "name": "@susanbdev/state",
-  "version": "0.1.0",
+  "version": "0.1.1-rc.1",
   "description": "Vespoli State provides small, provider-free React stores with Pinia-style state, getters, and actions.",
   "license": "MIT",
   "repository": {
