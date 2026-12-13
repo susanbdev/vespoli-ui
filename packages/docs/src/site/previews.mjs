@@ -201,7 +201,7 @@ function renderInContext(name, props, ctx) {
     case "Empty":
       return h(UI.Empty, { ...props }, h(UI.Text, { tone: "muted" }, "0 runtime violations"));
     case "Avatar":
-      return h(UI.Avatar, { tone: "accent", ...props }, props.children ?? "VS");
+      return h(UI.Avatar, { tone: "accent", "aria-label": "Vespoli operator", ...props }, props.children ?? "VS");
     case "Figure":
       return h(UI.Figure, { ...props },
         h(UI.Badge, { tone: "success" }, "100% static"),

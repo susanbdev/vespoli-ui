@@ -76,7 +76,7 @@ export function measureBuild(directory) {
 }
 
 function measureStateBundles(directory) {
-  const bundleEntry = (relPath) => {
+  const measureBundleEntry = (relPath) => {
     const abs = checkedPath(directory, relPath, "file");
     const built = esbuild.buildSync({
       entryPoints: [abs],
@@ -94,8 +94,8 @@ function measureStateBundles(directory) {
     };
   };
   return {
-    core: bundleEntry("packages/state/src/index.ts"),
-    records: bundleEntry("packages/state/src/records.ts")
+    core: measureBundleEntry("packages/state/src/index.ts"),
+    records: measureBundleEntry("packages/state/src/records.ts")
   };
 }
 

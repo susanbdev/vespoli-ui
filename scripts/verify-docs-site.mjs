@@ -22,7 +22,11 @@ const AUDITED_REFERENCE_ROUTES = new Set([
   "/docs/reference/CanvasStage.html",
   "/docs/reference/Tabs.html",
   "/docs/reference/Alert.html",
-  "/docs/reference/Card.html"
+  "/docs/reference/Card.html",
+  "/docs/reference/Avatar.html",
+  "/docs/reference/ListItem.html",
+  "/docs/reference/Form.html",
+  "/docs/reference/MultiSelect.html"
 ]);
 
 const FORBIDDEN_CSP_TOKENS = new Set(["*", "http:", "https:", "data:", "blob:", "ws:", "wss:"]);

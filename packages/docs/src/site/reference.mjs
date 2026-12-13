@@ -222,78 +222,90 @@ if (knobsPanel && liveWrap) {
     });
   }
 
-  function applyKnobState(userEditedLabel = false) {
+  function applyKnobState(userEditedLabel = false, isInitial = false) {
     if (!target) return;
     const state = readKnobState();
-    for (const cls of allModifierClasses) target.classList.remove(cls);
+    if (!isInitial) {
+      for (const cls of allModifierClasses) target.classList.remove(cls);
+    }
 
     const jsxParts = [];
     for (const [name, value] of Object.entries(state)) {
       const knob = knobByName.get(name);
       if (!knob) continue;
       if (knob.isTextContent) {
-        if (userEditedLabel && typeof value === "string" && value.trim() !== "" && target.children.length === 0) {
+        if (!isInitial && userEditedLabel && typeof value === "string" && value.trim() !== "" && target.children.length === 0) {
           target.textContent = value;
         }
         continue;
       }
       if (knob.kind === "boolean") {
+        const mapped = lookupMappedClass(knob.classMap, "true");
         if (value) {
           jsxParts.push(name);
-          const mapped = lookupMappedClass(knob.classMap, "true");
-          if (mapped) target.classList.add(mapped);
+          if (!isInitial && mapped) target.classList.add(mapped);
         }
-        if (name === "loading") {
-          target.toggleAttribute("data-loading", Boolean(value));
-          target.setAttribute("aria-busy", String(Boolean(value)));
-        } else if (name === "invalid") {
-          target.setAttribute("aria-invalid", String(Boolean(value)));
-        } else if (name === "disabled") {
-          if ("disabled" in target) target.disabled = Boolean(value);
-          else target.setAttribute("aria-disabled", String(Boolean(value)));
-        } else if (name === "open") {
-          if (target.tagName === "DIALOG") {
-            if (value && !target.open && typeof target.showModal === "function") target.showModal();
-            else if (!value && target.open) target.close();
-          } else if (target.classList.contains("vui-tooltip")) {
-            target.hidden = !value;
-          } else if (target.classList.contains("vui-popover")) {
-            if (value) target.setAttribute("data-open", "true");
-            else target.removeAttribute("data-open");
-          }
-        } else if (name === "active") {
-          if (target.getAttribute("role") === "radio") {
-            target.setAttribute("aria-checked", String(Boolean(value)));
-            target.tabIndex = value ? 0 : -1;
-          } else if (target.getAttribute("role") === "tab") {
+        if (!isInitial && !mapped) {
+          if (name === "loading") {
+            target.toggleAttribute("data-loading", Boolean(value));
+            target.setAttribute("aria-busy", String(Boolean(value)));
+          } else if (name === "invalid") {
+            if (value) target.setAttribute("aria-invalid", "true");
+            else target.removeAttribute("aria-invalid");
+          } else if (name === "disabled") {
+            if ("disabled" in target) target.disabled = Boolean(value);
+            else target.setAttribute("aria-disabled", String(Boolean(value)));
+          } else if (name === "open") {
+            if (target.tagName === "DIALOG") {
+              if (value && !target.open && typeof target.showModal === "function") target.showModal();
+              else if (!value && target.open) target.close();
+            } else if (target.classList.contains("vui-tooltip")) {
+              target.hidden = !value;
+            } else if (target.classList.contains("vui-popover")) {
+              if (value) target.setAttribute("data-open", "true");
+              else target.removeAttribute("data-open");
+            }
+          } else if (name === "active") {
+            if (target.getAttribute("role") === "radio") {
+              target.setAttribute("aria-checked", String(Boolean(value)));
+              target.tabIndex = value ? 0 : -1;
+            } else if (target.getAttribute("role") === "tab") {
+              target.setAttribute("aria-selected", String(Boolean(value)));
+              target.tabIndex = value ? 0 : -1;
+            }
+          } else if (name === "selected") {
             target.setAttribute("aria-selected", String(Boolean(value)));
-            target.tabIndex = value ? 0 : -1;
+          } else if (name === "highlighted") {
+            if (value) target.setAttribute("data-highlighted", "true");
+            else target.removeAttribute("data-highlighted");
+          } else if (name === "excluded") {
+            if (value) target.setAttribute("data-excluded", "true");
+            else target.removeAttribute("data-excluded");
+          } else if (name === "expanded") {
+            target.setAttribute("aria-expanded", String(Boolean(value)));
+          } else if (name === "current") {
+            if (value) target.setAttribute("aria-current", "page");
+            else target.removeAttribute("aria-current");
           }
-        } else if (name === "selected") {
-          target.setAttribute("aria-selected", String(Boolean(value)));
-        } else if (name === "highlighted") {
-          if (value) target.setAttribute("data-highlighted", "true");
-          else target.removeAttribute("data-highlighted");
-        } else if (name === "excluded") {
-          if (value) target.setAttribute("data-excluded", "true");
-          else target.removeAttribute("data-excluded");
-        } else if (name === "expanded") {
-          target.setAttribute("aria-expanded", String(Boolean(value)));
-        } else if (name === "current") {
-          if (value) target.setAttribute("aria-current", "page");
-          else target.removeAttribute("aria-current");
         }
       } else if (knob.kind === "oneOf") {
         const strVal = String(value);
         jsxParts.push(`${name}="${strVal}"`);
-        const mapped = lookupMappedClass(knob.classMap, strVal);
-        if (mapped) target.classList.add(mapped);
+        if (!isInitial) {
+          const mapped = lookupMappedClass(knob.classMap, strVal);
+          if (mapped) target.classList.add(mapped);
+          if (name === "mode" && target.hasAttribute("popover") && (strVal === "auto" || strVal === "manual")) {
+            target.setAttribute("popover", strVal);
+          }
+        }
       } else if (knob.kind === "many") {
         jsxParts.push(`${name}={${JSON.stringify(value)}}`);
       } else if (knob.kind === "number") {
         jsxParts.push(`${name}={${value}}`);
-        const mapped = lookupMappedClass(knob.classMap, String(value));
-        if (mapped) target.classList.add(mapped);
+        if (!isInitial) {
+          const mapped = lookupMappedClass(knob.classMap, String(value));
+          if (mapped) target.classList.add(mapped);
+        }
       } else if (typeof value === "string" && value !== "") {
         jsxParts.push(`${name}="${value}"`);
       }
@@ -309,15 +321,15 @@ if (knobsPanel && liveWrap) {
   knobsPanel.addEventListener("input", (event) => {
     const t = event.target;
     if (t?.tagName === "INPUT" && (t.type === "text" || t.type === "number" || t.type === "search")) {
-      applyKnobState(t.dataset?.knobName === "label");
+      applyKnobState(t.dataset?.knobName === "label", false);
     }
   });
   knobsPanel.addEventListener("change", (event) => {
     const t = event.target;
     if (t?.tagName === "SELECT" || (t?.tagName === "INPUT" && (t.type === "checkbox" || t.type === "radio"))) {
-      applyKnobState(false);
+      applyKnobState(false, false);
     }
   });
   hydrateInitialKnobs();
-  applyKnobState(false);
+  applyKnobState(false, true);
 }
