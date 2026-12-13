@@ -183,13 +183,17 @@ async function buildShowcaseSite(
     jsx: "automatic"
   });
 
-  for (const name of ["canvas.mjs", "canvas-worker.mjs"]) {
-    const canvas = await esbuild.build({
+  for (const [srcName, outName] of [
+    ["canvas.mjs", "canvas.mjs"],
+    ["canvas-worker.mjs", "canvas-worker.mjs"],
+    ["playground.mjs", "cookbook-playground.mjs"]
+  ]) {
+    const built = await esbuild.build({
       alias,
-      entryPoints: [path.join(DOCS_SRC, "site", name)],
+      entryPoints: [path.join(DOCS_SRC, "site", srcName)],
       write: false, bundle: true, minify: true, target: ["es2022"], format: "esm", platform: "browser"
     });
-    writeOutput(REPO_ROOT, "packages/docs/dist/site/" + name, canvas.outputFiles[0].contents);
+    writeOutput(REPO_ROOT, "packages/docs/dist/site/" + outName, built.outputFiles[0].contents);
   }
 
   // Bundle executable examples for runtime semantic HTML verification

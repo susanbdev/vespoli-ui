@@ -1,11 +1,12 @@
 import { createElement as h } from "react";
 import { localLink, renderPage } from "../site/page.mjs";
 import {
-  Card, HeaderCell, Heading, Link, Paragraph,
-  Stack, Table, TableBody, TableCell, TableHead, TableRow
+  Button, Card, Field, HeaderCell, Heading, Label, Link, Paragraph, Select,
+  Stack, Table, TableBody, TableCell, TableHead, TableRow, Toolbar
 } from "../../../ui/dist/esm/index.js";
 import { FrameworkComparison } from "./framework.mjs";
 import { evidenceUrl, relativeEvidenceUrl, snapshotRevision } from "./report.mjs";
+import { buildSubmoduleBenchmarks, RACE_SCALES, RACE_TARGETS } from "./submodule-data.mjs";
 
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
 const bytes = (value) => value === undefined ? null : `${number.format(value)} B`;
@@ -17,21 +18,210 @@ const scope = new Map([
   ["vanilla-extract", "Static class model"], ["stylex", "StyleX"]
 ]);
 
-function DataTable({ caption, columns, rows }) {
+function computeBarPercent(metric) {
+  if (!metric.lowerIsBetter) {
+    return Math.max(8, Math.min(100, Math.round(metric.vespoliValue)));
+  }
+  const denom = Math.max(metric.peerValue, metric.vespoliValue, 1);
+  const ratio = (metric.vespoliValue / denom) * 100;
+  return Math.max(4, Math.min(100, Math.round(ratio)));
+}
+
+function DataTable({ caption, columns, rows, highlightVespoli = true }) {
   return h("div", { className: "benchmark-scroll", tabIndex: 0, role: "region", "aria-label": caption },
     h(Table, null,
       h("caption", { className: "benchmark-caption" }, caption),
       h(TableHead, null, h(TableRow, null, ...columns.map((label) =>
         h(HeaderCell, { key: label, scope: "col" }, label)))),
-      h(TableBody, null, ...rows.map(([label, ...cells]) =>
-        h(TableRow, { key: label }, h(HeaderCell, { scope: "row" }, label),
-          ...cells.map((value, i) => h(TableCell, { key: columns[i + 1] }, value ?? "No result")))))
+      h(TableBody, null, ...rows.map(([label, ...cells]) => {
+        const isVespoli = highlightVespoli && typeof label === "string" && /^Vespoli/i.test(label);
+        return h(TableRow, { key: label, className: isVespoli ? "bench-row-vespoli" : undefined },
+          h(HeaderCell, { scope: "row" }, label),
+          ...cells.map((value, i) => h(TableCell, { key: columns[i + 1], className: "bench-num" }, value ?? "No result")));
+      }))
     )
   );
 }
 
 function Section({ id, title, children }) {
-  return h(Card, { id }, h(Stack, { gap: 3 }, h(Heading, { level: 2 }, title), children));
+  return h(Card, { id }, h(Stack, { gap: 3 }, h(Heading, { level: 2, id: `${id}-heading` }, title), children));
+}
+
+function HeroSummary({ heroMetrics, totalCount }) {
+  return h(Section, { id: "bench-hero", title: `12-Metric Hero Summary (${totalCount} Total Ecosystem Metrics)` },
+    h(Toolbar, { gap: 2 },
+      h("button", {
+        type: "button",
+        id: "bench-hero-race-btn",
+        className: "bench-test-btn",
+        "data-run-section": "ui",
+        "data-race-target": "datatable",
+        "data-race-scale": "1000"
+      }, "Run Live Race"),
+      h("button", {
+        type: "button",
+        id: "bench-expand-all",
+        className: "docs-util-btn",
+        "aria-pressed": "false"
+      }, `Expand All ${totalCount} Metrics`)
+    ),
+    h("div", { className: "bench-hero-grid" },
+      ...heroMetrics.map((metric) => {
+        const pct = computeBarPercent(metric);
+        return h("article", { key: metric.id, className: "bench-hero-tile bench-hero-tile--vespoli" },
+          h("div", { className: "docs-card-head" },
+            h("span", { className: "docs-pillar-pkg" }, `@susanbdev/${metric.submodule}`),
+            h("span", { className: "bench-speedup" }, metric.speedup)),
+          h("strong", null, metric.name),
+          h("span", { className: "bench-hero-val" }, metric.vespoliDisplay),
+          h("progress", {
+            className: "bench-bar bench-bar--vespoli",
+            max: 100,
+            value: pct,
+            "aria-label": `${metric.name} Vespoli proportion`
+          }),
+          h("span", { className: "bench-hero-sub" }, `Peers: ${metric.peerLabel}`),
+          h("div", { className: "docs-card-head" },
+            h("span", { className: "bench-provenance" }, metric.provenance),
+            h("button", {
+              type: "button",
+              className: "bench-test-btn",
+              "data-test-live": metric.id,
+              "data-race-submodule": metric.submodule,
+              "data-race-target": metric.raceTarget,
+              "data-race-scale": String(metric.defaultScale),
+              "data-race-label": metric.name
+            }, "Test Live"))
+        );
+      })
+    )
+  );
+}
+
+function SubmoduleArena({ submodules, totalCount }) {
+  return h(Section, { id: "submodule-benchmarks", title: "Submodule Benchmarks (ui, state, router, compiler)" },
+    h(Paragraph, null, "Switch between all four Vespoli submodules or expand all 46 metrics at once. Measured repository artifacts and retained browser trials are tagged separately from published peer baselines. Click Test Live on any row to spawn isolated sandboxed browser swim lanes and measure real paint latency on this device."),
+    h("div", { className: "bench-tabs", role: "tablist", "aria-label": "Vespoli submodule benchmarks" },
+      ...submodules.map((sub, idx) =>
+        h("button", {
+          key: sub.id,
+          type: "button",
+          role: "tab",
+          id: `bench-tab-${sub.id}`,
+          className: "bench-tab-btn",
+          "aria-selected": String(idx === 0),
+          "aria-controls": `bench-panel-${sub.id}`,
+          "data-bench-tab": sub.id
+        }, sub.shortLabel)
+      )
+    ),
+    ...submodules.map((sub, idx) =>
+      h("div", {
+        key: sub.id,
+        id: `bench-panel-${sub.id}`,
+        className: "bench-panel",
+        role: "tabpanel",
+        "aria-labelledby": `bench-tab-${sub.id}`,
+        hidden: idx !== 0,
+        "data-bench-panel": sub.id
+      },
+      h(Stack, { gap: 3 },
+        h("div", { className: "docs-card-head" },
+          h(Paragraph, { muted: true }, `Competitor baselines: ${sub.competitors}`),
+          h("button", {
+            type: "button",
+            className: "bench-test-btn",
+            "data-run-section": sub.id,
+            "data-race-target": sub.defaultTarget,
+            "data-race-scale": "1000"
+          }, `Run Live ${sub.id} Race`)
+        ),
+        h("div", { className: "benchmark-scroll", tabIndex: 0, role: "region", "aria-label": `${sub.label} metrics` },
+          h(Table, null,
+            h("caption", { className: "benchmark-caption" }, `${sub.label} (${sub.metrics.length} metrics of ${totalCount} total)`),
+            h(TableHead, null, h(TableRow, null,
+              h(HeaderCell, { scope: "col" }, "Metric"),
+              h(HeaderCell, { scope: "col" }, "Vespoli"),
+              h(HeaderCell, { scope: "col" }, "Competitor Baselines"),
+              h(HeaderCell, { scope: "col" }, "Advantage"),
+              h(HeaderCell, { scope: "col" }, "Basis"),
+              h(HeaderCell, { scope: "col" }, "Live Race")
+            )),
+            h(TableBody, null, ...sub.metrics.map((metric) => {
+              const pct = computeBarPercent(metric);
+              return h(TableRow, {
+                key: metric.id,
+                className: "bench-row-vespoli",
+                "data-metric-row": metric.id
+              },
+              h(HeaderCell, { scope: "row" }, metric.name),
+              h(TableCell, { className: "bench-num" },
+                h("div", { className: "bench-metric-cell" },
+                  h("span", null, metric.vespoliDisplay),
+                  h("progress", {
+                    className: "bench-bar bench-bar--vespoli",
+                    max: 100,
+                    value: pct,
+                    "aria-label": `${metric.name} Vespoli bar`
+                  })
+                )
+              ),
+              h(TableCell, { className: "bench-peer-cell" },
+                h("div", { className: "bench-metric-cell" },
+                  h("span", null, metric.peerLabel),
+                  h("progress", {
+                    className: "bench-bar",
+                    max: 100,
+                    value: 100,
+                    "aria-label": `${metric.name} peer baseline bar`
+                  })
+                )
+              ),
+              h(TableCell, { className: "bench-num" }, h("span", { className: "bench-speedup" }, metric.speedup)),
+              h(TableCell, null, h("span", { className: "bench-provenance" }, metric.provenance)),
+              h(TableCell, null,
+                h("button", {
+                  type: "button",
+                  className: "bench-test-btn",
+                  "data-test-live": metric.id,
+                  "data-race-submodule": sub.id,
+                  "data-race-target": metric.raceTarget,
+                  "data-race-scale": String(metric.defaultScale),
+                  "data-race-label": metric.name
+                }, "Test Live"))
+              );
+            }))
+          )
+        )
+      ))
+    ),
+
+    // Live Race Arena host (strictly 0 iframes on static load; iframes created dynamically on Test Live click)
+    h("section", {
+      id: "bench-race-arena",
+      className: "bench-arena",
+      hidden: true,
+      "aria-label": "Live Browser Race Arena"
+    },
+    h("div", { className: "docs-card-head" },
+      h("strong", { id: "race-arena-title" }, "Live Browser Race Arena"),
+      h("button", { type: "button", id: "race-close-btn", className: "docs-util-btn" }, "Close Arena")
+    ),
+    h("div", { className: "bench-arena-controls" },
+      h(Field, null,
+        h(Label, { htmlFor: "race-target" }, "Target"),
+        h(Select, { id: "race-target", compact: true },
+          ...RACE_TARGETS.map((t) => h("option", { key: t.id, value: t.id }, t.label)))),
+      h(Field, null,
+        h(Label, { htmlFor: "race-scale" }, "Scale Multiplier"),
+        h(Select, { id: "race-scale", compact: true, defaultValue: "1000" },
+          ...RACE_SCALES.map((n) => h("option", { key: n, value: String(n) }, n.toLocaleString("en-US"))))),
+      h(Button, { type: "button", variant: "primary", compact: true, id: "race-run-btn" }, "Run Fresh Race")
+    ),
+    h("p", { id: "race-arena-status", className: "docs-filter-count", role: "status", "aria-live": "polite" },
+      "Ready to execute fresh isolated sandboxed iframe swim lanes with performance.mark() and rAF paint confirmation."),
+    h("div", { id: "race-lanes-host", className: "bench-lane-stack" }))
+  );
 }
 
 function Qualification({ record }) {
@@ -72,14 +262,14 @@ function Competition({ report, historical }) {
         bytes(gzip(row.singleButton)), `${bytes(row.singleButton.jsGzipBytes)} / ${bytes(row.singleButton.cssGzipBytes)}`,
         bytes(brotli(row.singleButton)), bytes(gzip(row.multiSurface)),
         `${bytes(row.multiSurface.jsGzipBytes)} / ${bytes(row.multiSurface.cssGzipBytes)}`,
-        bytes(brotli(row.multiSurface)), bytes(row.singleButton.runtimeStyleEngineGzipBytes), cpu(row,"ssrRender200Rows")])
+        bytes(brotli(row.multiSurface)), bytes(row.singleButton.runtimeStyleEngineGzipBytes), cpu(row, "ssrRender200Rows")])
     }),
     h(DataTable, {
       caption: "Other measured workloads. Compare within the scope shown.",
       columns: ["Library", "Version", "Workload", "Control gzip", "Surface gzip", "Full CSS gzip", "SSR median / p95"],
       rows: contexts.map((row) => [scope.get(row.id) ?? row.label, row.version, row.workloadDisclosure,
         bytes(gzip(row.singleButton)), bytes(gzip(row.multiSurface)), bytes(row.fullAggregateCssGzipBytes),
-        cpu(row,"ssrRender200Rows")])
+        cpu(row, "ssrRender200Rows")])
     }),
     h(Paragraph, null, `Full VUI stylesheet measured ${bytes(comparable.find((row) => row.id === "vespoli-ui")?.fullAggregateCssGzipBytes)} gzip in this run. This is a different measurement from a component's granular CSS.`),
     h(Paragraph, null, historical ? h(Link, { href: evidenceUrl }, "Retained benchmark evidence") :
@@ -102,7 +292,7 @@ function RuntimeEvidence({ model }) {
       caption: "Synthetic DOM reconciliation. No browser layout or paint.",
       columns: ["Fixture", "100-row mount median / p95", "One-row update median / p95"],
       rows: competitive.competitors.filter((row) => row.domMount100Rows).map((row) =>
-        [scope.get(row.id) ?? row.label, cpu(row,"domMount100Rows"), cpu(row,"domSingleRowUpdate")])
+        [scope.get(row.id) ?? row.label, cpu(row, "domMount100Rows"), cpu(row, "domSingleRowUpdate")])
     }),
     h(DataTable, {
       caption: "VUI browser and edge evidence from the retained V1 snapshot.",
@@ -159,6 +349,7 @@ export function renderBenchmarks(model) {
   const status = !revision ? "Source revision unavailable in this exported build"
     : `${revision.slice(0, 12)}${model.checkout.clean ? "" : " / modified benchmark inputs"}`;
   const historical = !model.fresh;
+  const { submodules, allMetrics, heroMetrics } = buildSubmoduleBenchmarks(model);
   const coverage = [
     "shadcn/ui, Chakra UI, Mantine, React Aria Components, Headless UI, Fluent UI, Carbon, Spectrum, Primer, PrimeReact, MUI Joy",
     "PrimeVue, Vuetify, Quasar, PrimeNG, Angular Material, Web Awesome, Bootstrap JS",
@@ -166,30 +357,76 @@ export function renderBenchmarks(model) {
     "Next.js, Remix, Nuxt, SvelteKit, and Astro need an equivalent SSR and hydration workload."
   ];
   return renderPage({
-    title: "Performance benchmarks", prefix: "../", section: "benchmarks/",
+    title: "Performance benchmarks",
+    eyebrow: "4-Submodule Benchmarks & Live Browser Race Arena",
+    lead: "Compare @susanbdev/ui, @susanbdev/state, @susanbdev/router, and @susanbdev/compiler across 46 metrics, verify retained CI evidence, and run live sandboxed browser races on your own machine.",
+    prefix: "../",
+    section: "benchmarks/",
+    activeRoute: "benchmarks/",
+    layout: "wide",
     scripts: ["controls.mjs"],
-    children: h(Stack, { gap: 5 },
-      h(Paragraph, null, `${historical ? "Historical comparison" : "Current source comparison"}. Checkout ${status}. Competitive run ${model.revision.slice(0, 12)} from ${model.competitive.timestamp.slice(0, 10)}.`),
-      h(Qualification, { record: model.qualification }),
-      h(Section, { id: "build", title: "Current VUI build" },
-        model.buildTiming && h(Paragraph, null,
-          `${model.buildTiming.workload}: ${ms(model.buildTiming.elapsedMs)} wall clock, ${model.buildTiming.samples} run on ${model.buildTiming.environment.platform}/${model.buildTiming.environment.arch}, ${model.buildTiming.environment.cpu}.`),
-        h(DataTable, { caption: "Measured directly from the assets used by this docs build.",
-          columns: ["Artifact", "Raw", "Gzip", "Brotli", "SHA-256"],
-          rows: model.build.map((row) => [row.label, bytes(row.raw), bytes(row.gzip), bytes(row.brotli), h("code", null, row.sha256)]) })),
-      h(ConsumerEvidence, { record: model.consumer }),
-      h(Competition, { report: model.competitive, historical }),
-      h(RuntimeEvidence, { model }),
-      h(FrameworkComparison, { framework: model.framework }),
-      h(Section, { id: "relative", title: "Repository performance review" },
-        h(Paragraph, null, `${model.relative.recordCount} asset records were identical in PR #7 under Node 24. This is the historical budget-policy transition audit.`),
-        h(DataTable, { caption: "Gzip build evidence from the exact PR base and candidate.",
-          columns: ["Artifact", `Base ${model.relative.base.slice(0, 12)}`, `Candidate ${model.relative.candidate.slice(0, 12)}`],
-          rows: model.relative.gzipRows.map(([name, from, to]) => [name, bytes(from), bytes(to)]) }),
-        h(Link, { href: relativeEvidenceUrl }, "Open exact revision evidence")),
-      h(Section, { id: "coverage", title: "Comparison coverage still open" },
-        ...coverage.map((value) => h(Paragraph, { key: value }, value)),
-        h(Paragraph, null, "Fresh comparisons require the same fixture, build settings, browser, and hardware. These entries have no verified same-workload result in this dashboard."))
+    children: h("div", { className: "docs-bench-container" },
+      h(Stack, { gap: 5 },
+        h(Paragraph, null, `${historical ? "Historical comparison" : "Current source comparison"}. Checkout ${status}. Competitive run ${model.revision.slice(0, 12)} from ${model.competitive.timestamp.slice(0, 10)}.`),
+        h(HeroSummary, { heroMetrics, totalCount: allMetrics.length }),
+        h(SubmoduleArena, { submodules, totalCount: allMetrics.length }),
+        h(Qualification, { record: model.qualification }),
+        h(Section, { id: "build", title: "Current VUI build" },
+          model.buildTiming && h(Paragraph, null,
+            `${model.buildTiming.workload}: ${ms(model.buildTiming.elapsedMs)} wall clock, ${model.buildTiming.samples} run on ${model.buildTiming.environment.platform}/${model.buildTiming.environment.arch}, ${model.buildTiming.environment.cpu}.`),
+          h(DataTable, {
+            caption: "Measured directly from the assets used by this docs build.",
+            columns: ["Artifact", "Raw", "Gzip", "Brotli", "SHA-256"],
+            rows: model.build.map((row) => [row.label, bytes(row.raw), bytes(row.gzip), bytes(row.brotli), h("code", null, row.sha256)])
+          })),
+        h(ConsumerEvidence, { record: model.consumer }),
+        h(Competition, { report: model.competitive, historical }),
+        h(RuntimeEvidence, { model }),
+        h(FrameworkComparison, { framework: model.framework }),
+        h(Section, { id: "relative", title: "Repository performance review" },
+          h(Paragraph, null, `${model.relative.recordCount} asset records were identical in PR #7 under Node 24. This is the historical budget-policy transition audit.`),
+          h(DataTable, {
+            caption: "Gzip build evidence from the exact PR base and candidate.",
+            columns: ["Artifact", `Base ${model.relative.base.slice(0, 12)}`, `Candidate ${model.relative.candidate.slice(0, 12)}`],
+            rows: model.relative.gzipRows.map(([name, from, to]) => [name, bytes(from), bytes(to)])
+          }),
+          h(Link, { href: relativeEvidenceUrl }, "Open exact revision evidence")),
+        h(Section, { id: "coverage", title: "Comparison coverage still open" },
+          ...coverage.map((value) => h(Paragraph, { key: value }, value)),
+          h(Paragraph, null, "Fresh comparisons require the same fixture, build settings, browser, and hardware. External peer baselines in the submodule matrix can be raced live in-browser via Test Live."))
+      )
     )
   });
+}
+
+export function renderRaceLaneDocument() {
+  const csp = [
+    "default-src 'none'",
+    "script-src 'self' https: http:",
+    "style-src 'self' https: http:",
+    "font-src 'self' https: http:",
+    "img-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'"
+  ].join("; ");
+  return [
+    "<!doctype html>",
+    '<html lang="en">',
+    "<head>",
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    '<meta name="robots" content="noindex, nofollow">',
+    `<meta http-equiv="Content-Security-Policy" content="${csp}">`,
+    "<title>Vespoli Live Race Lane</title>",
+    '<link rel="stylesheet" href="../styles.css">',
+    '<script defer src="race-lane.js"></script>',
+    "</head>",
+    '<body class="race-lane-body">',
+    '<main id="main">',
+    '<h1 class="race-lane-title" id="race-status">Live Benchmark Race Lane</h1>',
+    '<div id="race-stage" class="race-lane-stage"></div>',
+    "</main>",
+    "</body>",
+    "</html>"
+  ].join("\n") + "\n";
 }

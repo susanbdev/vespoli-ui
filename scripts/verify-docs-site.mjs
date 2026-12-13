@@ -8,7 +8,7 @@ import { verifyZoom, verifyLighthouse } from "../tests/browser/quality/site.mjs"
 import { checkedPath } from "../packages/docs/src/benchmarks/io.mjs";
 
 const media = new Map([
-  ["html", "text/html; charset=utf-8"], ["css", "text/css"], ["woff2", "font/woff2"],
+  ["html", "text/html; charset=utf-8"], ["css", "text/css"], ["woff2", "font/woff2"], ["png", "image/png"],
   ["txt", "text/plain"], ["md", "text/plain"], ["tsx", "text/plain"], ["mjs", "text/javascript"], ["js", "text/javascript"], ["json", "application/json"]
 ]);
 
@@ -142,7 +142,7 @@ export async function verifySite(directory) {
     }
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1440, height: 900 });
-    for (const path of ["/docs/", "/docs/components/", "/docs/foundations/", "/docs/cookbook/", "/docs/benchmarks/", "/docs/architecture/"]) {
+    for (const path of ["/docs/", "/docs/ui/", "/docs/components/", "/docs/state/", "/docs/router/", "/docs/compiler/", "/docs/foundations/", "/docs/cookbook/", "/docs/benchmarks/", "/docs/architecture/"]) {
       await page.goto(origin + path);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, path);
     }
