@@ -1,0 +1,725 @@
+{
+  "revision": "ccdc7c592621d20f812fbc738245da76f8da9073",
+  "buildFingerprint": "a595a9a99006dc796419cd8e0795c036850af42dc6cfc49779098424ab39e861",
+  "report": {
+    "schemaVersion": 1,
+    "timestamp": "2026-12-13T09:19:35.886Z",
+    "environment": {
+      "platform": "linux",
+      "release": "6.18.64",
+      "arch": "x64",
+      "cpuModel": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+      "cpuLogicalCores": 5,
+      "nodeVersion": "v24.22.3",
+      "reactVersion": "19.3.1",
+      "bundler": "esbuild@0.28.2"
+    },
+    "methodology": {
+      "reactExternalized": true,
+      "excludedSharedPeerDependencies": [
+        "react",
+        "react-dom",
+        "react/jsx-runtime",
+        "react-dom/client"
+      ],
+      "compression": "gzip level 9 and Brotli quality 11",
+      "ssrIterations": "5 warmup + 30 measured (Node V8 renderToString; 200-row table for component libraries, 200 Tabs.Trigger items for Radix)",
+      "domIterations": "4 warmup + 20 measured in synthetic in-process Node dom-harness.ts (SimDocument/SimElement, NOT a real browser layout/paint engine)"
+    },
+    "scopeDisclaimers": {
+      "equivalentComponentLibraries": [
+        "vespoli-ui",
+        "mui",
+        "antd",
+        "raw-html-css"
+      ],
+      "nonEquivalentInteractionPrimitives": [
+        "radix-ui"
+      ],
+      "monolithicCssFrameworks": [
+        "bootstrap"
+      ],
+      "stylingToolsOnly": [
+        "vanilla-extract",
+        "stylex"
+      ],
+      "domHarnessNote": "domMount100Rows and domSingleRowUpdate run inside bench/dom-harness.ts (synthetic Node SimElement tree) to isolate JS reconciliation overhead; real browser DOM/CSS/axe-core verification runs separately in tests/browser/run-browser-tests.ts across Chromium, Firefox, and WebKit.",
+      "edgeSsrNote": "Cloudflare workerd SSR TTFB measurements in ssr-edge-report.json reflect local loopback V8 isolate execution only, not geographically distributed WAN/CDN edge latency.",
+      "agentDxNote": "Agent DX scores in agent-dx-report.json evaluate deterministic offline reference fixtures and negative law-violation controls (zero live LLM API calls), not live comparative coding-agent trials."
+    },
+    "chromium": "156.0.8078.79",
+    "browserTrials": [
+      {
+        "id": "vespoli-ui",
+        "samples": 20,
+        "raw": {
+          "id": "vespoli-ui",
+          "hydration": [
+            12.300000000745058,
+            14,
+            24.59999999962747,
+            12.400000000372529,
+            13.199999999254942,
+            21.800000000745058,
+            17.90000000037253,
+            20.09999999962747,
+            19.300000000745058,
+            20,
+            14.800000000745058,
+            13.299999998882413,
+            12.699999999254942,
+            14.800000000745058,
+            25.09999999962747,
+            16.199999999254942,
+            16.200000001117587,
+            24.09999999962747,
+            16.200000001117587,
+            16.09999999962747
+          ],
+          "update": [
+            3.5,
+            4.599999999627471,
+            16.800000000745058,
+            7.699999999254942,
+            10.800000000745058,
+            6.799999998882413,
+            3.099999999627471,
+            12.299999998882413,
+            4.300000000745058,
+            10.600000001490116,
+            5,
+            16.09999999962747,
+            4.100000001490116,
+            5.400000000372529,
+            6.200000001117587,
+            6.600000001490116,
+            14.800000000745058,
+            8.199999999254942,
+            4.900000000372529,
+            7.5
+          ],
+          "paint": [
+            256,
+            176,
+            160,
+            264,
+            132,
+            168,
+            148,
+            172,
+            112,
+            212,
+            180,
+            176,
+            192,
+            164,
+            228,
+            208,
+            236,
+            116,
+            148,
+            140
+          ]
+        },
+        "hydration": {
+          "medianMs": 16.2,
+          "p95Ms": 24.6,
+          "meanMs": 17.255,
+          "stddevMs": 4.071
+        },
+        "update": {
+          "medianMs": 6.7,
+          "p95Ms": 16.1,
+          "meanMs": 7.965,
+          "stddevMs": 4.12
+        },
+        "paint": {
+          "medianMs": 174,
+          "p95Ms": 256,
+          "meanMs": 179.4,
+          "stddevMs": 42.299
+        }
+      },
+      {
+        "id": "raw-html-css",
+        "samples": 20,
+        "raw": {
+          "id": "raw-html-css",
+          "hydration": [
+            10.699999999254942,
+            13.199999999254942,
+            21.09999999962747,
+            16.300000000745058,
+            15,
+            20.09999999962747,
+            13.400000000372529,
+            16.700000001117587,
+            11.899999998509884,
+            15.099999999627471,
+            15.099999999627471,
+            20.399999998509884,
+            11.400000000372529,
+            24,
+            11.099999999627471,
+            15.299999998882413,
+            17.199999999254942,
+            20.5,
+            20.199999999254942,
+            14.900000000372529
+          ],
+          "update": [
+            4.199999999254942,
+            4.200000001117587,
+            5,
+            9.900000000372529,
+            9.5,
+            5.199999999254942,
+            5.5,
+            9.5,
+            6.900000000372529,
+            2.699999999254942,
+            6.699999999254942,
+            6.199999999254942,
+            7.400000000372529,
+            3.600000001490116,
+            5.199999999254942,
+            6.800000000745058,
+            5.5,
+            3.899999998509884,
+            7.400000000372529,
+            7.5
+          ],
+          "paint": [
+            144,
+            164,
+            180,
+            232,
+            248,
+            200,
+            168,
+            176,
+            152,
+            132,
+            488,
+            220,
+            248,
+            556,
+            188,
+            124,
+            152,
+            152,
+            156,
+            160
+          ]
+        },
+        "hydration": {
+          "medianMs": 15.2,
+          "p95Ms": 21.1,
+          "meanMs": 16.18,
+          "stddevMs": 3.704
+        },
+        "update": {
+          "medianMs": 5.85,
+          "p95Ms": 9.5,
+          "meanMs": 6.14,
+          "stddevMs": 1.972
+        },
+        "paint": {
+          "medianMs": 172,
+          "p95Ms": 488,
+          "meanMs": 212,
+          "stddevMs": 109.603
+        }
+      },
+      {
+        "id": "mui",
+        "samples": 20,
+        "raw": {
+          "id": "mui",
+          "hydration": [
+            201.39999999850988,
+            113.09999999962747,
+            130.90000000037253,
+            222.7000000011176,
+            150.30000000074506,
+            159.69999999925494,
+            148.90000000037253,
+            155.69999999925494,
+            147.59999999962747,
+            180.7999999988824,
+            159.2999999988824,
+            143.40000000037253,
+            189.09999999962747,
+            108.39999999850988,
+            185.09999999962747,
+            130.90000000037253,
+            187.7000000011176,
+            158.7000000011176,
+            135.40000000037253,
+            145.7999999988824
+          ],
+          "update": [
+            42.59999999962747,
+            41.69999999925494,
+            42,
+            65,
+            56.90000000037253,
+            46,
+            60.69999999925494,
+            52.40000000037253,
+            69,
+            67.09999999962747,
+            35,
+            41.09999999962747,
+            63.70000000111759,
+            34.899999998509884,
+            44,
+            45.100000001490116,
+            47.5,
+            36.90000000037253,
+            68.40000000037253,
+            45.69999999925494
+          ],
+          "paint": [
+            296,
+            364,
+            384,
+            420,
+            212,
+            260,
+            372,
+            308,
+            272,
+            372,
+            432,
+            340,
+            320,
+            304,
+            364,
+            236,
+            316,
+            332,
+            280,
+            240
+          ]
+        },
+        "hydration": {
+          "medianMs": 153,
+          "p95Ms": 201.4,
+          "meanMs": 157.745,
+          "stddevMs": 28.505
+        },
+        "update": {
+          "medianMs": 45.85,
+          "p95Ms": 68.4,
+          "meanMs": 50.285,
+          "stddevMs": 11.321
+        },
+        "paint": {
+          "medianMs": 318,
+          "p95Ms": 420,
+          "meanMs": 321.2,
+          "stddevMs": 59.182
+        }
+      },
+      {
+        "id": "antd",
+        "samples": 20,
+        "raw": {
+          "id": "antd",
+          "hydration": [
+            107.69999999925494,
+            141.09999999962747,
+            153.80000000074506,
+            225.10000000149012,
+            209.40000000037253,
+            207.60000000149012,
+            293.90000000037253,
+            146.90000000037253,
+            272.90000000037253,
+            176.40000000037253,
+            115.40000000037253,
+            179.2999999988824,
+            103,
+            133.30000000074506,
+            297.80000000074506,
+            206.30000000074506,
+            131.30000000074506,
+            125.40000000037253,
+            200.60000000149012,
+            149.69999999925494
+          ],
+          "update": [
+            36.59999999962747,
+            47.09999999962747,
+            62.5,
+            146.40000000037253,
+            71.40000000037253,
+            44.79999999888241,
+            63.79999999888241,
+            119.30000000074506,
+            50,
+            43.19999999925494,
+            50,
+            109.5,
+            41.79999999888241,
+            37.09999999962747,
+            106.70000000111759,
+            39.29999999888241,
+            50.59999999962747,
+            43.30000000074506,
+            52.90000000037253,
+            43.19999999925494
+          ],
+          "paint": [
+            116,
+            308,
+            300,
+            180,
+            228,
+            164,
+            428,
+            116,
+            148,
+            176,
+            176,
+            224,
+            168,
+            156,
+            196,
+            136,
+            228,
+            168,
+            136,
+            132
+          ]
+        },
+        "hydration": {
+          "medianMs": 165.1,
+          "p95Ms": 293.9,
+          "meanMs": 178.845,
+          "stddevMs": 58.017
+        },
+        "update": {
+          "medianMs": 50,
+          "p95Ms": 119.3,
+          "meanMs": 62.975,
+          "stddevMs": 30.82
+        },
+        "paint": {
+          "medianMs": 172,
+          "p95Ms": 308,
+          "meanMs": 194.2,
+          "stddevMs": 74.699
+        }
+      }
+    ],
+    "competitors": [
+      {
+        "id": "vespoli-ui",
+        "label": "Vespoli UI V1 (Granular Component JS + CSS)",
+        "version": "1.0.0",
+        "category": "ui-component-library",
+        "workloadParity": "equivalent-component-workload",
+        "cssScope": "granular-component-css",
+        "workloadDisclosure": "Matched button and 200-row SSR. Multi-surface samples differ. Includes all six foundations and ordered component CSS. The aggregate styles.css is reported separately in fullAggregateCssGzipBytes.",
+        "stylingModel": "Static JS->SCSS/CSS extraction (0 B runtime engine)",
+        "singleButton": {
+          "jsMinBytes": 684,
+          "jsGzipBytes": 398,
+          "jsBrotliBytes": 323,
+          "cssMinBytes": 24156,
+          "cssGzipBytes": 5049,
+          "cssBrotliBytes": 4030,
+          "totalGzipBytes": 5447,
+          "runtimeStyleEngineGzipBytes": 0
+        },
+        "multiSurface": {
+          "jsMinBytes": 7879,
+          "jsGzipBytes": 2328,
+          "jsBrotliBytes": 2040,
+          "cssMinBytes": 27457,
+          "cssGzipBytes": 5619,
+          "cssBrotliBytes": 4522,
+          "totalGzipBytes": 7947,
+          "runtimeStyleEngineGzipBytes": 0
+        },
+        "fullAggregateCssGzipBytes": 10981,
+        "ssrRender200Rows": {
+          "medianMs": 1.002,
+          "p95Ms": 6.848,
+          "meanMs": 2.062,
+          "stddevMs": 3.182
+        },
+        "domMount100Rows": {
+          "medianMs": 9.445,
+          "p95Ms": 20.463,
+          "meanMs": 10.001,
+          "stddevMs": 6.2,
+          "syntheticDomHarness": true,
+          "domNodeCount": 803,
+          "elementNodeCount": 503
+        },
+        "domSingleRowUpdate": {
+          "medianMs": 12.814,
+          "p95Ms": 19.701,
+          "meanMs": 12.134,
+          "stddevMs": 5.618,
+          "syntheticDomHarness": true
+        }
+      },
+      {
+        "id": "raw-html-css",
+        "label": "Raw HTML + Static CSS Baseline",
+        "version": "baseline",
+        "category": "raw-html-baseline",
+        "workloadParity": "equivalent-component-workload",
+        "cssScope": "granular-component-css",
+        "workloadDisclosure": "Lower-bound reference using hand-authored native HTML elements and minimal static CSS rules without reusable component abstractions.",
+        "stylingModel": "Hand-written HTML tags + static CSS",
+        "singleButton": {
+          "jsMinBytes": 136,
+          "jsGzipBytes": 136,
+          "jsBrotliBytes": 105,
+          "cssMinBytes": 185,
+          "cssGzipBytes": 165,
+          "cssBrotliBytes": 117,
+          "totalGzipBytes": 301,
+          "runtimeStyleEngineGzipBytes": 0
+        },
+        "multiSurface": {
+          "jsMinBytes": 552,
+          "jsGzipBytes": 278,
+          "jsBrotliBytes": 233,
+          "cssMinBytes": 344,
+          "cssGzipBytes": 230,
+          "cssBrotliBytes": 159,
+          "totalGzipBytes": 508,
+          "runtimeStyleEngineGzipBytes": 0
+        },
+        "ssrRender200Rows": {
+          "medianMs": 0.937,
+          "p95Ms": 3.207,
+          "meanMs": 1.32,
+          "stddevMs": 0.946
+        },
+        "domMount100Rows": {
+          "medianMs": 2.729,
+          "p95Ms": 3.957,
+          "meanMs": 2.707,
+          "stddevMs": 0.816,
+          "syntheticDomHarness": true,
+          "domNodeCount": 803,
+          "elementNodeCount": 503
+        },
+        "domSingleRowUpdate": {
+          "medianMs": 3.229,
+          "p95Ms": 4.906,
+          "meanMs": 3.314,
+          "stddevMs": 1.095,
+          "syntheticDomHarness": true
+        }
+      },
+      {
+        "id": "mui",
+        "label": "Material UI (@mui/material + Emotion)",
+        "version": "7.3.11",
+        "category": "ui-component-library",
+        "workloadParity": "equivalent-component-workload",
+        "cssScope": "runtime-css-in-js",
+        "workloadDisclosure": "Matched button and 200-row SSR. Multi-surface samples differ. Uses styles generated at runtime via @emotion/react.",
+        "stylingModel": "Runtime CSS-in-JS (@emotion/react + @emotion/styled)",
+        "singleButton": {
+          "jsMinBytes": 106177,
+          "jsGzipBytes": 36246,
+          "jsBrotliBytes": 32135,
+          "cssMinBytes": 0,
+          "cssGzipBytes": 0,
+          "cssBrotliBytes": 0,
+          "totalGzipBytes": 36246,
+          "runtimeStyleEngineGzipBytes": 11271
+        },
+        "multiSurface": {
+          "jsMinBytes": 216523,
+          "jsGzipBytes": 68101,
+          "jsBrotliBytes": 59243,
+          "cssMinBytes": 0,
+          "cssGzipBytes": 0,
+          "cssBrotliBytes": 0,
+          "totalGzipBytes": 68101,
+          "runtimeStyleEngineGzipBytes": 11271
+        },
+        "ssrRender200Rows": {
+          "medianMs": 18.541,
+          "p95Ms": 22.973,
+          "meanMs": 17.942,
+          "stddevMs": 3.218
+        }
+      },
+      {
+        "id": "antd",
+        "label": "Ant Design (antd + @ant-design/cssinjs)",
+        "version": "6.7.2",
+        "category": "ui-component-library",
+        "workloadParity": "equivalent-component-workload",
+        "cssScope": "runtime-css-in-js",
+        "workloadDisclosure": "Matched button and 200-row SSR. Multi-surface samples differ. Uses styles registered at runtime via @ant-design/cssinjs.",
+        "stylingModel": "Runtime CSS-in-JS (@ant-design/cssinjs)",
+        "singleButton": {
+          "jsMinBytes": 200450,
+          "jsGzipBytes": 72378,
+          "jsBrotliBytes": 62483,
+          "cssMinBytes": 0,
+          "cssGzipBytes": 0,
+          "cssBrotliBytes": 0,
+          "totalGzipBytes": 72378,
+          "runtimeStyleEngineGzipBytes": 8585
+        },
+        "multiSurface": {
+          "jsMinBytes": 712554,
+          "jsGzipBytes": 233176,
+          "jsBrotliBytes": 194224,
+          "cssMinBytes": 0,
+          "cssGzipBytes": 0,
+          "cssBrotliBytes": 0,
+          "totalGzipBytes": 233176,
+          "runtimeStyleEngineGzipBytes": 8585
+        },
+        "ssrRender200Rows": {
+          "medianMs": 24.632,
+          "p95Ms": 40.21,
+          "meanMs": 26.25,
+          "stddevMs": 7.137
+        }
+      },
+      {
+        "id": "bootstrap",
+        "label": "Bootstrap CSS (Full Monolithic Stylesheet)",
+        "version": "5.3.9",
+        "category": "monolithic-css-framework",
+        "workloadParity": "monolithic-global-css-vs-granular-css",
+        "cssScope": "monolithic-global-css",
+        "workloadDisclosure": "Includes the full bootstrap.min.css stylesheet. Use Vespoli UI fullAggregateCssGzipBytes for the full-library stylesheet comparison.",
+        "stylingModel": "Monolithic global stylesheet (bootstrap.min.css)",
+        "singleButton": {
+          "jsMinBytes": 144,
+          "jsGzipBytes": 140,
+          "jsBrotliBytes": 101,
+          "cssMinBytes": 231957,
+          "cssGzipBytes": 30481,
+          "cssBrotliBytes": 22767,
+          "totalGzipBytes": 30621,
+          "runtimeStyleEngineGzipBytes": 0
+        },
+        "multiSurface": {
+          "jsMinBytes": 634,
+          "jsGzipBytes": 298,
+          "jsBrotliBytes": 250,
+          "cssMinBytes": 231957,
+          "cssGzipBytes": 30481,
+          "cssBrotliBytes": 22767,
+          "totalGzipBytes": 30779,
+          "runtimeStyleEngineGzipBytes": 0
+        },
+        "fullAggregateCssGzipBytes": 30481
+      },
+      {
+        "id": "radix-ui",
+        "label": "Radix Primitives (Tabs.Trigger / Dialog Interaction Workload)",
+        "version": "1.3.1",
+        "category": "headless-interaction-primitives",
+        "workloadParity": "non-equivalent-radix-tabs-interaction-workload",
+        "cssScope": "granular-component-css",
+        "workloadDisclosure": "Non-equivalent interaction workload: Radix Primitives does not ship stateless <Button> or <Table>; singleControl measures stateful Tabs.Root/Tabs.List/Tabs.Trigger context + roving-focus machinery and SSR renders 200 Tabs.Trigger items.",
+        "stylingModel": "Headless behavioral context wrappers + external CSS",
+        "singleButton": {
+          "jsMinBytes": 24550,
+          "jsGzipBytes": 8715,
+          "jsBrotliBytes": 7778,
+          "cssMinBytes": 185,
+          "cssGzipBytes": 165,
+          "cssBrotliBytes": 117,
+          "totalGzipBytes": 8880,
+          "runtimeStyleEngineGzipBytes": 0
+        },
+        "multiSurface": {
+          "jsMinBytes": 56235,
+          "jsGzipBytes": 18946,
+          "jsBrotliBytes": 16928,
+          "cssMinBytes": 344,
+          "cssGzipBytes": 230,
+          "cssBrotliBytes": 159,
+          "totalGzipBytes": 19176,
+          "runtimeStyleEngineGzipBytes": 0
+        },
+        "ssrRender200Rows": {
+          "medianMs": 10.194,
+          "p95Ms": 44.345,
+          "meanMs": 15.537,
+          "stddevMs": 15.824
+        }
+      },
+      {
+        "id": "vanilla-extract",
+        "label": "Static class model",
+        "version": "model",
+        "category": "css-authoring-tool-only",
+        "workloadParity": "styling-engine-only-no-ui-components",
+        "cssScope": "atomic-or-static-authoring-css",
+        "workloadDisclosure": "Handwritten class map. No vanilla-extract compiler was used.",
+        "stylingModel": "Handwritten static CSS",
+        "singleButton": {
+          "jsMinBytes": 144,
+          "jsGzipBytes": 144,
+          "jsBrotliBytes": 108,
+          "cssMinBytes": 185,
+          "cssGzipBytes": 165,
+          "cssBrotliBytes": 117,
+          "totalGzipBytes": 309,
+          "runtimeStyleEngineGzipBytes": 0
+        },
+        "multiSurface": {
+          "jsMinBytes": 459,
+          "jsGzipBytes": 259,
+          "jsBrotliBytes": 226,
+          "cssMinBytes": 344,
+          "cssGzipBytes": 230,
+          "cssBrotliBytes": 159,
+          "totalGzipBytes": 489,
+          "runtimeStyleEngineGzipBytes": 0
+        }
+      },
+      {
+        "id": "stylex",
+        "label": "StyleX (@stylexjs/stylex Styling Tool Only)",
+        "version": "0.19.2",
+        "category": "css-authoring-tool-only",
+        "workloadParity": "styling-engine-only-no-ui-components",
+        "cssScope": "atomic-or-static-authoring-css",
+        "workloadDisclosure": "Atomic CSS compiler + stylex.props() runtime merger only (not a UI component library); ships zero accessible UI primitives.",
+        "stylingModel": "Atomic CSS compiler + stylex.props() runtime merger",
+        "singleButton": {
+          "jsMinBytes": 1679,
+          "jsGzipBytes": 957,
+          "jsBrotliBytes": 851,
+          "cssMinBytes": 57,
+          "cssGzipBytes": 77,
+          "cssBrotliBytes": 47,
+          "totalGzipBytes": 1034,
+          "runtimeStyleEngineGzipBytes": 1762
+        },
+        "multiSurface": {
+          "jsMinBytes": 1791,
+          "jsGzipBytes": 986,
+          "jsBrotliBytes": 880,
+          "cssMinBytes": 78,
+          "cssGzipBytes": 89,
+          "cssBrotliBytes": 67,
+          "totalGzipBytes": 1075,
+          "runtimeStyleEngineGzipBytes": 1762
+        }
+      }
+    ]
+  },
+  "sourceSha256": "0b5747a88e8d5638213aa8656a66320fd86efc8848b339f7eb34b389d3dd6df8"
+}

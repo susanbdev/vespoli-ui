@@ -8,9 +8,9 @@ export function writeBenchmarks(repository, checkOnly, liveRun) {
   const files = [
     ["index.html", renderBenchmarks(loadBenchmarks(repository, liveRun))]
   ];
-  for (const name of ["controls.mjs"]) {
+  for (const name of ["controls.mjs", "evidence/qualification.json"]) {
     const source = checkedPath(repository, `packages/docs/src/benchmarks/${name}`, "file");
-    files.push([name, readFileSync(source, "utf8")]);
+    files.push([name.split("/").at(-1), readFileSync(source, "utf8")]);
   }
   for (const [name, content] of files) {
     const relative = `packages/docs/dist/site/benchmarks/${name}`;

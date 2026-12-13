@@ -393,3 +393,18 @@ it("keeps external dependency identity while allowing a workspace version bump",
   bumped.packages["node_modules/react"].integrity = "changed";
   assert.notDeepEqual(normalizeBuildLock(bumped), normalizeBuildLock(lock));
 });
+
+it("compares only the exact first-party name migration with the original links", () => {
+  const lock = (name: string, resolved = "packages/ui") => ({ packages: {
+    "": { workspaces: ["packages/ui"] },
+    "packages/ui": { name, version: "1.0.0", peerDependencies: { react: "^19.0.0" } },
+    ["node_modules/" + name]: { resolved, link: true }
+  } });
+  const legacy = normalizeBuildLock(lock("vespoli-ui"));
+  assert.deepEqual(normalizeBuildLock(lock("@susanbdev/ui")), legacy);
+  assert.notDeepEqual(normalizeBuildLock(lock("@other/ui")), legacy);
+  assert.throws(() => normalizeBuildLock(lock("@susanbdev/ui", "packages/data")), /Unexpected workspace link/);
+  const duplicate = lock("@susanbdev/ui");
+  Object.assign(duplicate.packages, { "node_modules/vespoli-ui": { resolved: "packages/ui", link: true } });
+  assert.throws(() => normalizeBuildLock(duplicate), /Duplicate workspace link/);
+});

@@ -148,6 +148,23 @@ export function normalizeBuildLock(lock: unknown): unknown {
       if (isRecord(entry)) {
         const { version: _workspaceVersion, ...dependencies } = entry;
         normalized[location] = dependencies;
+        // During the namespace migration only, compare the six known, local
+        // package links by directory. Keep every registry and peer field.
+        const id = location.slice("packages/".length);
+        if (!["contracts", "data", "lifecycle", "styled", "styled-compiler", "ui"].includes(id)) continue;
+        const legacy = id === "ui" ? "vespoli-ui" : "@vespoli/" + id;
+        const name = dependencies.name;
+        if (name !== legacy && name !== "@susanbdev/" + id) continue;
+        const key = "node_modules/" + name;
+        const link = normalized[key];
+        if (!isDeepStrictEqual(link, { resolved: location, link: true })) {
+          throw new Error("Unexpected workspace link for " + name);
+        }
+        const canonical = "node_modules/" + legacy;
+        if (canonical !== key && Object.hasOwn(normalized, canonical)) throw new Error("Duplicate workspace link");
+        delete normalized[key];
+        normalized[canonical] = link;
+        normalized[location] = { ...dependencies, name: legacy };
       }
     }
   }

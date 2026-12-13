@@ -1,6 +1,6 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Col, Container, Heading, Link, Row, Shell, Stack } from "vespoli-ui";
+import { Col, Container, Heading, Link, Row, Shell, Stack } from "../../../ui/dist/esm/index.js";
 
 const sections = [
   ["", "Overview"], ["components/", "Components"], ["foundations/", "Foundations"],

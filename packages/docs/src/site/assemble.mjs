@@ -12,7 +12,7 @@ const dist = "packages/docs/dist";
 const assets = [
   "styles.css", "fonts/vui-glyphs.woff2", "fonts/instrument-sans-latin-wght-normal.woff2",
   "fonts/fraunces-latin-wght-normal.woff2", "benchmarks/index.html",
-  "benchmarks/controls.mjs"
+  "benchmarks/controls.mjs", "benchmarks/qualification.json"
 ];
 const componentReference = /^reference\/components\/([A-Z][A-Za-z0-9]*)\.md$/;
 const link = (href, label) => h(Link, { href }, label);

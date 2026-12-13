@@ -131,6 +131,17 @@ async function buildShowcaseSite(
   const fullCss = `${baseCss}\n${themeCss}\n${emitDocumentationCss()}`;
   writeOutput(REPO_ROOT, "packages/docs/dist/site/styles.css", fullCss);
 
+  // Comparison builds share a read-only dependency install. Resolve first-party
+  // exports against the revision being built, even across workspace renames.
+  const alias: Record<string, string> = {};
+  for (const id of ["ui", "styled", "lifecycle", "contracts", "data"]) {
+    const resolve = createRequire(path.join(REPO_ROOT, "packages", id, "package.json"));
+    const { name } = resolve("./package.json");
+    const suffix = id === "ui" ? "/canvas" : id === "contracts" ? "/reference-validators" : "";
+    if (suffix) alias[name + suffix] = resolve.resolve(name + suffix);
+    alias[name] = resolve.resolve(name);
+  }
+
   const externalVendors = [
     "react",
     "react-dom",
@@ -144,6 +155,7 @@ async function buildShowcaseSite(
 
   // Bundle first-party client hydration entrypoint (third-party vendors external)
   const client = await esbuild.build({
+    alias,
     entryPoints: [path.join(DOCS_SRC, "showcase-client.tsx")],
     write: false,
     bundle: true,
@@ -157,6 +169,7 @@ async function buildShowcaseSite(
 
   // Bundle first-party Edge SSR Worker (WinterCG / Cloudflare workerd compatible)
   const worker = await esbuild.build({
+    alias,
     entryPoints: [path.join(DOCS_SRC, "edge-ssr.tsx")],
     write: false,
     bundle: true,
@@ -172,6 +185,7 @@ async function buildShowcaseSite(
 
   for (const name of ["canvas.mjs", "canvas-worker.mjs"]) {
     const canvas = await esbuild.build({
+      alias,
       entryPoints: [path.join(DOCS_SRC, "site", name)],
       write: false, bundle: true, minify: true, target: ["es2022"], format: "esm", platform: "browser"
     });
@@ -180,6 +194,7 @@ async function buildShowcaseSite(
 
   // Bundle executable examples for runtime semantic HTML verification
   const examples = await esbuild.build({
+    alias,
     entryPoints: [path.join(DOCS_SRC, "examples.tsx")],
     write: false,
     bundle: true,

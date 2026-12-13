@@ -161,11 +161,12 @@ async function bundle(entry: string, kind: "js" | "css", plugin: Plugin) {
   return { content: output.contents, exports: metadata.exports ?? [] };
 }
 
-function splitCssAsset(specifier: string): string {
-  if (!/^vespoli-ui\/css\/[A-Za-z0-9_.-]+\.css$/.test(specifier)) {
+function splitCssAsset(specifier: string, packageName: string): string {
+  const relative = specifier.slice(packageName.length + 1);
+  if (!specifier.startsWith(packageName + "/") || !/^css\/[A-Za-z0-9_.-]+\.css$/.test(relative)) {
     throw new Error(`Invalid CSS asset: ${specifier}`);
   }
-  return specifier.slice("vespoli-ui/".length);
+  return relative;
 }
 
 function readSourceExports(root: string) {
@@ -293,7 +294,7 @@ function readPublication(root: string, files: Map<string, Buffer>) {
     throw new Error("Package distribution disagrees with root build evidence");
   }
   const metadata = JSON.parse(fs.readFileSync(requirePath(root, "packages/ui/package.json", false), "utf8"));
-  if (metadata.name !== "vespoli-ui" || metadata.type !== "module" || metadata.main !== `./dist/${ROOT_ENTRY}` ||
+  if (!["vespoli-ui", "@susanbdev/ui"].includes(metadata.name) || metadata.type !== "module" || metadata.main !== `./dist/${ROOT_ENTRY}` ||
       metadata.browser !== undefined || metadata.module !== undefined ||
       JSON.stringify(metadata.sideEffects) !== JSON.stringify(["*.css", "*.scss"])) {
     throw new Error("Measurement assumptions disagree with UI package metadata");
@@ -334,7 +335,7 @@ function readPublication(root: string, files: Map<string, Buffer>) {
     }
   }
   if (!types.has(".")) throw new Error("Missing published UI type export: .");
-  return { exports, types };
+  return { exports, types, packageName: String(metadata.name) };
 }
 
 function verifyPackedFiles(root: string, files: ReadonlyMap<string, Buffer>, types: ReadonlyMap<string, string>) {
@@ -383,7 +384,7 @@ function verifyPackedFiles(root: string, files: ReadonlyMap<string, Buffer>, typ
   }
 }
 
-async function verifyPublishedPaths(root: string, entries: ReadonlyMap<string, readonly string[]>): Promise<void> {
+async function verifyPublishedPaths(root: string, packageName: string, entries: ReadonlyMap<string, readonly string[]>): Promise<void> {
   const resolveDir = path.resolve(root, "packages/ui");
   const { bundle, format } = PERFORMANCE_BUNDLER;
   const platforms = [PERFORMANCE_BUNDLER.platform, "node"] as const;
@@ -398,7 +399,7 @@ async function verifyPublishedPaths(root: string, entries: ReadonlyMap<string, r
       setup(bundler) {
         bundler.onStart(async () => {
           const errors = await Promise.all([...entries].map(async ([name, targets]) => {
-            const specifier = `vespoli-ui${name.slice(1)}`;
+            const specifier = `${packageName}${name.slice(1)}`;
             const expected = new Set(targets.map((target) => path.resolve(resolveDir, target)));
             const kinds = platform === "browser" && targets[0]?.endsWith(".css")
               ? ["import-statement", "import-rule"] as const
@@ -416,7 +417,7 @@ async function verifyPublishedPaths(root: string, entries: ReadonlyMap<string, r
   })));
 }
 
-function verifyComponentSubpath(files: Map<string, Buffer>, name: string, sourceFile: string): void {
+function verifyComponentSubpath(files: Map<string, Buffer>, packageName: string, name: string, sourceFile: string): void {
   const file = `esm/subpaths/${name}.js`;
   const syntax = ts.createSourceFile(file, readAsset(files, file).toString("utf8"), ts.ScriptTarget.Latest);
   const [declaration] = syntax.statements;
@@ -427,12 +428,12 @@ function verifyComponentSubpath(files: Map<string, Buffer>, name: string, source
       !declaration.moduleSpecifier || !ts.isStringLiteral(declaration.moduleSpecifier) ||
       !expectedTargets.includes(declaration.moduleSpecifier.text) ||
       !declaration.exportClause || !ts.isNamedExports(declaration.exportClause)) {
-    throw new Error(`Invalid component subpath bindings: vespoli-ui/${name}`);
+    throw new Error(`Invalid component subpath bindings: ${packageName}/${name}`);
   }
   const exports = declaration.exportClause.elements;
   if (exports.length !== 2 || exports.some((entry) => entry.isTypeOnly || (entry.propertyName ?? entry.name).text !== name) ||
       !exports.some((entry) => entry.name.text === name) || !exports.some((entry) => entry.name.text === "default")) {
-    throw new Error(`Invalid component subpath bindings: vespoli-ui/${name}`);
+    throw new Error(`Invalid component subpath bindings: ${packageName}/${name}`);
   }
   readAsset(files, path.posix.join(path.posix.dirname(file), declaration.moduleSpecifier.text));
 }
@@ -443,7 +444,7 @@ export async function measurePerformance(root: string, revision: string, rustc: 
   }
   const files = readTree(root, "dist");
   verifyManifest(files);
-  const { exports, types } = readPublication(root, files);
+  const { exports, types, packageName } = readPublication(root, files);
 
   const manifest = JSON.parse(readAsset(files, "manifest.json").toString("utf8")) as ManifestDoc;
   if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.components) ||
@@ -477,13 +478,13 @@ export async function measurePerformance(root: string, revision: string, rustc: 
   for (const [name, compatible] of Object.entries(PUBLIC_SUBPATHS)) {
     const targets = exports.get(`./${name}`);
     if (!targets?.length || targets.some((target) => !/^\.\/dist\/.+\.[cm]?js$/.test(target))) {
-      throw new Error(`Missing public runtime entry: vespoli-ui/${name}`);
+      throw new Error(`Missing public runtime entry: ${packageName}/${name}`);
     }
     if (!types.has(`./${name}`)) throw new Error(`Missing published UI type export: ./${name}`);
     for (const target of new Set(targets)) {
       const result = await bundle(`export * from ${JSON.stringify(target.replace(/^\.\/dist\//, "./"))};`, "js", plugin);
       if (compatible.some((symbol) => !result.exports.includes(symbol)) || result.exports.some((symbol) => !source.has(symbol))) {
-        throw new Error(`Built runtime exports disagree with the UI source: vespoli-ui/${name}`);
+        throw new Error(`Built runtime exports disagree with the UI source: ${packageName}/${name}`);
       }
     }
     publicPaths.set(`./${name}`, targets);
@@ -505,17 +506,22 @@ export async function measurePerformance(root: string, revision: string, rustc: 
       publicPaths.set(`./${file}`, targets);
     }
   }
-  await verifyPublishedPaths(root, publicPaths);
+  await verifyPublishedPaths(root, packageName, publicPaths);
   const { npm, extras } = verifyPackedFiles(root, files, types);
 
   const styleGraph = readStyleGraph(root, source, components);
-  const styleDependencies = new Map(styleGraph.components.map(({ name, cssDependencies }) => [name, cssDependencies]));
+  // The graph is derived by the reviewing harness. Check paths relative to
+  // its prefix, then enforce the revision's exact prefix on built assets.
+  const graphName = styleGraph.foundations[0]!.cssAsset.split("/css/")[0]!;
+  if (!["vespoli-ui", "@susanbdev/ui"].includes(graphName)) throw new Error("Unknown style graph");
+  const styleDependencies = new Map(styleGraph.components.map(({ name, cssDependencies }) =>
+    [name, cssDependencies.map((asset) => packageName + "/" + splitCssAsset(asset, graphName))]));
   const cssFiles = new Set<string>();
   for (const component of manifest.components) {
     const css = `css/${component.name}.css`;
     const publishedSubpath = exports.get(`./${component.name}`);
-    verifyComponentSubpath(files, component.name, source.get(component.name)!.file);
-    if (component.cssAsset !== `vespoli-ui/${css}` || component.importPath !== `vespoli-ui/${component.name}` ||
+    verifyComponentSubpath(files, packageName, component.name, source.get(component.name)!.file);
+    if (component.cssAsset !== `${packageName}/${css}` || component.importPath !== `${packageName}/${component.name}` ||
         !Array.isArray(component.cssDependencies) || !component.cssDependencies.includes(component.cssAsset) ||
         publishedSubpath?.some((target) => target !== `./dist/esm/subpaths/${component.name}.js`)) {
       throw new Error(`Inconsistent public component assets: ${component.name}`);
@@ -523,12 +529,12 @@ export async function measurePerformance(root: string, revision: string, rustc: 
     if (JSON.stringify(styleDependencies.get(component.name)) !== JSON.stringify(component.cssDependencies)) {
       throw new Error(`Built stylesheet dependencies disagree with UI source: ${component.name}`);
     }
-    for (const dependency of component.cssDependencies) readStylesheet(files, splitCssAsset(dependency));
+    for (const dependency of component.cssDependencies) readStylesheet(files, splitCssAsset(dependency, packageName));
     cssFiles.add(css);
   }
   for (const id of FOUNDATION_ORDER) {
     const entries = manifest.foundations.filter((foundation) => foundation.id === id);
-    if (entries.length !== 1 || entries[0]?.cssAsset !== `vespoli-ui/css/${id}.css`) {
+    if (entries.length !== 1 || entries[0]?.cssAsset !== `${packageName}/css/${id}.css`) {
       throw new Error(`Missing or inconsistent foundation: ${id}`);
     }
     readStylesheet(files, `css/${id}.css`);
@@ -570,7 +576,7 @@ export async function measurePerformance(root: string, revision: string, rustc: 
     const fixture = PERFORMANCE_WORKLOADS[workload];
     const names = extra ? [...fixture, extra] : fixture;
     const cssEntry = resolveComponentStylesheets(names, { foundations: FOUNDATION_ORDER, manifest: styleGraph })
-      .map((asset) => `@import "./${splitCssAsset(asset)}";`).join("\n");
+      .map((asset) => `@import "./${splitCssAsset(asset, graphName)}";`).join("\n");
     const extraExport = extra ? `\nexport { ${extra} as Extra } from "./${ROOT_ENTRY}";` : "";
     const [js, css] = await Promise.all([bundle(WORKLOAD_ENTRIES[workload] + extraExport, "js", plugin), bundle(cssEntry, "css", plugin)]);
     const id = extra ? `consumer:marginal:${extra}` : `consumer:${workload}`;
