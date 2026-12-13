@@ -1,7 +1,7 @@
 import React, { StrictMode } from "react";
 import { renderToReadableStream } from "react-dom/server";
-import { createSchemaValidator } from "@vespoli/contracts";
-import REFERENCE_VALIDATORS from "@vespoli/contracts/reference-validators";
+import { createSchemaValidator } from "@susanbdev/contracts";
+import REFERENCE_VALIDATORS from "@susanbdev/contracts/reference-validators";
 import {
   SSR_PRIVATE_CACHE_HEADERS,
   createDataClient,
@@ -9,7 +9,7 @@ import {
   dehydrateSafe,
   endpointQueryOptions,
   serializeHydrationState
-} from "@vespoli/data";
+} from "@susanbdev/data";
 import {
   EdgeDeploymentsListSchema,
   listEdgeDeploymentsEndpoint

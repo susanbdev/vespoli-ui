@@ -188,7 +188,7 @@ export function createEsbuildPlugin(
           autoRetainCss &&
           (options.injectCssImport ?? canResolveVirtual);
 
-        const hasStyled = source.includes("@vespoli/styled");
+        const hasStyled = source.includes("@susanbdev/styled");
         if (!hasStyled) {
           moduleScss.delete(cleanPath);
           moduleConfigs.delete(cleanPath);

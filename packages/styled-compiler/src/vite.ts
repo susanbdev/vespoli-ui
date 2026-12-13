@@ -197,7 +197,7 @@ export function createVitePlugin(options: VitePluginOptions = {}): VitePlugin {
         moduleRetainedComponents.delete(cleanId);
       }
 
-      const hasStyled = code.includes("@vespoli/styled");
+      const hasStyled = code.includes("@susanbdev/styled");
       if (!hasStyled) {
         moduleScss.delete(cleanId);
         moduleConfigs.delete(cleanId);

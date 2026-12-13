@@ -370,7 +370,7 @@ function createCompileTimeTag<T extends ElementType>(_tag: T): StyledTag<T> {
   ): StyledComponent<T, S> => {
     const stub = (() => {
       throw new Error(
-        "VUI000: @vespoli/styled templates must be compiled via @vespoli/styled-compiler"
+        "VUI000: @susanbdev/styled templates must be compiled via @susanbdev/styled-compiler"
       );
     }) as unknown as StyledComponent<T, S>;
     return stub;
@@ -383,7 +383,7 @@ function createCompileTimeTag<T extends ElementType>(_tag: T): StyledTag<T> {
     ): StyledComponent<T, S> => {
       const stub = (() => {
         throw new Error(
-          "VUI000: @vespoli/styled templates must be compiled via @vespoli/styled-compiler"
+          "VUI000: @susanbdev/styled templates must be compiled via @susanbdev/styled-compiler"
         );
       }) as unknown as StyledComponent<T, S>;
       return stub;
@@ -403,7 +403,7 @@ function createStyledFactory(): StyledFactory {
     ) => {
       return (() => {
         throw new Error(
-          "VUI000: @vespoli/styled templates must be compiled via @vespoli/styled-compiler"
+          "VUI000: @susanbdev/styled templates must be compiled via @susanbdev/styled-compiler"
         );
       }) as unknown as (props: Omit<BaseProps, keyof S> & S) => JSX.Element;
     };

@@ -125,7 +125,7 @@ export class MissingPrecompiledValidatorError extends Error {
     super(
       `Missing precompiled standalone validator "${validatorKey}"${loc}. ` +
         `Generate CSP-safe standalone validators at build time via generateStandaloneValidators(...) ` +
-        `from "@vespoli/contracts/codegen" and pass { registry } to createSchemaValidator({ registry }).`
+        `from "@susanbdev/contracts/codegen" and pass { registry } to createSchemaValidator({ registry }).`
     );
     this.name = "MissingPrecompiledValidatorError";
     this.validatorKey = validatorKey;

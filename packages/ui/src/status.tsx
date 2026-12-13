@@ -1,5 +1,5 @@
 import type { ComponentPropsWithRef } from "react";
-import { styled, css, t } from "@vespoli/styled";
+import { styled, css, t } from "@susanbdev/styled";
 
 export type StatusTone = "neutral" | "accent" | "success" | "warn" | "danger";
 export type AlertSeverity = "info" | "warn" | "danger" | "critical";

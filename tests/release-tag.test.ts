@@ -68,7 +68,8 @@ exec gpg --no-options --batch --homedir "$TAG_FIXTURE_KEYS" "$@"
   const ci = { id: 11, path: ".github/workflows/ci.yml", event: "push", head_branch: "main", head_sha: commit,
     repository: repo, head_repository: repo, status: "completed", conclusion: "success", run_attempt: 2 };
   const job = { id: 12, run_id: 11, run_attempt: 2, name: "verify", head_sha: commit, status: "completed", conclusion: "success",
-    steps: ["Classify and verify state version changes", "Run full 7-Law verification gate"]
+    steps: ["Classify and verify package version changes", "Run full 7-Law verification gate",
+    "Verify release archives in React 18 and 19 consumers"]
       .map((name) => ({ name, status: "completed", conclusion: "success" })) };
   const api = new Map<string, unknown>([[repoPath, repo], [tagPath, { ref, object: { type: "tag", sha: tagObject } }],
     [branchPath, branch], [runPath, ci], [jobPath, { total_count: 1, jobs: [job] }]]);

@@ -32,8 +32,8 @@ export async function verifyScssGate(): Promise<void> {
     );
   }
 
-  // 2. Verify 50% Customization Dial: @use 'vespoli-ui/scss' with ($ButtonPaddingX: 10px, $color-accent: #38bdf8, $GridGutter: 24px, $RowHeight: 40px)
-  const customConsumerScss = `@use "vespoli-ui/scss" with ($ButtonPaddingX: 10px, $color-accent: #38bdf8, $GridGutter: 24px, $RowHeight: 40px);`;
+  // 2. Verify 50% Customization Dial: @use '@susanbdev/ui/scss' with ($ButtonPaddingX: 10px, $color-accent: #38bdf8, $GridGutter: 24px, $RowHeight: 40px)
+  const customConsumerScss = `@use "@susanbdev/ui/scss" with ($ButtonPaddingX: 10px, $color-accent: #38bdf8, $GridGutter: 24px, $RowHeight: 40px);`;
   const customCss = compileScssInline(customConsumerScss, scssDir, true);
   if (
     !customCss.includes("--vui-color-accent:#38bdf8") ||
@@ -43,7 +43,7 @@ export async function verifyScssGate(): Promise<void> {
     !customCss.includes('[data-bit="2"]{height:160px}')
   ) {
     throw new Error(
-      "[check-scss] @use 'vespoli-ui/scss' with (...) variable overrides (including $RowHeight) failed to propagate"
+      "[check-scss] @use '@susanbdev/ui/scss' with (...) variable overrides (including $RowHeight) failed to propagate"
     );
   }
 
@@ -109,11 +109,11 @@ export async function verifyScssGate(): Promise<void> {
       importers: [
         {
           findFileUrl(url: string) {
-            if (url === "vespoli-ui/scss") {
+            if (url === "@susanbdev/ui/scss") {
               return pathToFileURL(indexScss);
             }
-            if (url.startsWith("vespoli-ui/scss/")) {
-              const sub = url.slice("vespoli-ui/scss/".length);
+            if (url.startsWith("@susanbdev/ui/scss/")) {
+              const sub = url.slice("@susanbdev/ui/scss/".length);
               return pathToFileURL(path.join(scssDir, `${sub}.scss`));
             }
             return null;

@@ -1,4 +1,4 @@
-# `vespoli-ui` v1.0 -- Canonical Architecture & Engineering Specification
+# `@susanbdev/ui` v1.0 -- Canonical Architecture & Engineering Specification
 
 **Repository**: `susanbdev/vespoli-ui`  
 **Status**: Canonical v1.0 Specification  
@@ -10,7 +10,7 @@
 
 ## 1. Mission & Non-Negotiable First-Principles Laws
 
-`vespoli-ui` is a dumb, stateless, accessible, ultra-fast React component library engineered from first principles for:
+`@susanbdev/ui` is a dumb, stateless, accessible, ultra-fast React component library engineered from first principles for:
 1. **Minimum Time-to-First-Paint (TTFP)** and **minimum re-rendered frames**.
 2. **Maximum human developer ergonomics** (`0%`, `50%`, or `100%` styling control with zero configuration tax).
 3. **Zero-gotcha AI coding agent accuracy** (~100% valid, accessible Turn-1 code generation without hidden conventions).
@@ -33,8 +33,8 @@ Every file in this repository **MUST** obey seven architectural laws:
 * **`*Container`, `*Root`, `*Wrapper`, and `*Contract` suffixes on component/type names or SCSS variables are banned.** The component's PascalCase noun (`Button`, `Input`, `Field`, `Card`) **is always** its outer box.
 
 ### Law 3 -- Colocated `styled` Templates Extracted Statically to Idiomatic SCSS (`0 B` Runtime)
-* Components are authored with colocated `styled.<tag>` tagged template literals (`@vespoli/styled`) using real kebab-case CSS, `&` nesting (`&.active`, `&:checked`, `&[open]`, `&:hover:not(:disabled)`), native CSS `transition` rules, and 42 flat semantic tokens.
-* During compilation (`@vespoli/styled-compiler`), all `styled` and `css` tagged templates **MUST** be statically erased from JavaScript and emitted as:
+* Components are authored with colocated `styled.<tag>` tagged template literals (`@susanbdev/styled`) using real kebab-case CSS, `&` nesting (`&.active`, `&:checked`, `&[open]`, `&:hover:not(:disabled)`), native CSS `transition` rules, and 42 flat semantic tokens.
+* During compilation (`@susanbdev/styled-compiler`), all `styled` and `css` tagged templates **MUST** be statically erased from JavaScript and emitted as:
   1. Modular, human-readable `.scss` partials (`dist/scss/`) with `!default` component variables (`$ButtonPaddingX`, `$InputRadius`, etc.) and CSS `@layer` scoping.
   2. Precompiled, minified `.css` bundles (`dist/styles.css` and per-component `dist/css/<Component>.css`) compiled via Grass (Rust Sass) + LightningCSS.
   3. Zero-dependency ESM JavaScript (`dist/esm/`) containing **zero** runtime CSS parsers, **zero** `<style>` sheet mutations, **zero** runtime prop-filtering loops, and **zero** wrapper Fiber components.
@@ -42,7 +42,7 @@ Every file in this repository **MUST** obey seven architectural laws:
 ### Law 4 -- Zero Inline `style` or Raw HTML Injection (Strict `style-src 'self'` CSP + Zero Object Churn)
 * Emitting JSX `style={{ ... }}`, DOM `style="..."`, or `dangerouslySetInnerHTML` attributes is **banned** across all primitives. Both `style` and `dangerouslySetInnerHTML` **MUST** be omitted from exported TypeScript prop types and destructured out before runtime `...props` spreads.
 * Dynamic alignment, sizing, and state **MUST** map to typed props compiled into static classes or `data-*` attributes.
-* Applications consuming `vespoli-ui` **MUST** function without violation under:
+* Applications consuming `@susanbdev/ui` **MUST** function without violation under:
   ```http
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'
   ```
@@ -75,18 +75,18 @@ vespoli-ui/
 |-- pnpm-lock.yaml                  # frozen-lockfile = true, ignore-scripts = true
 |-- tsconfig.base.json
 |-- packages/
-|   |-- styled/                     # @vespoli/styled -- compile-time types & authoring tags (0 B runtime)
+|   |-- styled/                     # @susanbdev/styled -- compile-time types & authoring tags (0 B runtime)
 |   |   +-- src/
 |   |       |-- index.ts            # styled.<tag>, styled(Comp), css, media, t
 |   |       +-- tokens.ts           # 42 flat semantic token definitions
-|   |-- styled-compiler/            # @vespoli/styled-compiler -- TS + LightningCSS -> ESM + SCSS + CSS
+|   |-- styled-compiler/            # @susanbdev/styled-compiler -- TS + LightningCSS -> ESM + SCSS + CSS
 |   |   +-- src/
 |   |       |-- ast-pass.ts         # Prop/style/HTML stripping, null-proto maps, JSX fiber inlining, VUIxxx
 |   |       |-- scss-emitter.ts     # Confined base_dir @use/@forward, bounded $var, _<Component>.scss
 |   |       |-- css-builder.ts      # Grass (Rust Sass) + LightningCSS bundler (base_dir confined)
 |   |       |-- vite.ts             # Optional Vite/Rollup plugin for Tier-3 consumer apps
 |   |       +-- esbuild.ts          # Optional esbuild plugin for Tier-3 consumer apps
-|   +-- ui/                         # vespoli-ui -- published zero-dependency component library
+|   +-- ui/                         # @susanbdev/ui -- published zero-dependency component library
 |       |-- package.json
 |       |-- REFERENCE.md            # Generated API reference (nested AGENT*.md banned)
 |       |-- assets/
@@ -116,7 +116,7 @@ vespoli-ui/
 
 ## 3. Semantic Token System (Flat, Context-Free, 42 Tokens Total)
 
-Fat nested JavaScript theme objects and `<ThemeProvider>` components are **prohibited**. `vespoli-ui` defines 42 flat semantic tokens in `dist/scss/_tokens.scss` (with `$kebab-case` `!default` flags for compile-time SCSS overrides, never colliding with `$PascalCase` component variables) mirrored to `--vui-*` CSS custom properties inside `@layer vui.tokens`:
+Fat nested JavaScript theme objects and `<ThemeProvider>` components are **prohibited**. `@susanbdev/ui` defines 42 flat semantic tokens in `dist/scss/_tokens.scss` (with `$kebab-case` `!default` flags for compile-time SCSS overrides, never colliding with `$PascalCase` component variables) mirrored to `--vui-*` CSS custom properties inside `@layer vui.tokens`:
 
 | Token (`t.*`) | SCSS Variable (`!default`) | CSS Custom Property | Default Dark-First Value | Semantic Role |
 | :--- | :--- | :--- | :--- | :--- |
@@ -142,13 +142,13 @@ Fat nested JavaScript theme objects and `<ThemeProvider>` components are **prohi
 
 ---
 
-## 4. `@vespoli/styled-compiler` -- Transpile-Time `styled` $\to$ SCSS Specification
+## 4. `@susanbdev/styled-compiler` -- Transpile-Time `styled` $\to$ SCSS Specification
 
 ### 4.1 Authoring Syntax
 Authors write standard `styled-components` tagged templates with typed style props -- **without** `$prop` prefixes:
 
 ```tsx
-import { styled, css, media, t } from '@vespoli/styled';
+import { styled, css, media, t } from '@susanbdev/styled';
 
 export interface ButtonStyleProps {
   variant?: 'primary' | 'secondary' | 'quiet' | 'danger';
@@ -223,7 +223,7 @@ export const Button = styled.button.attrs({ type: 'button' })<ButtonStyleProps>`
 
 ### 4.2 Deterministic AST Transformation Rules
 1. **Compile-Time Style-Prop, `style`, & `dangerouslySetInnerHTML` Stripping + Null-Prototype Lookup Maps**:
-   * `@vespoli/styled-compiler` inspects the generic type parameter `<ButtonStyleProps>` via the TypeScript TypeChecker.
+   * `@susanbdev/styled-compiler` inspects the generic type parameter `<ButtonStyleProps>` via the TypeScript TypeChecker.
    * Every property declared on `<ButtonStyleProps>` (`variant`, `compact`, `loading`) MUST have a finite boolean or string/number literal union domain (`'primary' | 'secondary' | ...`, `1 | 2 | ... | 12`).
    * If an interpolation references an unbounded dynamic type (`number`, `string`) or runtime function call, compilation **MUST** fail with `VUI001` and an explicit fix suggestion.
    * Extracted style props **plus** `style` and `dangerouslySetInnerHTML` **MUST** be stripped from both exported TypeScript component prop types (`Omit<..., 'style' | 'dangerouslySetInnerHTML'>`) and runtime `...props` spreads (`style: _style, dangerouslySetInnerHTML: _html, ...props`) across all primitives so style props, inline `style` attributes, and raw HTML injection **never** forward onto the underlying DOM element.
@@ -285,13 +285,13 @@ export const Button = styled.button.attrs({ type: 'button' })<ButtonStyleProps>`
 ```scss
 @layer vui.reset, vui.tokens, vui.grid, vui.components, vui.transitions, vui.utilities;
 ```
-* **0% Customization (None -- Zero Config)**: Consumer imports `'vespoli-ui/styles.css'` and renders components directly. Zero bundler plugins, zero `<ThemeProvider>`.
+* **0% Customization (None -- Zero Config)**: Consumer imports `'@susanbdev/ui/styles.css'` and renders components directly. Zero bundler plugins, zero `<ThemeProvider>`.
 * **50% Customization (Half -- Token or Variable Override)**:
   * Plain CSS: `:root { --vui-color-accent: #38bdf8; }`
-  * SCSS: `@use 'vespoli-ui/scss' with ($ButtonPaddingX: 10px, $color-accent: #38bdf8);`
+  * SCSS: `@use '@susanbdev/ui/scss' with ($ButtonPaddingX: 10px, $color-accent: #38bdf8);`
 * **100% Customization (Full -- Complete CSS Ownership)**:
   * Any unlayered CSS/SCSS rule (`.vui-Button { padding: 0 10px; &.active { ... } }`) automatically overrides `@layer vui.components` with **zero `!important`** and without wrapping `<Button>` imports.
-  * Consumers opting into `@vespoli/styled/vite` or `@vespoli/styled/esbuild` also gain `configure('Button', \`padding: 0 10px; &.active { ... }\`)` (global build-time override for every `<Button />` app-wide) and `styled(Button)\`...\`` (new composed primitive) at `0 B` runtime cost.
+  * Consumers opting into `@susanbdev/styled/vite` or `@susanbdev/styled/esbuild` also gain `configure('Button', \`padding: 0 10px; &.active { ... }\`)` (global build-time override for every `<Button />` app-wide) and `styled(Button)\`...\`` (new composed primitive) at `0 B` runtime cost.
 
 ---
 
@@ -312,7 +312,7 @@ export const Button = styled.button.attrs({ type: 'button' })<ButtonStyleProps>`
 ## 6. Conservation of UI Matter -- Spatial, Origin-Bound & Async Transitions
 
 ### 6.1 Non-Stretching Origin-to-Container Aperture Morphing
-1. **Passive Origin Tracker (`vespoli-ui/transitions`)**:
+1. **Passive Origin Tracker (`@susanbdev/ui/transitions`)**:
    * A single capture-phase listener per `Document` (`pointerdown` and `keydown` for `Enter`/`Space`) records a `WeakMap<Document, WeakRef<HTMLElement>>` entry for `event.target.closest('button, a, summary, tr[data-row-key], [data-vui-interactive]')`.
 2. **Immediate Container Mount + Compositor Shutter Illusion**:
    * When `<Dialog open={true}>` opens or `transitionTo(updateFn, options?)` executes:
@@ -388,7 +388,7 @@ Every primitive forwards safe native HTML attributes and `ref` (React 19 `ref` p
 | `Field` / `FieldHint` / `FieldError` | `<div>` / `<p>` / `<p role="alert">` | `gap?: 1..3` | Pure composition wrapper for form controls |
 | `RangeField` | `<div>` | `compact?: boolean` | CSS Grid overlay track composing `<RangeBar>` + dual `<Input type="range">` handles |
 | `Segments` / `Segment` | `<div role="radiogroup">` / `<button role="radio">` | `active?: boolean`, `compact?: boolean` | Stateless exclusive toggle group |
-| `Tabs` / `Tab` / `TabPanel` | `<div role="tablist">` / `<button role="tab">` / `<section role="tabpanel">` | `active?: boolean` | Pairs with `vespoli-ui/a11y` roving-tabindex helpers |
+| `Tabs` / `Tab` / `TabPanel` | `<div role="tablist">` / `<button role="tab">` / `<section role="tabpanel">` | `active?: boolean` | Pairs with `@susanbdev/ui/a11y` roving-tabindex helpers |
 | `Pagination` | `<nav>` | `hasPrev: boolean`, `hasNext: boolean`, `onPrev`, `onNext`, `summary?: string` | Cursor/page stateless navigation controls |
 | `FacetBar` / `FacetGroup` / `FacetList` | `<aside>` or `<div>` / `<fieldset>` / `<ul role="listbox">` | `selectedKeys`, `excludedKeys`, `onToggleKey` | Delegated event handling + live facet count badges |
 | `ChipBar` / `Chip` | `<div role="region">` / `<button>` | `operator?: 'in' \| 'not'`, `onRemove` | Active filter predicate chips |
@@ -414,10 +414,10 @@ Every primitive forwards safe native HTML attributes and `ref` (React 19 `ref` p
 1. **100% Native HTML Prop Vocabulary**: Standard DOM prop names (`onClick`, `disabled`, `value`, `onChange`, `open`, `onClose`) are used everywhere. Custom aliases (`onPress`, `isDisabled`, `onValueChange`, `asChild`) are prohibited.
 2. **Zero Provider / SSR / RSC Traps**: Every component renders in isolation in Vitest/Playwright, Node/Edge SSR, React Server Components (for non-event primitives), and client SPAs without any surrounding Context provider.
 3. **Predictable Dual Import Resolution (`package.json` `exports`)**:
-   * Flat barrel: `import { Container, Row, Col, Button, Table, Dialog, transitionTo } from 'vespoli-ui';` (`"sideEffects": ["*.css", "*.scss"]` so JS tree-shakes cleanly).
-   * 1:1 PascalCase subpaths: `import { Button } from 'vespoli-ui/Button';`
-   * Stylesheets: `'vespoli-ui/styles.css'`, `'vespoli-ui/css/*'`, `'vespoli-ui/scss'`, `'vespoli-ui/scss/components/*'`.
-   * Reference & manifest: `'vespoli-ui/REFERENCE.md'` and `'vespoli-ui/manifest.json'` (nested `AGENT*.md` filenames are prohibited so only root depth-0 `<repo_root>/AGENTS.md` uses an `AGENT*.md` filename).
+   * Flat barrel: `import { Container, Row, Col, Button, Table, Dialog, transitionTo } from '@susanbdev/ui';` (`"sideEffects": ["*.css", "*.scss"]` so JS tree-shakes cleanly).
+   * 1:1 PascalCase subpaths: `import { Button } from '@susanbdev/ui/Button';`
+   * Stylesheets: `'@susanbdev/ui/styles.css'`, `'@susanbdev/ui/css/*'`, `'@susanbdev/ui/scss'`, `'@susanbdev/ui/scss/components/*'`.
+   * Reference & manifest: `'@susanbdev/ui/REFERENCE.md'` and `'@susanbdev/ui/manifest.json'` (nested `AGENT*.md` filenames are prohibited so only root depth-0 `<repo_root>/AGENTS.md` uses an `AGENT*.md` filename).
 4. **Actionable Compiler & Type Diagnostics (`VUI001`-`VUI010`)**:
    * `VUI001`: Unbounded dynamic interpolation in `styled` template $\to$ convert prop to finite union/boolean.
    * `VUI002`: Disallowed stateful hook or Context import in `packages/ui/src`.

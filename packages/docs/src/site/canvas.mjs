@@ -1,4 +1,4 @@
-import { appendSamples, connectCanvas, createRingBuffer } from "vespoli-ui/canvas";
+import { appendSamples, connectCanvas, createRingBuffer } from "@susanbdev/ui/canvas";
 
 const canvas = document.querySelector("#telemetry-canvas");
 const samples = Float32Array.from({ length: 100_000 }, (_, index) => 50 + 35 * Math.sin(index / 1200));

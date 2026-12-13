@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
 import { parseExamples } from "./examples.mjs";
-import { Badge, Card, CodeBlock, Disclosure, Heading, List, ListItem, Paragraph, Stack, Summary } from "vespoli-ui";
+import { Badge, Card, CodeBlock, Disclosure, Heading, List, ListItem, Paragraph, Stack, Summary } from "@susanbdev/ui";
 import { checkedPath } from "../benchmarks/io.mjs";
 import { localLink as link, renderPage } from "./page.mjs";
 import { FOUNDATION_ORDER, resolveComponentStylesheets } from "../../../styled-compiler/src/style-retention.ts";
@@ -52,7 +52,7 @@ export function assembleSite(root, write) {
     paragraph("Compose stateless React primitives with semantic HTML, static styles, and a strict content security policy."),
     heading("Render a button"),
     paragraph("Use React 18.3 or 19 with the compiled package. Load the shared stylesheet once in your application entry."),
-    block('import "vespoli-ui/styles.css";\nimport { Button } from "vespoli-ui";\n\nexport function Save() {\n  return <Button type="submit">Save changes</Button>;\n}'),
+    block('import "@susanbdev/ui/styles.css";\nimport { Button } from "@susanbdev/ui";\n\nexport function Save() {\n  return <Button type="submit">Save changes</Button>;\n}'),
     heading("Choose styles for a smaller build"),
     paragraph("For component-level CSS, replace the shared stylesheet with the complete dependency list from each component page. Keep these imports in order."),
     block(imports(json("manifests/Button.json"))),
@@ -109,7 +109,7 @@ export function assembleSite(root, write) {
     assert.equal(record.component, name);
     write(`reference/components/${name}.md`, docsRead(`reference/components/${name}.md`));
     const related = examples.filter(({ tags }) => tags.has(name));
-    const css = sizes.get(record.styles.cssAsset.replace(/^vespoli-ui\//, ""));
+    const css = sizes.get(record.styles.cssAsset.replace(/^@susanbdev\/ui\//, ""));
     const children = [
       h(Badge, { tone: "neutral" }, record.category),
       paragraph(code(`<${record.element}>`)),

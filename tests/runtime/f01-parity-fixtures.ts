@@ -3,7 +3,7 @@ import {
   s,
   type PrecompiledValidatorRegistry,
   type ValidationDirection
-} from "@vespoli/contracts";
+} from "@susanbdev/contracts";
 
 export const ClosedDeploymentSchema = s.object({
   id: s.readOnly(s.string({ format: "uuid" })),

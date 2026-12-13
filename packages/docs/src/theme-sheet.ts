@@ -16,7 +16,7 @@ export function emitShowcaseThemeCss(
   hostedFonts: readonly HostedVariableFontSpec[] = []
 ): string {
   const blocks: string[] = [
-    "/* Generated deterministically from @vespoli/styled THEME_PRESETS -- DO NOT EDIT */"
+    "/* Generated deterministically from @susanbdev/styled THEME_PRESETS -- DO NOT EDIT */"
   ];
 
   for (const font of hostedFonts) {

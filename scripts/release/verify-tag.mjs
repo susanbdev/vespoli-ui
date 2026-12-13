@@ -1,3 +1,4 @@
+import { resolveDistribution } from "./prepare.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -93,6 +94,7 @@ export async function verifyTag(options, { cwd = process.cwd(), read = readGitHu
   "Annotated tag must directly name the canonical tag and release commit");
   const signer = verifySignature(cwd, exactTag, resolve(cwd, publicKey), owner);
   const manifest = JSON.parse(git("show", `${commit}:packages/${prefix}/package.json`));
+  requireEvidence(manifest?.name === resolveDistribution(prefix).name, "Signed tag names the wrong distribution");
   requireEvidence(manifest?.version === releaseVersion, "Signed release version does not match the package manifest");
 
   const repo = await read(path);
@@ -112,7 +114,8 @@ export async function verifyTag(options, { cwd = process.cwd(), read = readGitHu
   requireEvidence(Array.isArray(jobs) && jobs.length === jobPage.total_count, "GitHub CI job evidence is incomplete");
   const verify = jobs.filter((job) => job.name === "verify");
   const job = verify[0];
-  const requiredSteps = ["Classify and verify state version changes", "Run full 7-Law verification gate"];
+  const requiredSteps = ["Classify and verify package version changes", "Run full 7-Law verification gate",
+    "Verify release archives in React 18 and 19 consumers"];
   requireEvidence(verify.length === 1 && Number.isSafeInteger(job.id) && job.run_id === runId &&
     job.run_attempt === ci.run_attempt && job.head_sha === commit && job.status === "completed" && job.conclusion === "success" &&
     requiredSteps.every((name) => job.steps?.some((step) => step.name === name && step.status === "completed" && step.conclusion === "success")),

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+umask 022
+node scripts/release/prepare.mjs target --package "$RELEASE_PACKAGE" >/dev/null
 package_dir="packages/$RELEASE_PACKAGE"
 scratch="$RUNNER_TEMP/vui-release"
 mkdir -p "$scratch/first" "$scratch/second" "$scratch/artifact"
@@ -15,14 +17,26 @@ pack() {
 }
 
 npm ci --ignore-scripts --no-audit --no-fund
-npm --prefix "$package_dir" test
+if [[ "$RELEASE_PACKAGE" = state ]]; then
+  npm --prefix "$package_dir" test
+else
+  npm run build
+fi
 pack "$scratch/first"
 mv -- "$package_dir/dist" "$scratch/first-dist"
-npm --prefix "$package_dir" run build
+if [[ "$RELEASE_PACKAGE" = state ]]; then
+  npm --prefix "$package_dir" run build
+else
+  npm run build
+fi
 pack "$scratch/second"
 cmp "$scratch/first/package.tgz" "$scratch/second/package.tgz"
 cp -- "$scratch/first/package.tgz" "$scratch/artifact/package.tgz"
-npm --prefix "$package_dir" run test:package -- "$scratch/artifact/package.tgz"
+if [[ "$RELEASE_PACKAGE" = state ]]; then
+  npm --prefix "$package_dir" run test:package -- "$scratch/artifact/package.tgz"
+else
+  node scripts/check-consumers.mjs "$package_dir" "$scratch/artifact/package.tgz"
+fi
 cmp "$scratch/second/package.tgz" "$scratch/artifact/package.tgz"
 git diff --exit-code HEAD --
 node scripts/release/archive.mjs record "$scratch/artifact/package.tgz"

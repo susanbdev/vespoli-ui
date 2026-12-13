@@ -128,7 +128,7 @@ export function verifyPackageGate(): void {
     const relEsm = path.relative(REPO_ROOT, file);
     const content = fs.readFileSync(file, "utf8");
     if (
-      content.includes("@vespoli/styled") ||
+      content.includes("@susanbdev/styled") ||
       content.includes("insertRule") ||
       content.includes("CSSStyleSheet") ||
       /createElement\(\s*["'`]style["'`]/.test(content)
@@ -300,7 +300,7 @@ export function verifyPackageGate(): void {
       `${comp.name}.js`
     );
     if (!fs.statSync(subpathJs, { throwIfNoEntry: false })?.size) {
-      failures.push(`Missing or empty 1:1 subpath export for vespoli-ui/${comp.name}`);
+      failures.push(`Missing or empty 1:1 subpath export for @susanbdev/ui/${comp.name}`);
     }
     const compCss = path.join(REPO_ROOT, "dist", "css", `${comp.name}.css`);
     const compCssStat = fs.statSync(compCss, { throwIfNoEntry: false });

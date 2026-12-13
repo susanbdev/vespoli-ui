@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { useMotion, useOperation, usePaint, useRender } from "@vespoli/lifecycle";
-import { THEME_PRESETS } from "@vespoli/styled";
+import { useMotion, useOperation, usePaint, useRender } from "@susanbdev/lifecycle";
+import { THEME_PRESETS } from "@susanbdev/styled";
 import {
   Alert,
   Avatar,
@@ -77,7 +77,7 @@ import {
   restoreOriginFocus,
   settleAsyncOrigin,
   trackOrigin
-} from "vespoli-ui";
+} from "@susanbdev/ui";
 
 export type ShowcaseThemeId = "verdant" | "editorial" | "expressive" | "dense";
 
@@ -138,7 +138,7 @@ export function ShowcaseApp({
   const [activeTheme, setActiveTheme] = useState<ShowcaseThemeId>(initialTheme);
   const [darkMode, setDarkMode] = useState<boolean>(initialDark);
 
-  // Opt-in @vespoli/lifecycle observation
+  // Opt-in @susanbdev/lifecycle observation
   const [paintSummary, setPaintSummary] = useState<string>("awaiting-paint");
   const [commitCount, setCommitCount] = useState<number>(0);
   const [motionCount, setMotionCount] = useState<number>(0);
@@ -1156,7 +1156,7 @@ export function ShowcaseApp({
             Zero-Runtime Compiler Provenance
           </Text>
           <Paragraph muted>
-            Extracted statically by @vespoli/styled-compiler + vui-compile (#![forbid(unsafe_code)]).
+            Extracted statically by @susanbdev/styled-compiler + vui-compile (#![forbid(unsafe_code)]).
           </Paragraph>
           <Button compact onClick={() => setPopoverOpen(false)}>
             Dismiss

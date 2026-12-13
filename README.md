@@ -17,13 +17,13 @@ npm run build
 npm pack ./packages/ui --ignore-scripts --pack-destination dist
 ```
 
-Install the resulting `dist/vespoli-ui-1.0.0.tgz` by absolute path in an
+Install the resulting `dist/susanbdev-ui-1.0.0.tgz` by absolute path in an
 ESM application with React and React DOM 18.3 or 19. Load the stylesheet
 once. This example also works during server rendering.
 
 ```tsx
-import "vespoli-ui/styles.css";
-import { Button, Field, Input, Label } from "vespoli-ui";
+import "@susanbdev/ui/styles.css";
+import { Button, Field, Input, Label } from "@susanbdev/ui";
 
 export function Search() {
   return (
@@ -38,11 +38,11 @@ export function Search() {
 }
 ```
 
-For granular CSS, first load the foundations from `vespoli-ui/manifest.json`
+For granular CSS, first load the foundations from `@susanbdev/ui/manifest.json`
 in order (reset, tokens, typography, grid, motion, utilities). Then load the
 selected component's `cssDependencies` from the manifest's `components` array.
-For example, `vespoli-ui/manifests/Button.json` also exposes this list under
-`styles.cssDependencies`. Import `vespoli-ui/Button` for a single component.
+For example, `@susanbdev/ui/manifests/Button.json` also exposes this list under
+`styles.cssDependencies`. Import `@susanbdev/ui/Button` for a single component.
 The prebuilt CSS needs no Vespoli compiler. Keep event handlers, lifecycle
 hooks, dialogs and canvas workers behind a client boundary in server-component
 applications. The React 19 server export check covers static controls.
@@ -52,15 +52,18 @@ Test the routing and hydration behavior of your framework separately.
 
 | Package | Start here |
 | --- | --- |
-| [vespoli-ui](packages/ui/README.md) | Native controls, layout, styles and canvas |
+| [@susanbdev/ui](packages/ui/README.md) | Native controls, layout, styles and canvas |
 | [@susanbdev/state](packages/state/README.md) | Request-scoped stores, selectors and indexed records |
-| [@vespoli/lifecycle](packages/lifecycle/README.md) | Paint, motion and operation hooks |
-| [@vespoli/data](packages/data/README.md) | Typed Fetch and TanStack Query integration |
-| [@vespoli/contracts](packages/contracts/README.md) | Schemas, OpenAPI and validation |
-| [@vespoli/styled](packages/styled/README.md) | Compile-time tags and design tokens |
-| [@vespoli/styled-compiler](packages/styled-compiler/README.md) | Vite and esbuild extraction |
+| [@susanbdev/lifecycle](packages/lifecycle/README.md) | Paint, motion and operation hooks |
+| [@susanbdev/data](packages/data/README.md) | Typed Fetch and TanStack Query integration |
+| [@susanbdev/contracts](packages/contracts/README.md) | Schemas, OpenAPI and validation |
+| [@susanbdev/styled](packages/styled/README.md) | Compile-time tags and design tokens |
+| [@susanbdev/styled-compiler](packages/styled-compiler/README.md) | Vite and esbuild extraction |
 
-Package names describe local distributions. Registry availability is separate.
+All public imports use the directory under the @susanbdev scope. Preserve
+subpaths when migrating, including Button, canvas, styles.css and records.
+An archive built here does not establish npm availability. See the
+[distribution contract and owner checklist](RELEASING.md).
 [Build the docs](#documentation-site) to try eight recipes and browse component
 imports, CSS and props. See [contributing](CONTRIBUTING.md) for local tests,
 [security](SECURITY.md) for reporting and [notices](THIRD_PARTY.md) for licenses.
@@ -83,9 +86,12 @@ imports, CSS and props. See [contributing](CONTRIBUTING.md) for local tests,
 
 Run `npm run bench` for deterministic workload checks and synthetic interpolation
 throughput. Run `npm run bench:canvas` separately on an idle Chromium host for
-100,000-point drawing and React commit evidence. The latter measures worker
-animation callbacks that issue draw calls and verifies pixels on the transferred
-canvas. It cannot attest to physical display presentation.
+100,000-point drawing and React commit evidence. Use
+`npm run bench:canvas -- --headed` on a host with a foreground display.
+Each of five trials pairs an idle worker clock with actual worker draws.
+The command prints every sample before judging the unchanged 60 fps limit.
+Pixel readback proves output on the canvas. It cannot establish physical
+display presentation.
 
 ### Historical V1 release limits
 
@@ -158,9 +164,9 @@ Full prop, element, and SCSS variable signatures are cataloged in [`packages/ui/
 ## Workspace Architecture
 
 - `crates/compiler` -- `#![forbid(unsafe_code)]` pure-Rust SCSS compiler, CSS minifier, WOFF2 subset glyph generator, and source-law auditor (`vui-compile`).
-- `packages/styled` -- `@vespoli/styled` authoring tags (`styled`, `css`, `media`, `t`, `configure`) and semantic design tokens.
-- `packages/styled-compiler` -- `@vespoli/styled-compiler` TypeScript AST extractor, SCSS partial emitter, CSS bundle builder, and Vite/esbuild plugins.
-- `packages/ui` -- `vespoli-ui` stateless primitives, View Transition origin tracking, roving-focus keyboard navigation, and `OffscreenCanvas` workers.
+- `packages/styled` -- `@susanbdev/styled` authoring tags (`styled`, `css`, `media`, `t`, `configure`) and semantic design tokens.
+- `packages/styled-compiler` -- `@susanbdev/styled-compiler` TypeScript AST extractor, SCSS partial emitter, CSS bundle builder, and Vite/esbuild plugins.
+- `packages/ui` -- `@susanbdev/ui` stateless primitives, View Transition origin tracking, roving-focus keyboard navigation, and `OffscreenCanvas` workers.
 - `packages/state` -- [Vespoli State](packages/state/README.md) (`@susanbdev/state`), an independently packaged React store with Pinia-style state, getters, and actions.
 - `bench/` -- Bundle measurements, consumer workload budgets, React `<Profiler>` row-isolation, strict CSP, and accessibility verification benchmarks.
 - `scripts/` -- Deterministic build (`build.ts`), package/CSP gate (`check-package.ts`), SCSS partial gate (`check-scss.ts`), and end-to-end `./scripts/check`.

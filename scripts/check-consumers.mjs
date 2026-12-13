@@ -18,6 +18,9 @@ const archives = [];
 const entries = [];
 const components = read("dist/manifest.json").components.map((c) => c.name);
 const names = [...read("package.json").workspaces, "packages/state"];
+const [selected, artifact, ...rest] = process.argv.slice(2);
+assert.ok(!rest.length && (selected === undefined || (artifact && names.includes(selected))));
+let testedArtifact = false;
 
 try {
   for (const dir of names) {
@@ -26,9 +29,25 @@ try {
     const { name, version } = manifest;
     const [pack] = JSON.parse(run("npm", ["pack", path.resolve(dir), "--offline", "--json", "--ignore-scripts"], scratch));
     const archive = path.join(scratch, pack.filename);
+    if (selected === dir) {
+      assert.ok(readFileSync(archive).equals(readFileSync(artifact)), "Release bytes differ from consumer install");
+      testedArtifact = true;
+    }
     const packed = new Set(pack.files.map((f) => f.path));
     assert.equal(pack.name, name);
     assert.equal(pack.version, version);
+    if (name === "@susanbdev/styled-compiler") {
+      assert.equal(run("tar", ["-xOzf", archive, "package/dist/manifest.json"], scratch),
+        readFileSync("dist/manifest.json", "utf8"), "Compiler must carry the matching UI manifest");
+    }
+    const metadataFiles = name === "@susanbdev/ui"
+      ? ["manifest.json", "asset-manifest.json", "tokens-manifest.json", "font-manifest.json"]
+      : manifest.exports["./manifest.json"] ? ["manifest.json"] : [];
+    for (const file of metadataFiles) {
+      const metadata = JSON.parse(run("tar", ["-xOzf", archive, "package/dist/" + file], scratch));
+      assert.equal(metadata.version, version, name + " has stale " + file);
+      if (name !== "@susanbdev/ui") assert.equal(metadata.package, name);
+    }
     assert.equal(manifest.license, "MIT");
     assert.equal(run("tar", ["-xOzf", archive, "package/LICENSE"], scratch), license);
     assert.ok(packed.has("README.md"), name + " needs a README");
@@ -50,7 +69,7 @@ try {
       }
       if (typeof spec !== "string") entries.push(name + entry.slice(1));
     }
-    if (name === "vespoli-ui") for (const component of components) {
+    if (name === "@susanbdev/ui") for (const component of components) {
       for (const ext of ["js", "d.ts"]) assert.ok(packed.has("dist/esm/subpaths/" + component + "." + ext));
       entries.push(name + "/" + component);
     }
@@ -58,6 +77,7 @@ try {
     console.log(name, version, pack.files.length, pack.size, digest(readFileSync(archive)));
   }
   assert.equal(archives.length, 7);
+  if (selected !== undefined) assert.ok(testedArtifact, "Release package was not tested");
   for (const react of [18, 19]) {
     const cwd = path.join(scratch, String(react));
     mkdirSync(cwd);
@@ -102,8 +122,8 @@ try {
     `);
     const imports = entries.map((entry, i) => 'import * as unit' + i + ' from "' + entry + '";').join("\n");
     writeFileSync(path.join(cwd, "types.tsx"), imports + `
-import Button, { Button as Named } from "vespoli-ui/Button";
-import { Button as Root, CanvasStage } from "vespoli-ui";
+import Button, { Button as Named } from "@susanbdev/ui/Button";
+import { Button as Root, CanvasStage } from "@susanbdev/ui";
 import { defineStore } from "@susanbdev/state";
 const useStore = defineStore("visits", { state: () => ({ count: 0 }) });
 const view = <Root variant="primary" onClick={e => e.currentTarget.focus()}><Named/><Button/></Root>;
@@ -119,18 +139,18 @@ const variant = <Button variant="not-a-variant" />;
 import assert from "node:assert/strict";
 import { createElement as h, version } from "react";
 import { renderToString } from "react-dom/server";
-import { Button } from "vespoli-ui";
-import Single from "vespoli-ui/Button";
-import { compileScssFile, compileScssInline, createVitePlugin, createEsbuildPlugin, emitGlyphFont, loadStyleManifest } from "@vespoli/styled-compiler";
+import { Button } from "@susanbdev/ui";
+import Single from "@susanbdev/ui/Button";
+import { compileScssFile, compileScssInline, createVitePlugin, createEsbuildPlugin, emitGlyphFont, loadStyleManifest } from "@susanbdev/styled-compiler";
 import { readFileSync, writeFileSync } from "node:fs";
-import { generateStandaloneValidators } from "@vespoli/contracts/codegen";
+import { generateStandaloneValidators } from "@susanbdev/contracts/codegen";
 writeFileSync("sample.scss", ".external { color: blue; }");
 assert.match(compileScssFile("sample.scss", true, "."), /color:blue/);
 assert.deepEqual(emitGlyphFont("sample.woff2"), readFileSync("sample.woff2"));
 const filename = process.cwd() + "/boundary.tsx";
 for (const source of [
-  'import { Button } from "vespoli-ui"; export const Save = () => <Button/>;',
-  'import { styled } from "@vespoli/styled"; export const Save = styled.button\`color: red;\`;'
+  'import { Button } from "@susanbdev/ui"; export const Save = () => <Button/>;',
+  'import { styled } from "@susanbdev/styled"; export const Save = styled.button\`color: red;\`;'
 ]) {
   const code = '/* client */ "use client"; ' + source;
   writeFileSync(filename, code);
@@ -156,18 +176,18 @@ assert.match(compileScssInline(".demo { color: red; }", process.cwd()), /color:r
     if (react === 19) {
       run(process.execPath, ["--import", "./boundary.mjs", "--conditions=react-server", "--input-type=module", "-e", `
         import assert from "node:assert/strict";
-        import { Button } from "vespoli-ui";
-        import Single from "vespoli-ui/Button";
+        import { Button } from "@susanbdev/ui";
+        import Single from "@susanbdev/ui/Button";
         assert.equal(Button({ children: "Save" }).type, "button");
         assert.equal(Single({ children: "Save" }).props.children, "Save");
       `], cwd);
     }
     for (const [name, symbol, excluded] of [
-      ["@vespoli/contracts", "s", /\/(?:codegen|conformance)\.js$/],
-      ["@vespoli/lifecycle", "mintLifecycleId", /\/(?:paint|motion|render|operation)\.js$/],
-      ["@vespoli/data", "shouldRetryRequest", /\/(?:query|ssr)\.js$/],
-      ["@vespoli/styled", "t", /\/globals\.js$/],
-      ["@vespoli/styled-compiler", "computeSha256", /\/(?:vite|esbuild|css-builder)\.js$/],
+      ["@susanbdev/contracts", "s", /\/(?:codegen|conformance)\.js$/],
+      ["@susanbdev/lifecycle", "mintLifecycleId", /\/(?:paint|motion|render|operation)\.js$/],
+      ["@susanbdev/data", "shouldRetryRequest", /\/(?:query|ssr)\.js$/],
+      ["@susanbdev/styled", "t", /\/globals\.js$/],
+      ["@susanbdev/styled-compiler", "computeSha256", /\/(?:vite|esbuild|css-builder)\.js$/],
       ["@susanbdev/state", "defineStore", /\/records\.js$/]
     ]) {
       const result = await build({
@@ -181,7 +201,7 @@ assert.match(compileScssInline(".demo { color: red; }", process.cwd()), /color:r
       assert.ok(files.length > 0 && files.every(file =>
         file.startsWith("node_modules/" + name + "/dist/") && !excluded.test(file)), name + " retained unrelated modules");
     }
-    for (const entry of ["vespoli-ui", "vespoli-ui/Button"]) {
+    for (const entry of ["@susanbdev/ui", "@susanbdev/ui/Button"]) {
       const result = await build({
         absWorkingDir: cwd, stdin: { resolveDir: cwd, contents: `export { Button } from "${entry}";` },
         write: false, bundle: true, treeShaking: true, format: "esm", platform: "browser", minify: true,
@@ -189,9 +209,9 @@ assert.match(compileScssInline(".demo { color: red; }", process.cwd()), /color:r
       });
       const text = result.outputFiles[0].text;
       assert.match(text, /vui-button/);
-      assert.doesNotMatch(text, /vui-(?:dialog|table|canvas-stage)|@vespoli\/styled/);
+      assert.doesNotMatch(text, /vui-(?:dialog|table|canvas-stage)|@susanbdev\/styled/);
       const modules = Object.keys(result.metafile.inputs);
-      assert.ok(modules.every((file) => file === "<stdin>" || file.startsWith("node_modules/vespoli-ui/dist/")), entry);
+      assert.ok(modules.every((file) => file === "<stdin>" || file.startsWith("node_modules/@susanbdev/ui/dist/")), entry);
     }
     console.log("PASS React", deps.react, entries.length, "exports, strict types, SSR, compiler and tree shaking");
   }

@@ -140,17 +140,17 @@ test("post-publish verification retries bounded visibility and requires signatur
 });
 
 test("uses the configured package name and directory for another release", async () => {
-  const packageName = "@vespoli/another-package";
-  const packageDirectory = "another";
-  const alternateTarball = `${origin}/${packageName}/-/another-package-${version}.tgz`;
-  const alternateAttestations = `${origin}/-/npm/v1/attestations/@vespoli%2fanother-package@${version}`;
+  const packageName = "@susanbdev/styled-compiler";
+  const packageDirectory = "styled-compiler";
+  const alternateTarball = `${origin}/${packageName}/-/styled-compiler-${version}.tgz`;
+  const alternateAttestations = `${origin}/-/npm/v1/attestations/@susanbdev%2fstyled-compiler@${version}`;
   const metadata = Response.json({
     name: packageName, version,
     dist: { integrity, tarball: alternateTarball, attestations: { url: alternateAttestations, provenance: { predicateType } } },
   });
   assert.equal(await verifyRegistry({ ...request, packageName, packageDirectory }, {
     fetchRegistry: serve(
-      [`${origin}/@vespoli%2fanother-package/${version}`, metadata],
+      [`${origin}/@susanbdev%2fstyled-compiler/${version}`, metadata],
       [alternateTarball, new Response(archive)],
       [alternateAttestations, Response.json({ attestations: [{ predicateType }] })],
     ),

@@ -28,7 +28,7 @@ export function emitPackages(root: string, esm: string, components: ReadonlyMap<
     fs.mkdirSync(dir, { recursive: true });
     let text = contents.replace(/(["'])(\.\.?\/[^"'\n]+)\.tsx?\1/g, "$1$2.js$1");
     if (name === "styled-compiler") text = text.replaceAll("../../styled/src/", "./styled/");
-    if (name === "ui") text = text.replaceAll('"@vespoli/styled"', '"./styled/index.js"');
+    if (name === "ui") text = text.replaceAll('"@susanbdev/styled"', '"./styled/index.js"');
     fs.writeFileSync(path.join(dir, path.basename(file)), text);
   });
   if (result.emitSkipped || result.diagnostics.length) {

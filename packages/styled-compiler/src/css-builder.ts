@@ -337,9 +337,9 @@ export function buildAgentManifest(
       tag: `<${comp.tag}>`,
       namespace: `vui-${kebab}`,
       module: comp.sourceModule,
-      importPath: `vespoli-ui/${comp.name}`,
-      cssAsset: `vespoli-ui/css/${comp.name}.css`,
-      cssDependencies: [`vespoli-ui/css/${comp.name}.css`],
+      importPath: `@susanbdev/ui/${comp.name}`,
+      cssAsset: `@susanbdev/ui/css/${comp.name}.css`,
+      cssDependencies: [`@susanbdev/ui/css/${comp.name}.css`],
       styleProps: comp.props.map((p) => ({ name: p.name, values: p.values })),
       fragments: (comp.fragments ?? []).map((f) => f.className),
       componentTokens: compTokens,
@@ -368,9 +368,9 @@ export function buildAgentManifest(
         tag: spec.tag,
         namespace: `vui-${kebab}`,
         module: spec.module,
-        importPath: `vespoli-ui/${spec.name}`,
-        cssAsset: `vespoli-ui/css/${spec.name}.css`,
-        cssDependencies: [`vespoli-ui/css/${spec.name}.css`],
+        importPath: `@susanbdev/ui/${spec.name}`,
+        cssAsset: `@susanbdev/ui/css/${spec.name}.css`,
+        cssDependencies: [`@susanbdev/ui/css/${spec.name}.css`],
         styleProps: spec.styleProps,
         fragments: [],
         componentTokens: [],
@@ -416,12 +416,12 @@ export function buildAgentManifest(
   );
 
   const foundations = [
-    { id: "reset", cssAsset: "vespoli-ui/css/reset.css", scssPartial: "vespoli-ui/scss/_reset.scss" },
-    { id: "tokens", cssAsset: "vespoli-ui/css/tokens.css", scssPartial: "vespoli-ui/scss/_tokens.scss" },
-    { id: "typography", cssAsset: "vespoli-ui/css/typography.css", scssPartial: "vespoli-ui/scss/_typography.scss" },
-    { id: "grid", cssAsset: "vespoli-ui/css/grid.css", scssPartial: "vespoli-ui/scss/_grid.scss" },
-    { id: "motion", cssAsset: "vespoli-ui/css/motion.css", scssPartial: "vespoli-ui/scss/_transitions.scss" },
-    { id: "utilities", cssAsset: "vespoli-ui/css/utilities.css", scssPartial: "vespoli-ui/scss/_utilities.scss" }
+    { id: "reset", cssAsset: "@susanbdev/ui/css/reset.css", scssPartial: "@susanbdev/ui/scss/_reset.scss" },
+    { id: "tokens", cssAsset: "@susanbdev/ui/css/tokens.css", scssPartial: "@susanbdev/ui/scss/_tokens.scss" },
+    { id: "typography", cssAsset: "@susanbdev/ui/css/typography.css", scssPartial: "@susanbdev/ui/scss/_typography.scss" },
+    { id: "grid", cssAsset: "@susanbdev/ui/css/grid.css", scssPartial: "@susanbdev/ui/scss/_grid.scss" },
+    { id: "motion", cssAsset: "@susanbdev/ui/css/motion.css", scssPartial: "@susanbdev/ui/scss/_transitions.scss" },
+    { id: "utilities", cssAsset: "@susanbdev/ui/css/utilities.css", scssPartial: "@susanbdev/ui/scss/_utilities.scss" }
   ] as const;
 
   const manifest: ManifestDoc = {
@@ -445,15 +445,15 @@ export function buildAgentManifest(
     })
     .join("; ");
 
-  const referenceMarkdown = `# vespoli-ui API Reference (v1.0)
+  const referenceMarkdown = `# @susanbdev/ui API Reference (v1.0)
 
-Imports: \`import { Button, Form, Field, Input } from 'vespoli-ui'\` or \`import Button from 'vespoli-ui/Button'\` (auto-retains exact CSS via \`@vespoli/styled-compiler/vite\` or \`/esbuild\`; manual \`import 'vespoli-ui/css/Button.css'\` or \`'vespoli-ui/styles.css'\` without plugin).
-Optional packages: \`@vespoli/styled\`, \`@vespoli/lifecycle\`, \`@vespoli/data\`, \`@vespoli/contracts\`.
-Per-component agent manifests: \`vespoli-ui/manifests/<Component>.json\`.
+Imports: \`import { Button, Form, Field, Input } from '@susanbdev/ui'\` or \`import Button from '@susanbdev/ui/Button'\` (auto-retains exact CSS via \`@susanbdev/styled-compiler/vite\` or \`/esbuild\`; manual \`import '@susanbdev/ui/css/Button.css'\` or \`'@susanbdev/ui/styles.css'\` without plugin).
+Optional packages: \`@susanbdev/styled\`, \`@susanbdev/lifecycle\`, \`@susanbdev/data\`, \`@susanbdev/contracts\`.
+Per-component agent manifests: \`@susanbdev/ui/manifests/<Component>.json\`.
 Rules: 0 providers, native HTML props (\`onClick\`, \`disabled\`, \`open\`, \`onClose\`), 0 inline \`style\`, 0 \`dangerouslySetInnerHTML\`, 0 vector tags, \`<IconButton aria-label="...">\` required.
 Selectors: kebab-case \`.vui-<component>\`, \`.vui-<component>__<fragment>\`, \`.vui-<component>--<modifier>\`.
 Layers: \`@layer vui.reset, vui.tokens, vui.typography, vui.grid, vui.components, vui.transitions, vui.utilities;\`
-SCSS: \`@use 'vespoli-ui/scss' with ($ButtonPaddingX: 10px, $color-accent: #38bdf8);\`
+SCSS: \`@use '@susanbdev/ui/scss' with ($ButtonPaddingX: 10px, $color-accent: #38bdf8);\`
 
 ## Primitives (${sorted.length})
 ${rows}

@@ -58,7 +58,7 @@ import {
   Tooltip,
   VirtualSpacer,
   computeVirtualRange
-} from "vespoli-ui";
+} from "@susanbdev/ui";
 
 export function AccountSettingsFormExample(props: {
   readonly email?: string;

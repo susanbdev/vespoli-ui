@@ -42,7 +42,7 @@ jobs:
           rustc +1.100.1 --version
           cargo +1.100.1 --version
 
-      - name: Classify and verify state version changes
+      - name: Classify and verify package version changes
         if: github.event_name == 'push' || github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -59,7 +59,9 @@ jobs:
           fi
           branch=()
           if test -n "$HEAD_BRANCH"; then branch=(--branch "$HEAD_BRANCH"); fi
-          node "$validator" check --package state --base "$BASE_SHA" --head "$HEAD_SHA" "${branch[@]}"
+          for package in state ui contracts data lifecycle styled styled-compiler; do
+            node "$validator" check --package "$package" --base "$BASE_SHA" --head "$HEAD_SHA" "${branch[@]}"
+          done
 
       - name: Verify dependency integrity and current npm advisories
         run: node scripts/check-dependencies.mjs --advisories

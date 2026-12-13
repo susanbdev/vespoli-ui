@@ -13,6 +13,7 @@ branch=$(node -p 'require(process.argv[1]).branch' "$scratch/plan.json")
 version=$(node -p 'require(process.argv[1]).version' "$scratch/plan.json")
 [[ "$branch" == "chore/release/$RELEASE_PACKAGE-v$version" ]]
 git add -- "packages/$RELEASE_PACKAGE/package.json" "packages/$RELEASE_PACKAGE/CHANGELOG.md"
+if [[ "$RELEASE_PACKAGE" != state ]]; then git add -- package-lock.json; fi
 git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
   -c commit.gpgsign=false commit -m "Release $RELEASE_NAME $version"
 

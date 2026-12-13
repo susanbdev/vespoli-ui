@@ -17,7 +17,7 @@ import {
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SRC_DIR = path.resolve(THIS_DIR, "..", "packages", "ui", "src");
 
-const ui = (await import("vespoli-ui")) as Record<string, any>;
+const ui = (await import("@susanbdev/ui")) as Record<string, any>;
 
 const EXPECTED_TAGS: Readonly<Record<string, string>> = {
   Alert: "div",

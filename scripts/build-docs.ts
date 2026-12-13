@@ -41,12 +41,12 @@ function typecheckDocsAndExamples(): void {
     allowImportingTsExtensions: true,
     baseUrl: REPO_ROOT,
     paths: {
-      "vespoli-ui": ["./packages/ui/src/index.ts"],
-      "@vespoli/styled": ["./packages/styled/src/index.ts"],
-      "@vespoli/lifecycle": ["./packages/lifecycle/src/index.ts"],
-      "@vespoli/data": ["./packages/data/src/index.ts"],
-      "@vespoli/contracts": ["./packages/contracts/src/index.ts"],
-      "@vespoli/contracts/reference-validators": [
+      "@susanbdev/ui": ["./packages/ui/src/index.ts"],
+      "@susanbdev/styled": ["./packages/styled/src/index.ts"],
+      "@susanbdev/lifecycle": ["./packages/lifecycle/src/index.ts"],
+      "@susanbdev/data": ["./packages/data/src/index.ts"],
+      "@susanbdev/contracts": ["./packages/contracts/src/index.ts"],
+      "@susanbdev/contracts/reference-validators": [
         "./packages/contracts/dist/reference-validators.d.ts"
       ]
     }

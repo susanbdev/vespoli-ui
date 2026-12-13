@@ -1,5 +1,5 @@
 {
-  "name": "@vespoli/lifecycle",
+  "name": "@susanbdev/lifecycle",
   "version": "1.0.0",
   "description": "Opt-in, tree-shakable browser paint, React commit, native motion, and async operation lifecycle hooks for VUI.",
   "license": "MIT",
@@ -40,5 +40,9 @@
     "type": "git",
     "url": "git+https://github.com/susanbdev/vespoli-ui.git",
     "directory": "packages/lifecycle"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

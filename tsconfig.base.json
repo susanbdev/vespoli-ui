@@ -15,9 +15,9 @@
     "sourceMap": false,
     "skipLibCheck": true,
     "paths": {
-      "@vespoli/styled": ["./packages/styled/src/index.ts"],
-      "@vespoli/styled-compiler": ["./packages/styled-compiler/src/index.ts"],
-      "vespoli-ui": ["./packages/ui/src/index.ts"]
+      "@susanbdev/styled": ["./packages/styled/src/index.ts"],
+      "@susanbdev/styled-compiler": ["./packages/styled-compiler/src/index.ts"],
+      "@susanbdev/ui": ["./packages/ui/src/index.ts"]
     }
   }
 }

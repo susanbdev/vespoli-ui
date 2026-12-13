@@ -12,13 +12,13 @@ import {
   useOperation,
   usePaint,
   useRender
-} from "@vespoli/lifecycle";
+} from "@susanbdev/lifecycle";
 import type {
   MotionLifecycleEvent,
   OperationLifecycleEvent,
   PaintEvent,
   RenderCommitEvent
-} from "@vespoli/lifecycle";
+} from "@susanbdev/lifecycle";
 import {
   allocateTransitionSlot,
   beginAsyncOrigin,
@@ -27,11 +27,11 @@ import {
   restoreOriginFocus,
   runMotion,
   settleAsyncOrigin
-} from "vespoli-ui";
+} from "@susanbdev/ui";
 import { createTestRoot } from "../../bench/dom-harness.ts";
 
-describe("checkpoint 3 -- @vespoli/lifecycle hooks, event semantics, and motion recipes", () => {
-  it("imports @vespoli/lifecycle safely during SSR without browser globals or fabricated paints", () => {
+describe("checkpoint 3 -- @susanbdev/lifecycle hooks, event semantics, and motion recipes", () => {
+  it("imports @susanbdev/lifecycle safely during SSR without browser globals or fabricated paints", () => {
     const events: string[] = [];
     function SsrProbe() {
       usePaint({
@@ -334,11 +334,11 @@ describe("checkpoint 3 -- @vespoli/lifecycle hooks, event semantics, and motion 
     assert.deepEqual(vRange.topSpacerBits, [5, 6]); // 32 + 64 = 96 rows
   });
 
-  it("proves zero @vespoli/lifecycle overhead in uninstrumented core vespoli-ui bundles", async () => {
+  it("proves zero @susanbdev/lifecycle overhead in uninstrumented core @susanbdev/ui bundles", async () => {
     const bundle = await esbuild.build({
       stdin: {
         contents: `
-          import { Form, Fieldset, Legend, Field, Label, Input, Button } from "vespoli-ui";
+          import { Form, Fieldset, Legend, Field, Label, Input, Button } from "@susanbdev/ui";
           export { Form, Fieldset, Legend, Field, Label, Input, Button };
         `,
         resolveDir: process.cwd(),
@@ -353,7 +353,7 @@ describe("checkpoint 3 -- @vespoli/lifecycle hooks, event semantics, and motion 
     });
     const code = bundle.outputFiles[0]?.text ?? "";
     assert.ok(!code.includes("PerformanceObserver"), "Core UI must not install PerformanceObserver");
-    assert.ok(!code.includes("transition-ready"), "Core UI must not bundle @vespoli/lifecycle");
+    assert.ok(!code.includes("transition-ready"), "Core UI must not bundle @susanbdev/lifecycle");
     assert.ok(!code.includes("loading-start"), "Core UI must not bundle operation observers");
   });
 });

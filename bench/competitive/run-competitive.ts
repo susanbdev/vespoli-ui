@@ -334,7 +334,7 @@ export async function runCompetitive() {
   ) as { devDependencies: Record<string, string> };
 
   const styles = (names: string[]) => resolveComponentStylesheets(names, { foundations: FOUNDATION_ORDER })
-    .map(asset => fs.readFileSync(path.join(REPO_ROOT, "dist", asset.slice("vespoli-ui/".length)), "utf8"))
+    .map(asset => fs.readFileSync(path.join(REPO_ROOT, "dist", asset.slice("@susanbdev/ui/".length)), "utf8"))
     .join("\n");
   const vuiButtonCss = styles(["Button"]);
   const vuiSurfaceCssParts = styles([
@@ -350,7 +350,7 @@ export async function runCompetitive() {
   const rawBaselineBtnCss = `.raw-btn{display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;border:1px solid #d4ded0;border-radius:8px;background:#c4e86b;color:#172c24;font:500 14px/1.4 system-ui}`;
   const rawBaselineSurfaceCss = `${rawBaselineBtnCss}.raw-input{padding:6px 10px;border:1px solid #ccc;border-radius:6px}.raw-table{width:100%;border-collapse:collapse}.raw-dialog{padding:16px;border-radius:12px}`;
 
-  const vui = (await import("vespoli-ui")) as typeof import("../../packages/ui/src/index.ts");
+  const vui = (await import("@susanbdev/ui")) as typeof import("../../packages/ui/src/index.ts");
 
   const rows200 = Array.from({ length: 200 }, (_, i) => ({
     id: i + 1,
@@ -361,12 +361,12 @@ export async function runCompetitive() {
 
   // 1. Vespoli UI
   const vuiSingle = await bundleCodeSize(
-    `import { Button } from "vespoli-ui/Button"; export default () => <Button variant="primary">Save</Button>;`,
+    `import { Button } from "@susanbdev/ui/Button"; export default () => <Button variant="primary">Save</Button>;`,
     REPO_ROOT,
     vuiButtonCss
   );
   const vuiMulti = await bundleCodeSize(
-    `import { Button, Input, Field, Label, Table, TableHead, TableBody, TableRow, HeaderCell, TableCell, Dialog, Tabs, Tab, TabPanel } from "vespoli-ui";
+    `import { Button, Input, Field, Label, Table, TableHead, TableBody, TableRow, HeaderCell, TableCell, Dialog, Tabs, Tab, TabPanel } from "@susanbdev/ui";
      export default () => (
        <div>
          <Field><Label htmlFor="x">Name</Label><Input id="x" /></Field>
@@ -378,7 +378,7 @@ export async function runCompetitive() {
     REPO_ROOT,
     vuiSurfaceCssParts
   );
-  const vuiSsr = await measureServices(fixtures, "vespoli-ui", vuiButtonCss, 'import { Button } from "vespoli-ui/Button";', '<Button type="button" onClick={change}>{status}</Button>');
+  const vuiSsr = await measureServices(fixtures, "vespoli-ui", vuiButtonCss, 'import { Button } from "@susanbdev/ui/Button";', '<Button type="button" onClick={change}>{status}</Button>');
   const vuiDom = measureDomMountAndUpdate((selected) =>
     createElement(
       vui.Table,

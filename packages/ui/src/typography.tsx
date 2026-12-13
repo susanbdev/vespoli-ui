@@ -1,5 +1,5 @@
 import type { ComponentPropsWithRef } from "react";
-import { css, styled, t } from "@vespoli/styled";
+import { css, styled, t } from "@susanbdev/styled";
 import { sanitizeHref } from "./layout.tsx";
 
 export interface TextStyle {

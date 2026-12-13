@@ -24,7 +24,7 @@ privately and coordinate disclosure with affected consumers.
   are discarded. Do not permit public contributions on private runner groups.
   Repository and organization runner eligibility require administrator review
   even if every workflow selects a hosted runner.
-- Publication is separate from CI. The State workflow requires protected main,
+- Publication is separate from CI. The [shared release workflow](RELEASING.md) requires protected main,
   exact verification, signed release evidence, reproducible archives, an
   approved environment, GitHub OIDC and npm provenance. Only the publish job
   can request the npm identity. No static npm secrets are required.

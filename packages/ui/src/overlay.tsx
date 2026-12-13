@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type { ComponentPropsWithRef, Ref, SyntheticEvent } from "react";
-import { styled, t } from "@vespoli/styled";
+import { styled, t } from "@susanbdev/styled";
 import { morphClose, morphOpen } from "./transitions.ts";
 
 const DialogBox = styled.dialog`

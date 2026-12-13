@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { bumpVersion, checkRelease, prepareRelease } from "../scripts/release/prepare.mjs";
+import { bumpVersion, checkRelease, packageIds, prepareRelease } from "../scripts/release/prepare.mjs";
 
 const manifestPath = "packages/state/package.json";
 const changelogPath = "packages/state/CHANGELOG.md";
@@ -130,4 +130,29 @@ test("rejects missing and malformed notes before touching release metadata", (t)
     assert.throws(() => prepareRelease({ ...context, bump: "patch", notes }), /release note|Release notes/);
   }
   assert.equal(context.git("status", "--porcelain=v1"), "");
+});
+
+test("each workspace release changes only its version, changelog and matching lock entry", (t) => {
+  for (const packageId of packageIds.filter(id => id !== "state")) {
+    const { repo, write, commit } = fixture(t);
+    const folder = "packages/" + packageId;
+    mkdirSync(join(repo, folder));
+    const data = { name: "@susanbdev/" + packageId, version: manifest.version };
+    write(folder + "/package.json", JSON.stringify(data, null, 2) + "\n");
+    write(folder + "/CHANGELOG.md", originalLog);
+    const lock = { packages: { [folder]: data, other: { version: "2.0.0" } } };
+    write("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
+    const base = commit();
+    const release = prepareRelease({ repo, base, packageId, bump: "patch", notes: "Test the installed package." });
+    const head = commit();
+    assert.equal(release.tag, packageId + "/v0.1.1");
+    assert.deepEqual(checkRelease({ repo, base, head, packageId, branch: release.branch }), release);
+    assert.deepEqual(checkRelease({ repo, base, head, packageId }), release);
+    assert.throws(() => checkRelease({ repo, base, head, packageId, branch: "chore/release/state-v0.1.1" }));
+    data.version = release.version;
+    lock.packages.other.version = "2.0.1";
+    write("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
+    const invalid = commit();
+    assert.throws(() => checkRelease({ repo, base, head: invalid, packageId }), /workspace version/);
+  }
 });

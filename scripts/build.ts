@@ -40,6 +40,14 @@ const ROOT_DIST = path.join(REPO_ROOT, "dist");
 const PKG_DIST = path.join(REPO_ROOT, "packages", "ui", "dist");
 const requireFont = createRequire(import.meta.url);
 
+function readPackageVersion(id: "ui" | "lifecycle" | "contracts" | "data"): string {
+  const metadata = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "packages", id, "package.json"), "utf8"));
+  if (metadata.name !== "@susanbdev/" + id || typeof metadata.version !== "string") {
+    throw new Error("Invalid package identity for " + id);
+  }
+  return metadata.version;
+}
+
 function readProseFont(name: keyof ProseFonts): ProseFonts[keyof ProseFonts] {
   const source = `@fontsource-variable/${name}`;
   return {
@@ -436,7 +444,7 @@ export function buildAll(): {
     fs.writeFileSync(outFile, content, "utf8");
   }
 
-  const { stylesCss, fontBytes } = buildCssArtifacts(
+  const { stylesCss, fontBytes, fontManifest } = buildCssArtifacts(
     scssDir,
     ROOT_DIST,
     allComponents,
@@ -450,17 +458,15 @@ export function buildAll(): {
     allComponents,
     EXPLICIT_COMPONENT_SPECS
   );
-  fs.writeFileSync(
-    path.join(ROOT_DIST, "manifest.json"),
-    JSON.stringify(manifest, null, 2) + "\n",
-    "utf8"
-  );
-
-  fs.writeFileSync(
-    path.join(ROOT_DIST, "tokens-manifest.json"),
-    JSON.stringify(buildTokenManifest(), null, 2) + "\n",
-    "utf8"
-  );
+  const version = readPackageVersion("ui");
+  function writeUiManifest(file: string, metadata: { readonly version: string }): void {
+    fs.writeFileSync(path.join(ROOT_DIST, file), JSON.stringify({ ...metadata, version }, null, 2) + "\n", "utf8");
+  }
+  writeUiManifest("manifest.json", manifest);
+  writeUiManifest("tokens-manifest.json", buildTokenManifest());
+  // The compiler also emits a standalone font manifest. Stamp the package
+  // version before computing the checksums of the UI assets.
+  if (fontManifest.version !== version) writeUiManifest("font-manifest.json", fontManifest);
 
   buildLifecycleDist();
   buildContractsDist();
@@ -473,11 +479,7 @@ export function buildAll(): {
   const examples = fs.readFileSync(path.join(REPO_ROOT, "packages/docs/src/examples.tsx"), "utf8");
   generateAllDocumentation(REPO_ROOT, parseExamples(examples).map(({ id }) => id));
 
-  fs.writeFileSync(
-    path.join(ROOT_DIST, "asset-manifest.json"),
-    JSON.stringify(buildAssetManifest(ROOT_DIST), null, 2) + "\n",
-    "utf8"
-  );
+  writeUiManifest("asset-manifest.json", buildAssetManifest(ROOT_DIST));
 
   fs.writeFileSync(
     path.join(REPO_ROOT, "packages", "ui", "REFERENCE.md"),
@@ -529,36 +531,36 @@ function buildLifecycleDist(): void {
   stripTsPackageDir(lcSrc, lcDist);
   const lcManifest = {
     schemaVersion: 1,
-    package: "@vespoli/lifecycle",
-    version: "1.0.0",
+    package: "@susanbdev/lifecycle",
+    version: readPackageVersion("lifecycle"),
     ssrSafe: true,
     coreCoupling: false,
     telemetry: false,
     hooks: [
       {
         name: "usePaint",
-        subpath: "@vespoli/lifecycle/paint",
+        subpath: "@susanbdev/lifecycle/paint",
         events: ["onFirstPaint", "onFirstContentfulPaint", "onUnavailable"],
         source: "performance-observer",
         ssrBehavior: "no-op (reports unavailable only in non-SSR effect when unsupported)"
       },
       {
         name: "useRender",
-        subpath: "@vespoli/lifecycle/render",
+        subpath: "@susanbdev/lifecycle/render",
         events: ["onFirstCommit", "onCommit", "onRerender"],
         source: "react-commit | react-profiler",
         ssrBehavior: "no-op (commits observed post-hydration in browser)"
       },
       {
         name: "useMotion",
-        subpath: "@vespoli/lifecycle/motion",
+        subpath: "@susanbdev/lifecycle/motion",
         events: ["onTransitionStart", "onTransitionReady", "onTransitionEnd", "onTransitionCancel"],
         source: "view-transition | css-transition",
         ssrBehavior: "SSR-safe import; transitions execute synchronously with unsupported outcome without document"
       },
       {
         name: "useOperation",
-        subpath: "@vespoli/lifecycle/operation",
+        subpath: "@susanbdev/lifecycle/operation",
         events: ["onLoadingStart", "onLoadingEnd", "onSuccess", "onError", "onCancel"],
         source: "operation",
         ssrBehavior: "SSR-safe import; cleans up active AbortControllers on unmount"
@@ -614,19 +616,19 @@ function buildContractsDist(): void {
 
   const ctManifest = {
     schemaVersion: 1,
-    package: "@vespoli/contracts",
-    version: "1.0.0",
+    package: "@susanbdev/contracts",
+    version: readPackageVersion("contracts"),
     coreCoupling: false,
     browserSafeEntrypoints: [
-      "@vespoli/contracts",
-      "@vespoli/contracts/schema",
-      "@vespoli/contracts/openapi",
-      "@vespoli/contracts/validator",
-      "@vespoli/contracts/reference-validators"
+      "@susanbdev/contracts",
+      "@susanbdev/contracts/schema",
+      "@susanbdev/contracts/openapi",
+      "@susanbdev/contracts/validator",
+      "@susanbdev/contracts/reference-validators"
     ],
     buildTimeEntrypoints: [
-      "@vespoli/contracts/codegen",
-      "@vespoli/contracts/conformance"
+      "@susanbdev/contracts/codegen",
+      "@susanbdev/contracts/conformance"
     ],
     referenceContract: {
       title: REFERENCE_API_CONTRACT.info.title,
@@ -661,16 +663,16 @@ function buildDataDist(): void {
 
   const dtManifest = {
     schemaVersion: 1,
-    package: "@vespoli/data",
-    version: "1.0.0",
+    package: "@susanbdev/data",
+    version: readPackageVersion("data"),
     ssrSafe: true,
     coreCoupling: false,
     telemetry: false,
     subpaths: [
-      "@vespoli/data",
-      "@vespoli/data/client",
-      "@vespoli/data/query",
-      "@vespoli/data/ssr"
+      "@susanbdev/data",
+      "@susanbdev/data/client",
+      "@susanbdev/data/query",
+      "@susanbdev/data/ssr"
     ],
     capabilities: [
       "AbortSignal + deterministic timeout propagation",

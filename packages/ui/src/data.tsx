@@ -1,5 +1,5 @@
 import type { ComponentPropsWithRef, JSX, ReactNode } from "react";
-import { styled, css, t } from "@vespoli/styled";
+import { styled, css, t } from "@susanbdev/styled";
 
 export const Properties = styled.dl`
   margin: 0;

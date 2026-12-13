@@ -740,8 +740,8 @@ fn resolve_import_path(
     }
 
     let (normalized, from_pkg_root) = if let Some(rest) = target
-        .strip_prefix("vespoli-ui/scss/")
-        .or_else(|| target.strip_prefix("vespoli-ui/scss"))
+        .strip_prefix("@susanbdev/ui/scss/")
+        .or_else(|| target.strip_prefix("@susanbdev/ui/scss"))
     {
         (if rest.is_empty() { "index" } else { rest }, true)
     } else {
