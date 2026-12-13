@@ -98,6 +98,9 @@ or `state/v0.1.1-rc.1`, and mark RCs as prereleases. Use an authorized
 maintainer account. Events created with the workflow token can suppress
 downstream runs. Both authorization passes verify the existing organization
 rule 27139927 still blocks updates and deletion for all tags without bypass.
+When a read-only token cannot see bypass actors, the workflow accepts only
+the rule revision last updated at 2026-11-12T17:29:44.372Z, verified with an
+empty bypass list. A policy change requires rechecking that evidence.
 
 The published event alone selects a product. The workflow checks the
 live release, tag target, source signature, protected history, exact CI,

@@ -38,7 +38,11 @@ export async function verifyTag(options, { cwd = process.cwd(), read = readGitHu
     policy.target === "tag" && policy.enforcement === "active" &&
     Array.isArray(refs?.include) && refs.include.includes("~ALL") &&
     Array.isArray(refs.exclude) && refs.exclude.length === 0 &&
-    Array.isArray(policy.bypass_actors) && policy.bypass_actors.length === 0 &&
+    // GitHub may omit bypass actors for read-only tokens. Only the exact revision
+    // checked with a visible empty list can stand in for that omitted field.
+    (Object.hasOwn(policy, "bypass_actors")
+      ? Array.isArray(policy.bypass_actors) && policy.bypass_actors.length === 0
+      : Date.parse(policy.updated_at) === Date.parse("2026-11-12T17:29:44.372Z")) &&
     Array.isArray(policy.rules) && ["update", "deletion"].every((type) => policy.rules.some((rule) => rule.type === type)),
     "Expected the existing organization protection against moving or deleting tags");
   const remoteTag = await read(`${path}/git/ref/tags/${tag}`);

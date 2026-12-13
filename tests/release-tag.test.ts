@@ -73,6 +73,13 @@ test("release tag requires a verified commit, protected main history and exact C
     await assert.rejects(verify({ version: "0.1.1-rc.0" }, new Map()), /X.Y.Z-rc.N/);
   });
   await context.test("requires the active inherited rule on every release authorization", async () => {
+    const { bypass_actors, ...visible } = policy;
+    const snapshot = { ...visible, updated_at: "2026-11-12T11:29:44.372-06:00" };
+    assert.equal((await verify({ tagObject }, change(policyPath, snapshot))).commit, commit);
+    await assert.rejects(verify({}, change(policyPath, { ...snapshot, bypass_actors: [{}] })), /organization protection/);
+    await assert.rejects(verify({}, change(policyPath, { ...snapshot, updated_at: "2026-11-12T17:29:44.373Z" })),
+      /organization protection/);
+    await assert.rejects(verify({}, change(policyPath, visible)), /organization protection/);
     for (const changeToRule of [
       { enforcement: "evaluate" }, { target: "branch" }, { bypass_actors: [{}] }, { bypass_actors: undefined },
       { rules: [{ type: "update" }] }, { rules: [{ type: "deletion" }] },
