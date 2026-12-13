@@ -1,4 +1,4 @@
-import { THEME_PRESETS, fontFace, media, type ThemePreset } from "@vespoli/styled";
+import { THEME_PRESETS, fontFace, media, type ThemePreset } from "../../styled/src/index.ts";
 
 export interface HostedVariableFontSpec {
   readonly family: string;
@@ -124,6 +124,8 @@ export function findThemePreset(id: string): ThemePreset {
 
 export function emitDocumentationCss(): string {
   return `
+/* Static docs use ordinary document navigation. Component motion is independent. */
+@view-transition { navigation: none; }
 .docs-shell { grid-template-columns: minmax(0, 1fr); }
 .docs-header { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; padding-block: 1rem; }
 .docs-header nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
