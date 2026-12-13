@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
+import esbuild from "esbuild";
 import { checkedPath } from "./io.mjs";
 
 export const snapshotRevision = "621deeff1f827636ccae0a2be6a75c0ae4a78bd8";
@@ -31,21 +32,21 @@ export function identifySource(directory) {
     GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_NO_REPLACE_OBJECTS: "1", GIT_OPTIONAL_LOCKS: "0"
   });
-  const git = (...args) => execFileSync("git", ["-C", directory, "-c", "core.fsmonitor=false", ...args], {
+  const runGit = (...args) => execFileSync("git", ["-C", directory, "-c", "core.fsmonitor=false", ...args], {
     encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env
   });
   let revision = null;
   try {
-    if (git("rev-parse", "--show-toplevel").trim() !== realpathSync(directory)) return { revision, clean: false };
-    const head = git("rev-parse", "--verify", "HEAD").trim();
+    if (runGit("rev-parse", "--show-toplevel").trim() !== realpathSync(directory)) return { revision, clean: false };
+    const head = runGit("rev-parse", "--verify", "HEAD").trim();
     if (!exactRevision.test(head)) return { revision, clean: false };
     revision = head;
-    git("diff-index", "--cached", "--quiet", revision, "--");
+    runGit("diff-index", "--cached", "--quiet", revision, "--");
     const generated = generatedPaths.map((pattern) => `--exclude=${pattern}`);
-    if (git("ls-files", "--others", "-z", ...generated)) return { revision, clean: false };
+    if (runGit("ls-files", "--others", "-z", ...generated)) return { revision, clean: false };
 
     // Read the committed bytes directly, including files marked assume-unchanged.
-    const records = git("ls-tree", "-rz", revision).split("\0").filter(Boolean);
+    const records = runGit("ls-tree", "-rz", revision).split("\0").filter(Boolean);
     const clean = records.every((record) => {
       const entry = /^100(?:644|755) blob ([0-9a-f]{40})\t(.+)$/s.exec(record);
       if (!entry) return false;
@@ -69,12 +70,58 @@ export function measureBuild(directory) {
     return {
       label, path, raw: data.byteLength, gzip: gzipSync(data, { level: 9 }).byteLength,
       brotli: brotliCompressSync(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).byteLength,
-      sha256: digest(data)
+      sha256: computeDigest(data)
     };
   });
 }
 
-function digest(value) {
+function measureStateBundles(directory) {
+  const measureBundleEntry = (relPath) => {
+    const abs = checkedPath(directory, relPath, "file");
+    const built = esbuild.buildSync({
+      entryPoints: [abs],
+      bundle: true,
+      minify: true,
+      format: "esm",
+      target: ["es2022"],
+      external: ["react"],
+      write: false
+    });
+    const bytes = built.outputFiles[0].contents;
+    return {
+      rawBytes: bytes.byteLength,
+      gzipBytes: gzipSync(bytes, { level: 9 }).byteLength
+    };
+  };
+  return {
+    core: measureBundleEntry("packages/state/src/index.ts"),
+    records: measureBundleEntry("packages/state/src/records.ts")
+  };
+}
+
+function measureSelectAsset(directory) {
+  const manifest = JSON.parse(readFileSync(checkedPath(directory, "dist/asset-manifest.json", "file"), "utf8"));
+  const byPath = new Map(manifest.assets.map((entry) => [entry.path, entry]));
+  const css = byPath.get("css/Select.css");
+  const js = byPath.get("esm/controls/Select.js");
+  assert.ok(css && js, "Select standalone CSS and JS assets must exist in dist/asset-manifest.json.");
+  return {
+    cssGzipBytes: css.gzipBytes,
+    jsGzipBytes: js.gzipBytes,
+    totalGzipBytes: css.gzipBytes + js.gzipBytes
+  };
+}
+
+function readSiteMeta(directory) {
+  const pkg = JSON.parse(readFileSync(checkedPath(directory, "package.json", "file"), "utf8"));
+  const manifest = JSON.parse(readFileSync(checkedPath(directory, "dist/manifest.json", "file"), "utf8"));
+  return {
+    versionLabel: `v${pkg.version || "1.0.0"}`,
+    componentCount: Array.isArray(manifest.components) ? manifest.components.length : 104
+  };
+}
+
+function computeDigest(value) {
   return createHash("sha256").update(value).digest("hex");
 }
 
@@ -85,15 +132,15 @@ export function fingerprintBuild(directory) {
   for (const { path, sha256 } of assets) {
     for (const output of ["dist", "packages/ui/dist"]) {
       const bytes = readFileSync(checkedPath(directory, `${output}/${path}`, "file"));
-      assert.equal(digest(bytes), sha256, `Asset digest: ${output}/${path}`);
+      assert.equal(computeDigest(bytes), sha256, `Asset digest: ${output}/${path}`);
     }
   }
-  return digest(JSON.stringify([digest(manifest), ...measureBuild(directory).map((asset) => asset.sha256)]));
+  return computeDigest(JSON.stringify([computeDigest(manifest), ...measureBuild(directory).map((asset) => asset.sha256)]));
 }
 
-const validText = (value, limit) =>
+const isValidText = (value, limit) =>
   typeof value === "string" && value.length > 0 && value.length <= limit && !/[\x00-\x1f\x7f]/.test(value);
-const validCount = (value) => Number.isSafeInteger(value) && value >= 0;
+const isValidCount = (value) => Number.isSafeInteger(value) && value >= 0;
 const sizeKeys = [
   "jsMinBytes", "jsGzipBytes", "jsBrotliBytes", "cssMinBytes", "cssGzipBytes", "cssBrotliBytes",
   "totalGzipBytes", "runtimeStyleEngineGzipBytes"
@@ -102,10 +149,10 @@ const timingKeys = ["ssrRender200Rows", "domMount100Rows", "domSingleRowUpdate"]
 
 export function validateCompetitive(report, reference = readSeed("competitive.json")) {
   assert.ok(report?.schemaVersion === 1 && Array.isArray(report.competitors));
-  assert.ok(validText(report.timestamp, 24) && Number.isFinite(Date.parse(report.timestamp)));
+  assert.ok(isValidText(report.timestamp, 24) && Number.isFinite(Date.parse(report.timestamp)));
   assert.equal(new Date(report.timestamp).toISOString(), report.timestamp);
   for (const key of ["nodeVersion", "reactVersion", "bundler", "cpuModel"]) {
-    assert.ok(validText(report.environment?.[key], 128), `Invalid benchmark environment: ${key}`);
+    assert.ok(isValidText(report.environment?.[key], 128), `Invalid benchmark environment: ${key}`);
   }
   assert.equal(report.methodology?.reactExternalized, true);
   assert.equal(report.competitors.length, reference.competitors.length);
@@ -113,14 +160,14 @@ export function validateCompetitive(report, reference = readSeed("competitive.js
   for (const [index, row] of report.competitors.entries()) {
     const expected = reference.competitors[index];
     for (const key of ["id", "category", "workloadParity", "cssScope"]) assert.equal(row?.[key], expected[key]);
-    assert.ok(validText(row.version, 32) && validText(row.workloadDisclosure, 512), `Invalid benchmark labels: ${row.id}`);
+    assert.ok(isValidText(row.version, 32) && isValidText(row.workloadDisclosure, 512), `Invalid benchmark labels: ${row.id}`);
     for (const fixture of [row.singleButton, row.multiSurface]) {
-      for (const key of sizeKeys) assert.ok(validCount(fixture?.[key]), `${row.id}: ${key}`);
+      for (const key of sizeKeys) assert.ok(isValidCount(fixture?.[key]), `${row.id}: ${key}`);
       assert.equal(fixture.totalGzipBytes, fixture.jsGzipBytes + fixture.cssGzipBytes);
-      assert.ok(validCount(fixture.jsBrotliBytes + fixture.cssBrotliBytes));
+      assert.ok(isValidCount(fixture.jsBrotliBytes + fixture.cssBrotliBytes));
     }
     assert.equal(Object.hasOwn(row, "fullAggregateCssGzipBytes"), Object.hasOwn(expected, "fullAggregateCssGzipBytes"));
-    if (Object.hasOwn(expected, "fullAggregateCssGzipBytes")) assert.ok(validCount(row.fullAggregateCssGzipBytes));
+    if (Object.hasOwn(expected, "fullAggregateCssGzipBytes")) assert.ok(isValidCount(row.fullAggregateCssGzipBytes));
     for (const key of timingKeys) {
       assert.equal(Object.hasOwn(row, key), Object.hasOwn(expected, key), `${row.id}: ${key}`);
       if (!Object.hasOwn(expected, key)) continue;
@@ -133,7 +180,7 @@ export function validateCompetitive(report, reference = readSeed("competitive.js
     }
   }
   if (report !== reference) {
-    assert.ok(validText(report.chromium, 64));
+    assert.ok(isValidText(report.chromium, 64));
     assert.deepEqual(report.browserTrials?.map(row => row.id), ["vespoli-ui", "raw-html-css", "mui", "antd"]);
     for (const row of report.browserTrials) {
       assert.equal(row.samples, 20);
@@ -154,7 +201,7 @@ function readSeed(name) {
   assert.ok(Object.hasOwn(evidenceHashes, name), `Missing evidence digest: ${name}`);
   const directory = fileURLToPath(new URL("./", import.meta.url));
   const bytes = readFileSync(checkedPath(directory, `evidence/${name}`, "file"));
-  assert.equal(digest(bytes), evidenceHashes[name], `Evidence digest: ${name}`);
+  assert.equal(computeDigest(bytes), evidenceHashes[name], `Evidence digest: ${name}`);
   return JSON.parse(bytes);
 }
 
@@ -171,6 +218,9 @@ export function loadBenchmarks(directory, liveRun) {
   const fresh = liveRun !== undefined;
   return {
     qualification, checkout, build: measureBuild(directory), fresh, consumer: liveRun?.consumer, buildTiming: liveRun?.buildTiming,
+    stateBundles: measureStateBundles(directory),
+    selectAsset: measureSelectAsset(directory),
+    siteMeta: readSiteMeta(directory),
     competitive: validateCompetitive(fresh ? liveRun.report : reference, reference),
     revision: fresh ? checkout.revision : snapshotRevision,
     framework: readSeed("frameworks.json"), relative: readSeed("pr-7.json"),

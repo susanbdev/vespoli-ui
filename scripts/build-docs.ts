@@ -77,11 +77,40 @@ function typecheckDocsAndExamples(): void {
   }
 }
 
-function stageApprovedFonts(): HostedVariableFontSpec[] {
+function emitOrVerifyOutput(
+  relPath: string,
+  content: string | Uint8Array,
+  checkOnly: boolean,
+  normalize?: (text: string) => string
+): void {
+  if (!checkOnly) {
+    writeOutput(REPO_ROOT, relPath, content);
+    return;
+  }
+  const target = checkedPath(REPO_ROOT, relPath, "file");
+  if (normalize && typeof content === "string") {
+    const actualText = fs.readFileSync(target, "utf8");
+    if (normalize(actualText) !== normalize(content)) {
+      throw new Error(`Documentation site drift detected: ${relPath} -- run npm run docs:build`);
+    }
+    return;
+  }
+  const expected = typeof content === "string" ? Buffer.from(content, "utf8") : Buffer.from(content);
+  const actual = fs.readFileSync(target);
+  if (Buffer.compare(actual, expected) !== 0) {
+    throw new Error(`Documentation site drift detected: ${relPath} -- run npm run docs:build`);
+  }
+}
+
+function normalizeShowcaseTimestamps(html: string): string {
+  return html.replace(/"(dehydratedAt|dataUpdatedAt)":\d+/g, '"$1":0');
+}
+
+function stageApprovedFonts(checkOnly: boolean): HostedVariableFontSpec[] {
   // Copy core glyph font so ./fonts/vui-glyphs.woff2 resolves inside site
   const glyphSrc = checkedPath(REPO_ROOT, "dist/fonts/vui-glyphs.woff2", "file", true);
   if (fs.existsSync(glyphSrc)) {
-    writeOutput(REPO_ROOT, "packages/docs/dist/site/fonts/vui-glyphs.woff2", fs.readFileSync(glyphSrc));
+    emitOrVerifyOutput("packages/docs/dist/site/fonts/vui-glyphs.woff2", fs.readFileSync(glyphSrc), checkOnly);
   }
 
   const candidates: ReadonlyArray<{
@@ -111,7 +140,7 @@ function stageApprovedFonts(): HostedVariableFontSpec[] {
     const resolvedPath = requireFromHere.resolve(item.specifier);
     const buf = fs.readFileSync(resolvedPath);
     validateWoff2Binary(buf);
-    writeOutput(REPO_ROOT, `packages/docs/dist/site/fonts/${item.fileName}`, buf);
+    emitOrVerifyOutput(`packages/docs/dist/site/fonts/${item.fileName}`, buf, checkOnly);
     hosted.push({
       family: item.family,
       fileName: item.fileName,
@@ -124,12 +153,13 @@ function stageApprovedFonts(): HostedVariableFontSpec[] {
 }
 
 async function buildShowcaseSite(
-  hostedFonts: readonly HostedVariableFontSpec[]
+  hostedFonts: readonly HostedVariableFontSpec[],
+  checkOnly: boolean
 ): Promise<{ clientJsBytes: number; edgeWorkerBytes: number; stylesCssBytes: number }> {
   const baseCss = fs.readFileSync(checkedPath(REPO_ROOT, "dist/styles.css", "file"), "utf8");
   const themeCss = emitShowcaseThemeCss(hostedFonts);
   const fullCss = `${baseCss}\n${themeCss}\n${emitDocumentationCss()}`;
-  writeOutput(REPO_ROOT, "packages/docs/dist/site/styles.css", fullCss);
+  emitOrVerifyOutput("packages/docs/dist/site/styles.css", fullCss, checkOnly);
 
   // Comparison builds share a read-only dependency install. Resolve first-party
   // exports against the revision being built, even across workspace renames.
@@ -183,13 +213,17 @@ async function buildShowcaseSite(
     jsx: "automatic"
   });
 
-  for (const name of ["canvas.mjs", "canvas-worker.mjs"]) {
-    const canvas = await esbuild.build({
+  for (const [srcName, outName] of [
+    ["canvas.mjs", "canvas.mjs"],
+    ["canvas-worker.mjs", "canvas-worker.mjs"],
+    ["playground.mjs", "cookbook-playground.mjs"]
+  ]) {
+    const built = await esbuild.build({
       alias,
-      entryPoints: [path.join(DOCS_SRC, "site", name)],
+      entryPoints: [path.join(DOCS_SRC, "site", srcName)],
       write: false, bundle: true, minify: true, target: ["es2022"], format: "esm", platform: "browser"
     });
-    writeOutput(REPO_ROOT, "packages/docs/dist/site/" + name, canvas.outputFiles[0].contents);
+    emitOrVerifyOutput("packages/docs/dist/site/" + outName, built.outputFiles[0].contents, checkOnly);
   }
 
   // Bundle executable examples for runtime semantic HTML verification
@@ -226,10 +260,10 @@ async function buildShowcaseSite(
   } finally {
     fs.rmSync(renderDir, { recursive: true, force: true });
   }
-  writeOutput(REPO_ROOT, "packages/docs/dist/site/showcase-client.js", clientBytes);
-  writeOutput(REPO_ROOT, "packages/docs/dist/site/edge-worker.js", workerBytes);
-  writeOutput(REPO_ROOT, "packages/docs/dist/examples-bundle.js", examplesBytes);
-  writeOutput(REPO_ROOT, "packages/docs/dist/site/index.html", html);
+  emitOrVerifyOutput("packages/docs/dist/site/showcase-client.js", clientBytes, checkOnly);
+  emitOrVerifyOutput("packages/docs/dist/site/edge-worker.js", workerBytes, checkOnly);
+  emitOrVerifyOutput("packages/docs/dist/examples-bundle.js", examplesBytes, checkOnly);
+  emitOrVerifyOutput("packages/docs/dist/site/index.html", html, checkOnly, normalizeShowcaseTimestamps);
 
   return {
     clientJsBytes: clientBytes.byteLength,
@@ -263,17 +297,14 @@ export async function buildDocs(
       componentCount: number;
       generatedFiles: string[];
     };
-    const refreshed = generateAllDocumentation(REPO_ROOT, exampleIds);
+    const refreshed = generateAllDocumentation(REPO_ROOT, exampleIds, { checkOnly: true });
     if (previous.sourceDigest !== refreshed.sourceDigest) {
       throw new Error(
         `Documentation source digest drift detected (${previous.sourceDigest} != ${refreshed.sourceDigest})`
       );
     }
-    for (const rel of refreshed.generatedFiles) {
-      if (!fs.existsSync(path.join(DOCS_DIST, rel))) {
-        throw new Error(`Missing generated documentation file: ${rel}`);
-      }
-    }
+    const hostedFonts = stageApprovedFonts(true);
+    await buildShowcaseSite(hostedFonts, true);
     writeBenchmarks(REPO_ROOT, true, liveRun);
     console.log(
       `[docs:check] PASS | components=${refreshed.componentCount} | examples=${refreshed.exampleCount} | digest=${refreshed.sourceDigest.slice(0, 19)}`
@@ -282,8 +313,8 @@ export async function buildDocs(
   }
 
   const summary = generateAllDocumentation(REPO_ROOT, exampleIds);
-  const hostedFonts = stageApprovedFonts();
-  const siteStats = await buildShowcaseSite(hostedFonts);
+  const hostedFonts = stageApprovedFonts(false);
+  const siteStats = await buildShowcaseSite(hostedFonts, false);
   writeBenchmarks(REPO_ROOT, false, liveRun);
 
   console.log(

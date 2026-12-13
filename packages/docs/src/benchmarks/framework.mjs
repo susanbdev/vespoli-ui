@@ -14,7 +14,7 @@ export function FrameworkComparison({ framework }) {
   const entries = framework.implementations.slice().sort((a, b) => {
     const first = a[3][0]?.[0] ?? Infinity;
     const second = b[3][0]?.[0] ?? Infinity;
-    return first - second || a[0].localeCompare(b[0]);
+    return first - second || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
   });
   const featured = entries.filter((row) => row[2] !== null).length;
   return h(Card, { id: "frameworks" }, h(Stack, { gap: 3 },

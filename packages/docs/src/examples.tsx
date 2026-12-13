@@ -408,6 +408,223 @@ export function TelemetryCanvasExample() {
   );
 }
 
+export function ReactiveStoreDemo() {
+  return (
+    <Card>
+      <Stack gap={3}>
+        <Toolbar>
+          <Badge tone="success">@susanbdev/state</Badge>
+          <Badge tone="accent">1,776 B gzip</Badge>
+          <Badge tone="neutral">Selective slice notify</Badge>
+        </Toolbar>
+        <Heading level={3} size="md">Fine-grained store slices</Heading>
+        <Paragraph>
+          Mutating region triggers only the region selector via Object.is equality while sibling KPI tiles keep zero re-renders.
+        </Paragraph>
+        <Table aria-label="Reactive store slices">
+          <TableHead>
+            <TableRow>
+              <HeaderCell scope="col">Slice</HeaderCell>
+              <HeaderCell scope="col">Value</HeaderCell>
+              <HeaderCell scope="col">Commits</HeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            <TableRow selected>
+              <HeaderCell scope="row">region</HeaderCell>
+              <TableCell>wnam-primary</TableCell>
+              <TableCell align="right">1</TableCell>
+            </TableRow>
+            <TableRow>
+              <HeaderCell scope="row">healthyNodes</HeaderCell>
+              <TableCell>128</TableCell>
+              <TableCell align="right">0</TableCell>
+            </TableRow>
+            <TableRow>
+              <HeaderCell scope="row">cachedGetter.ratio</HeaderCell>
+              <TableCell>99.8%</TableCell>
+              <TableCell align="right">0</TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+        <Toolbar>
+          <Button type="button" variant="primary" compact>Dispatch promoteRegion()</Button>
+          <Button type="button" variant="secondary" compact>Reset store</Button>
+        </Toolbar>
+      </Stack>
+    </Card>
+  );
+}
+
+export function OptimisticUndoDemo() {
+  return (
+    <Card>
+      <Stack gap={3}>
+        <Toolbar>
+          <Badge tone="warn">Optimistic $patch</Badge>
+          <Badge tone="neutral">Undo depth: 3</Badge>
+        </Toolbar>
+        <Heading level={3} size="md">Transactional mutation log</Heading>
+        <Alert severity="info">
+          Synchronous $patch updates UI immediately while retaining frozen snapshots for instant rollback on server rejection.
+        </Alert>
+        <List divided>
+          <ListItem selected>v3 -- Promoted canary weight from 10% to 50%</ListItem>
+          <ListItem>v2 -- Enabled coalesced stream caching on edge</ListItem>
+          <ListItem>v1 -- Initialized scoped SSR store seed</ListItem>
+        </List>
+        <Toolbar>
+          <Button type="button" variant="primary" compact>Apply optimistic patch</Button>
+          <Button type="button" variant="quiet" compact>Undo snapshot</Button>
+        </Toolbar>
+      </Stack>
+    </Card>
+  );
+}
+
+export function RoutePrefetchDemo() {
+  return (
+    <Card>
+      <Stack gap={3}>
+        <Toolbar>
+          <Badge tone="success">@susanbdev/router</Badge>
+          <Badge tone="accent">FS Trie + Single-Flight Cache</Badge>
+        </Toolbar>
+        <Heading level={3} size="md">File-system route prefetch queue</Heading>
+        <Paragraph>
+          Hovering or focusing a route warms both the JSON loader and coalesced CSS/JS bundle with zero duplicate in-flight fetches.
+        </Paragraph>
+        <Table aria-label="Prefetched FS routes">
+          <TableHead>
+            <TableRow>
+              <HeaderCell scope="col">File Convention</HeaderCell>
+              <HeaderCell scope="col">URL</HeaderCell>
+              <HeaderCell scope="col">Cache</HeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            <TableRow selected>
+              <HeaderCell scope="row">routes/deployments/[id].tsx</HeaderCell>
+              <TableCell>/deployments/rel-409</TableCell>
+              <TableCell>HIT (1 req)</TableCell>
+            </TableRow>
+            <TableRow>
+              <HeaderCell scope="row">routes/(ops)/audit.tsx</HeaderCell>
+              <TableCell>/audit</TableCell>
+              <TableCell>WARM (intent)</TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+        <Toolbar>
+          <Button type="button" variant="primary" compact>Prefetch /deployments/rel-409</Button>
+          <Button type="button" variant="secondary" compact>Invalidate cache</Button>
+        </Toolbar>
+      </Stack>
+    </Card>
+  );
+}
+
+export function TransitionHooksDemo() {
+  return (
+    <Card>
+      <Stack gap={3}>
+        <Toolbar>
+          <Badge tone="success">onNavigateStart</Badge>
+          <Badge tone="accent">onTransitionStart</Badge>
+          <Badge tone="warn">onAnimationStart</Badge>
+        </Toolbar>
+        <Heading level={3} size="md">Deterministic view transition pipeline</Heading>
+        <Paragraph>
+          Navigation coordinates View Transitions and CSS animation hooks without spinner flashes, bypassing motion synchronously when prefers-reduced-motion is active.
+        </Paragraph>
+        <List ordered divided>
+          <ListItem selected>onNavigateStart -- validate guard &amp; mark start</ListItem>
+          <ListItem>onTransitionStart -- capture origin trigger aperture</ListItem>
+          <ListItem>onAnimationStart -- enter target route frame</ListItem>
+          <ListItem>onAnimationEnd -- release transient motion attributes</ListItem>
+          <ListItem>onTransitionEnd -- finalize top-layer paint</ListItem>
+          <ListItem>onNavigateEnd -- focus main landmark &amp; record metric</ListItem>
+        </List>
+        <Toolbar>
+          <Button type="button" variant="primary" compact>Trigger route transition</Button>
+          <Button type="button" variant="quiet" compact>Simulate reduced motion</Button>
+        </Toolbar>
+      </Stack>
+    </Card>
+  );
+}
+
+export function ScssInspectorDemo() {
+  // Editable build-time template inspected by the 1.3s debounced playground:
+  // styled.button`padding: 8px 14px; border-radius: var(--vui-radius-md);`
+  return (
+    <Card>
+      <Stack gap={3}>
+        <Toolbar>
+          <Badge tone="success">@susanbdev/compiler</Badge>
+          <Badge tone="accent">0 ms runtime CSS</Badge>
+          <Badge tone="neutral">vui-compile (Rust)</Badge>
+        </Toolbar>
+        <Heading level={3} size="md">Build-time CSS-in-JS to SCSS decomposition</Heading>
+        <Paragraph>
+          Colocated styled templates erase completely at build time into modular !default SCSS partials and @layer rules.
+        </Paragraph>
+        <CodeBlock>
+          <code>{`$vui-button-radius: var(--vui-radius-md) !default;\n@layer vui.components {\n  .vui-button { border-radius: $vui-button-radius; }\n  .vui-button--variant-primary { background: var(--vui-color-primary); }\n}`}</code>
+        </CodeBlock>
+        <Alert severity="info">
+          Static audit passed: 0 runtime style bytes, 0 inline styles, 0 SVG nodes.
+        </Alert>
+        <Toolbar>
+          <Button type="button" variant="primary" compact>Run static extraction check</Button>
+        </Toolbar>
+      </Stack>
+    </Card>
+  );
+}
+
+export function StreamCoalesceDemo() {
+  return (
+    <Card>
+      <Stack gap={3}>
+        <Toolbar>
+          <Badge tone="success">1 HTTP Cache Hit</Badge>
+          <Badge tone="accent">Coalesced Super-Bundle</Badge>
+        </Toolbar>
+        <Heading level={3} size="md">Streamed chunk coalescing waterfall</Heading>
+        <Paragraph>
+          Instead of chaining 10 separate CSS and JS chunk fetches on navigation, @susanbdev/compiler models coalescing streamed route chunks into one cacheable payload.
+        </Paragraph>
+        <Table aria-label="Coalesced bundle comparison">
+          <TableHead>
+            <TableRow>
+              <HeaderCell scope="col">Pipeline</HeaderCell>
+              <HeaderCell scope="col">Requests</HeaderCell>
+              <HeaderCell scope="col">Hydration</HeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            <TableRow selected>
+              <HeaderCell scope="row">Vespoli Coalesced Stream</HeaderCell>
+              <TableCell>1 super-bundle</TableCell>
+              <TableCell>Instant cache hit</TableCell>
+            </TableRow>
+            <TableRow>
+              <HeaderCell scope="row">Split ESM + Runtime CSS-in-JS</HeaderCell>
+              <TableCell>11 sequential chunks</TableCell>
+              <TableCell>Waterfall + inject</TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+        <Progress value={100} max={100} tone="success" aria-label="Coalesced super-bundle cache readiness" />
+        <Toolbar>
+          <Button type="button" variant="primary" compact>Simulate warm cache hit</Button>
+        </Toolbar>
+      </Stack>
+    </Card>
+  );
+}
+
 export interface ExampleDescriptor {
   readonly id: string;
   readonly title: string;
@@ -463,5 +680,42 @@ export const EXAMPLE_REGISTRY: readonly ExampleDescriptor[] = [
     title: "OffscreenCanvas Telemetry",
     category: "data",
     render: () => <TelemetryCanvasExample />
+  },
+  {
+    id: "state-reactive-store",
+    title: "Pinia-Style Reactive Store with Fine-Grained Selectors",
+    category: "state",
+    render: () => <ReactiveStoreDemo />
+  },
+  {
+    id: "state-optimistic-undo",
+    title: "Optimistic Async Mutations and Undo Stack",
+    category: "state",
+    render: () => <OptimisticUndoDemo />
+  },
+  {
+    id: "router-fs-prefetch",
+    title: "FS Route Preloading and Asset Fetch Cache",
+    category: "router",
+    render: () => <RoutePrefetchDemo />
+  },
+  {
+    id: "router-transition-hooks",
+    title: "Animated Route Transitions with Lifecycle Hooks",
+    category: "router",
+    render: () => <TransitionHooksDemo />
+  },
+  {
+    id: "compiler-scss-inspector",
+    title: "Zero-Runtime CSS-in-JS to SCSS Decomposition Inspector",
+    category: "compiler",
+    render: () => <ScssInspectorDemo />
+  },
+  {
+    id: "compiler-stream-coalescing",
+    title: "Streamed Chunk Coalescing and Single-Cache-Hit Waterfall",
+    category: "compiler",
+    render: () => <StreamCoalesceDemo />
   }
 ] as const;
+

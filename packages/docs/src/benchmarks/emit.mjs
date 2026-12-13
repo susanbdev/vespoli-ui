@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { checkedPath, writeOutput } from "./io.mjs";
-import { renderBenchmarks } from "./page.mjs";
+import { renderBenchmarks, renderRaceLaneDocument } from "./page.mjs";
 import { loadBenchmarks } from "./report.mjs";
 
 export function writeBenchmarks(repository, checkOnly, liveRun) {
+  const evidence = loadBenchmarks(repository, liveRun);
   const files = [
-    ["index.html", renderBenchmarks(loadBenchmarks(repository, liveRun))]
+    ["index.html", renderBenchmarks(evidence)],
+    ["race-lane.html", renderRaceLaneDocument()],
+    ["evidence.json", JSON.stringify(evidence, null, 2) + "\n"]
   ];
-  for (const name of ["controls.mjs", "evidence/qualification.json"]) {
+  for (const name of ["controls.mjs", "race-lane.js", "evidence/qualification.json"]) {
     const source = checkedPath(repository, `packages/docs/src/benchmarks/${name}`, "file");
     files.push([name.split("/").at(-1), readFileSync(source, "utf8")]);
   }

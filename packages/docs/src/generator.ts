@@ -353,7 +353,7 @@ function renderComponentMarkdown(record: AgentComponentRecord): string {
     lines.push("| Prop | Type | Required |", "| :--- | :--- | :--- |");
     for (const p of record.props) {
       lines.push(
-        `| \`${p.name}\` | \`${p.type.replace(/\|/g, "\\|")}\` | \`${String(p.required)}\` |`
+        `| \`${p.name}\` | \`${p.type.replace(/\\/g, "\\\\").replace(/\|/g, "\\|")}\` | \`${String(p.required)}\` |`
       );
     }
     lines.push(
@@ -401,21 +401,41 @@ function renderComponentMarkdown(record: AgentComponentRecord): string {
   return lines.join("\n");
 }
 
+function collectSourceFiles(dir: string, exts: readonly string[]): string[] {
+  if (!fs.existsSync(dir)) return [];
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectSourceFiles(full, exts));
+    } else if (entry.isFile() && exts.some((ext) => entry.name.endsWith(ext))) {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
 function computeSourceInputsDigest(repoRoot: string): string {
   const roots = [
     path.join(repoRoot, "packages", "ui", "src"),
     path.join(repoRoot, "packages", "styled", "src"),
     path.join(repoRoot, "packages", "lifecycle", "src"),
     path.join(repoRoot, "packages", "data", "src"),
-    path.join(repoRoot, "packages", "contracts", "src")
+    path.join(repoRoot, "packages", "contracts", "src"),
+    path.join(repoRoot, "packages", "state", "src"),
+    path.join(repoRoot, "packages", "docs", "src")
   ];
+  const exts = [".ts", ".tsx", ".mjs", ".js"];
   const chunks: string[] = [];
   for (const dir of roots) {
-    if (!fs.existsSync(dir)) continue;
-    for (const file of fs.readdirSync(dir).sort()) {
-      if (!file.endsWith(".ts") && !file.endsWith(".tsx")) continue;
-      const abs = path.join(dir, file);
+    for (const abs of collectSourceFiles(dir, exts)) {
       const rel = path.relative(repoRoot, abs).replace(/\\/g, "/");
+      chunks.push(`${rel}:${sha256Hex(fs.readFileSync(abs, "utf8"))}`);
+    }
+  }
+  for (const rel of ["dist/styles.css", "dist/asset-manifest.json", "dist/manifest.json"]) {
+    const abs = path.join(repoRoot, rel);
+    if (fs.existsSync(abs)) {
       chunks.push(`${rel}:${sha256Hex(fs.readFileSync(abs, "utf8"))}`);
     }
   }
@@ -424,8 +444,10 @@ function computeSourceInputsDigest(repoRoot: string): string {
 
 export function generateAllDocumentation(
   repoRoot: string,
-  exampleNames: readonly string[]
+  exampleNames: readonly string[],
+  options: { readonly checkOnly?: boolean } = {}
 ): GeneratedDocsSummary {
+  const checkOnly = Boolean(options.checkOnly);
   const rootDist = path.join(repoRoot, "dist");
   const uiDist = path.join(repoRoot, "packages", "ui", "dist");
   const docsDist = path.join(repoRoot, "packages", "docs", "dist");
@@ -475,8 +497,25 @@ export function generateAllDocumentation(
   const docsManifestsDir = path.join(docsDist, "manifests");
   const docsRefDir = path.join(docsDist, "reference");
   const docsCompRefDir = path.join(docsRefDir, "components");
-  fs.mkdirSync(docsManifestsDir, { recursive: true });
-  fs.mkdirSync(docsCompRefDir, { recursive: true });
+  const emitOrVerify = (targetPath: string, expected: string): void => {
+    if (checkOnly) {
+      if (!fs.existsSync(targetPath)) {
+        throw new Error(`Missing generated documentation file: ${path.relative(repoRoot, targetPath)}`);
+      }
+      const actual = fs.readFileSync(targetPath, "utf8");
+      if (actual !== expected) {
+        throw new Error(`Documentation drift detected in ${path.relative(repoRoot, targetPath)} -- run npm run docs:build`);
+      }
+      return;
+    }
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    fs.writeFileSync(targetPath, expected, "utf8");
+  };
+
+  if (!checkOnly) {
+    fs.mkdirSync(docsManifestsDir, { recursive: true });
+    fs.mkdirSync(docsCompRefDir, { recursive: true });
+  }
 
   const generatedFiles: string[] = [];
   const records: AgentComponentRecord[] = [];
@@ -542,26 +581,17 @@ export function generateAllDocumentation(
     records.push(record);
     const serializedRecord = JSON.stringify(record, null, 2) + "\n";
 
-    // Write enriched per-component manifest across root dist, ui dist, and docs dist
+    // Write or verify enriched per-component manifest across root dist, ui dist, and docs dist
     for (const targetDir of [
       path.join(rootDist, "manifests"),
       path.join(uiDist, "manifests"),
       docsManifestsDir
     ]) {
-      fs.mkdirSync(targetDir, { recursive: true });
-      fs.writeFileSync(
-        path.join(targetDir, `${entry.name}.json`),
-        serializedRecord,
-        "utf8"
-      );
+      emitOrVerify(path.join(targetDir, `${entry.name}.json`), serializedRecord);
     }
 
     const mdRel = `reference/components/${entry.name}.md`;
-    fs.writeFileSync(
-      path.join(docsDist, mdRel),
-      renderComponentMarkdown(record),
-      "utf8"
-    );
+    emitOrVerify(path.join(docsDist, mdRel), renderComponentMarkdown(record));
     generatedFiles.push(mdRel);
   }
 
@@ -585,7 +615,7 @@ export function generateAllDocumentation(
       ""
     ])
   ].join("\n");
-  fs.writeFileSync(path.join(docsRefDir, "lifecycle.md"), lifecycleMd, "utf8");
+  emitOrVerify(path.join(docsRefDir, "lifecycle.md"), lifecycleMd);
   generatedFiles.push("reference/lifecycle.md");
 
   // Generate Data & Contracts Reference
@@ -601,7 +631,7 @@ export function generateAllDocumentation(
     ...dtManifest.capabilities.map((c) => `- ${c}`),
     ""
   ].join("\n");
-  fs.writeFileSync(path.join(docsRefDir, "data.md"), dataMd, "utf8");
+  emitOrVerify(path.join(docsRefDir, "data.md"), dataMd);
   generatedFiles.push("reference/data.md");
 
   const contractsMd = [
@@ -617,7 +647,7 @@ export function generateAllDocumentation(
     ),
     ""
   ].join("\n");
-  fs.writeFileSync(path.join(docsRefDir, "contracts.md"), contractsMd, "utf8");
+  emitOrVerify(path.join(docsRefDir, "contracts.md"), contractsMd);
   generatedFiles.push("reference/contracts.md");
 
   // Generate Tokens Reference
@@ -634,7 +664,7 @@ export function generateAllDocumentation(
     ),
     ""
   ].join("\n");
-  fs.writeFileSync(path.join(docsRefDir, "tokens.md"), tokensMd, "utf8");
+  emitOrVerify(path.join(docsRefDir, "tokens.md"), tokensMd);
   generatedFiles.push("reference/tokens.md");
 
   // Complete Index
@@ -661,7 +691,7 @@ export function generateAllDocumentation(
     ),
     ""
   ].join("\n");
-  fs.writeFileSync(path.join(docsRefDir, "INDEX.md"), indexMd, "utf8");
+  emitOrVerify(path.join(docsRefDir, "INDEX.md"), indexMd);
   generatedFiles.push("reference/INDEX.md");
 
   const summary: GeneratedDocsSummary = {
@@ -675,10 +705,9 @@ export function generateAllDocumentation(
     generatedFiles
   };
 
-  fs.writeFileSync(
+  emitOrVerify(
     path.join(docsDist, "docs-manifest.json"),
-    JSON.stringify(summary, null, 2) + "\n",
-    "utf8"
+    JSON.stringify(summary, null, 2) + "\n"
   );
 
   return summary;
