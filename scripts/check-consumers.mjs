@@ -121,12 +121,30 @@ import { createElement as h, version } from "react";
 import { renderToString } from "react-dom/server";
 import { Button } from "vespoli-ui";
 import Single from "vespoli-ui/Button";
-import { compileScssFile, compileScssInline, emitGlyphFont, loadStyleManifest } from "@vespoli/styled-compiler";
+import { compileScssFile, compileScssInline, createVitePlugin, createEsbuildPlugin, emitGlyphFont, loadStyleManifest } from "@vespoli/styled-compiler";
 import { readFileSync, writeFileSync } from "node:fs";
 import { generateStandaloneValidators } from "@vespoli/contracts/codegen";
 writeFileSync("sample.scss", ".external { color: blue; }");
 assert.match(compileScssFile("sample.scss", true, "."), /color:blue/);
 assert.deepEqual(emitGlyphFont("sample.woff2"), readFileSync("sample.woff2"));
+const filename = process.cwd() + "/boundary.tsx";
+for (const source of [
+  'import { Button } from "vespoli-ui"; export const Save = () => <Button/>;',
+  'import { styled } from "@vespoli/styled"; export const Save = styled.button\`color: red;\`;'
+]) {
+  const code = '/* client */ "use client"; ' + source;
+  writeFileSync(filename, code);
+  const vite = createVitePlugin().transform(code, filename);
+  let load;
+  createEsbuildPlugin().setup({
+    onResolve() {},
+    onLoad(options, callback) { if (!options.namespace) load = callback; }
+  });
+  for (const result of [vite.code, load({ path: filename }).contents]) {
+    assert.ok(result.includes("virtual:vui-layers.css"));
+    assert.ok(result.indexOf('"use client"') >= 0 && result.indexOf('"use client"') < result.indexOf("import "));
+  }
+}
 assert.equal(generateStandaloneValidators([{ type: "string", minLength: 2 }]).validatorKeys.length, 1);
 assert.equal(version.split(".")[0], "${react}");
 assert.equal(renderToString(h(Button, null, "Save")), renderToString(h(Single, null, "Save")));

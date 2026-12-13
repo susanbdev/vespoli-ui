@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { compileModule } from "./ast-pass.ts";
+import { compileModule, insertStyleImports } from "./ast-pass.ts";
 import { compileScssInline } from "./css-builder.ts";
 import type { ManifestDoc } from "./manifests.ts";
 import {
@@ -204,7 +204,7 @@ export function createEsbuildPlugin(
             )
           ];
           return {
-            contents: `${injectedLines.join("\n")}\n${source}`,
+            contents: insertStyleImports(source, injectedLines),
             loader: inferNativeEsbuildLoader(cleanPath),
             resolveDir
           };
@@ -261,9 +261,8 @@ export function createEsbuildPlugin(
           }
         }
 
-        const injectPrefix = cssEdges.length > 0 ? `${cssEdges.join("\n")}\n` : "";
         return {
-          contents: `${injectPrefix}${compiled.esmCode}`,
+          contents: insertStyleImports(compiled.esmCode, cssEdges),
           loader: "js",
           resolveDir
         };

@@ -39,8 +39,10 @@ export function Search() {
 ```
 
 For granular CSS, first load the foundations from `vespoli-ui/manifest.json`
-in order (reset, tokens, typography, grid, motion, utilities). Then load each
-component's `styles.cssDependencies`. Import `vespoli-ui/Button` for a single component.
+in order (reset, tokens, typography, grid, motion, utilities). Then load the
+selected component's `cssDependencies` from the manifest's `components` array.
+For example, `vespoli-ui/manifests/Button.json` also exposes this list under
+`styles.cssDependencies`. Import `vespoli-ui/Button` for a single component.
 The prebuilt CSS needs no Vespoli compiler. Keep event handlers, lifecycle
 hooks, dialogs and canvas workers behind a client boundary in server-component
 applications. The React 19 server export check covers static controls.

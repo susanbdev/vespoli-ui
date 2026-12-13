@@ -847,12 +847,7 @@ export function compileModule(
 
   const loweredTs = transformJsxToRuntimeCalls(rewritten, localTags);
   const strippedJs = stripTypeScriptTypes(loweredTs, { mode: "strip" });
-  const sourceFile = ts.createSourceFile("output.js", strippedJs, ts.ScriptTarget.Latest);
-  let end = 0;
-  for (const statement of sourceFile.statements) {
-    if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression)) break;
-    end = statement.end;
-  }
+  const end = readDirectiveEnd(strippedJs);
   const prologue = end ? strippedJs.slice(0, end).trim() + "\n" : "";
   const cleanedEsm = finalizeEsmImports(strippedJs.slice(end), prologue);
 
@@ -2300,6 +2295,23 @@ function findBalancedBrace(code: string, openBraceIdx: number): number {
     i += 1;
   }
   return -1;
+}
+
+function readDirectiveEnd(code: string): number {
+  const sourceFile = ts.createSourceFile("module.tsx", code, ts.ScriptTarget.Latest);
+  let end = 0;
+  for (const statement of sourceFile.statements) {
+    if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression)) break;
+    end = statement.end;
+  }
+  return end;
+}
+
+export function insertStyleImports(code: string, imports: readonly string[]): string {
+  if (imports.length === 0) return code;
+  const end = readDirectiveEnd(code);
+  const prologue = end ? code.slice(0, end) + "\n" : "";
+  return prologue + imports.join("\n") + "\n" + code.slice(end);
 }
 
 function finalizeEsmImports(jsCode: string, prologue: string): string {
