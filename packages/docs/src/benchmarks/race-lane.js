@@ -404,7 +404,7 @@
       port.close();
     }
 
-    const fallbackTimer = window.setTimeout(() => finishPaint(true), 600);
+    const fallbackTimer = window.setTimeout(() => finishPaint(true), 1500);
     requestAnimationFrame(() => {
       requestAnimationFrame(() => finishPaint(false));
     });

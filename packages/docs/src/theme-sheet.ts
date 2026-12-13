@@ -33,7 +33,7 @@ export function emitShowcaseThemeCss(
   if (hostedFonts.length > 0) {
     blocks.push(
       [
-        ":root {",
+        ':root, [data-theme="light"] {',
         '  --vui-font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;',
         '  --vui-font-display: "Fraunces Variable", Georgia, Cambria, serif;',
         "}"
@@ -143,7 +143,7 @@ html[data-theme="light"] body {
   min-height: 100vh;
   min-height: 100dvh;
   overflow-x: clip;
-  --docs-header-h: 60px;
+  --docs-header-h: 64px;
   --docs-canvas: #0b1410;
   --docs-surface: #13201a;
   --docs-raised: #1a2c24;
@@ -443,7 +443,7 @@ html[data-theme="light"] body {
   padding: 16px;
   min-width: 0;
 }
-@media (max-width: 879px) {
+@media (width < 880px) {
   .docs-header {
     position: static;
   }
@@ -572,9 +572,9 @@ html[data-theme="light"] body {
 }
 .docs-toc-inner {
   position: sticky;
-  top: 64px;
-  max-height: calc(100vh - 84px);
-  max-height: calc(100dvh - 84px);
+  top: var(--docs-header-h);
+  max-height: calc(100vh - var(--docs-header-h) - 20px);
+  max-height: calc(100dvh - var(--docs-header-h) - 20px);
   overflow-y: auto;
   padding: 16px 14px;
   border-left: 1px solid var(--docs-border);
@@ -626,14 +626,19 @@ html[data-theme="light"] body {
   .docs-sidebar {
     display: block;
     position: sticky;
-    top: 64px;
-    height: calc(100vh - 64px);
-    height: calc(100dvh - 64px);
+    top: var(--docs-header-h);
+    height: calc(100vh - var(--docs-header-h));
+    height: calc(100dvh - var(--docs-header-h));
     overflow-y: auto;
     background: transparent;
   }
   .docs-main {
     padding: 28px 32px 64px;
+  }
+}
+@media (min-width: 880px) and (max-width: 1120px) {
+  .docs-shell {
+    --docs-header-h: 108px;
   }
 }
 @media (min-width: 1200px) {
@@ -758,7 +763,7 @@ html[data-theme="light"] body {
 /* Step 2: Visual Component Directory (/docs/ui/ and /docs/components/) */
 .docs-filter-bar {
   position: sticky;
-  top: 64px;
+  top: var(--docs-header-h);
   z-index: 30;
   display: grid;
   gap: 10px;
@@ -769,7 +774,7 @@ html[data-theme="light"] body {
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
-@media (max-width: 879px) {
+@media (width < 880px) {
   .docs-filter-bar {
     position: static;
   }

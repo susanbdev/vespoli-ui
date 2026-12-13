@@ -71,7 +71,37 @@ function formatKebab(str) {
   return String(str).replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 }
 
-function buildKnobSpecs(record) {
+const DELEGATED_PREFIXES = new Map([
+  ["IconButton", new Map([["variant", "vui-button"], ["compact", "vui-button"]])],
+  ["AlertBanner", new Map([["severity", "vui-notice"]])],
+  ["ProofBadge", new Map([["tone", "vui-badge"]])]
+]);
+
+function resolveModifierClass(component, rootClass, propName, value, isBool, compiledClasses) {
+  let candidate = "";
+  if (component === "Row" && propName === "gutter") {
+    candidate = `vui-g-${value}`;
+  } else if (component === "Row" && propName === "rowGutter") {
+    candidate = `vui-gy-${value}`;
+  } else if (component === "Container" && propName === "fluid") {
+    if (value === "false") return null;
+    candidate = value === "true" ? "vui-container--fluid" : `vui-container--fluid-${formatKebab(value)}`;
+  } else if (component === "Form" && propName === "invalid") {
+    candidate = value === "true" ? "vui-forms__danger" : "";
+  } else {
+    const prefix = DELEGATED_PREFIXES.get(component)?.get(propName) || rootClass;
+    if (!prefix) return null;
+    candidate = isBool
+      ? (value === "true" ? `${prefix}--${formatKebab(propName)}` : "")
+      : `${prefix}--${formatKebab(propName)}-${formatKebab(value)}`;
+  }
+  if (!candidate) return null;
+  if (compiledClasses && !compiledClasses.has(candidate)) return null;
+  return candidate;
+}
+
+function buildKnobSpecs(record, compiledClasses) {
+  const component = record.component;
   const rootClass = record.styles?.rootClass ?? "";
   const variantByName = new Map((record.variants ?? []).map((v) => [v.name, v]));
   const specs = [];
@@ -89,8 +119,10 @@ function buildKnobSpecs(record) {
     const isBool = prop.type === "boolean" || prop.type === "true | false" || (literalValues.length === 2 && literalValues.includes("true") && literalValues.includes("false"));
 
     if (isBool) {
-      const candidateCls = rootClass ? `${rootClass}--${formatKebab(cleanName)}` : "";
-      const classMap = hasModifiers && candidateCls ? { true: candidateCls } : {};
+      const resolved = hasModifiers
+        ? resolveModifierClass(component, rootClass, cleanName, "true", true, compiledClasses)
+        : null;
+      const classMap = resolved ? { true: resolved } : {};
       specs.push({
         name: cleanName,
         kind: "boolean",
@@ -100,9 +132,11 @@ function buildKnobSpecs(record) {
       continue;
     }
     if (literalValues.length > 0 && literalValues.length <= 8 && hasModifiers) {
-      const classMap = Object.fromEntries(
-        literalValues.map((v) => [v, `${rootClass}--${formatKebab(cleanName)}-${formatKebab(v)}`])
-      );
+      const classMap = {};
+      for (const v of literalValues) {
+        const resolved = resolveModifierClass(component, rootClass, cleanName, v, false, compiledClasses);
+        if (resolved) classMap[v] = resolved;
+      }
       const numeric = literalValues.every((v) => /^\d+$/.test(v));
       if (numeric && literalValues.length > 6) {
         specs.push({
@@ -265,11 +299,11 @@ function renderKnobControl(spec, usedIds) {
     }));
 }
 
-export function buildReferenceContent({ record, importSnippet, cssAssetInfo, jsAssetInfo, relatedExamples }) {
+export function buildReferenceContent({ record, importSnippet, cssAssetInfo, jsAssetInfo, relatedExamples, compiledClasses }) {
   const name = record.component;
   const totalGzip = (cssAssetInfo?.gzipBytes ?? 0) + (jsAssetInfo?.gzipBytes ?? 0);
   const variants = renderVariantShowcase(name, record, "../");
-  const knobs = buildKnobSpecs(record);
+  const knobs = buildKnobSpecs(record, compiledClasses);
   const usedIds = new Set();
   const variantByName = new Map((record.variants ?? []).map((v) => [v.name, v]));
   const uiCategory = classifyComponent(name);

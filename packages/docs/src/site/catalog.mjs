@@ -45,3 +45,7 @@ for (const chip of chips) {
     updateCatalog(true);
   });
 }
+
+if ((filterInput?.value ?? "").trim() !== "") {
+  updateCatalog(true);
+}

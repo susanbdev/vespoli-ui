@@ -242,11 +242,33 @@ export async function verifySite(directory) {
     const btnCls = await page.locator("#ref-live-target button").getAttribute("class");
     assert.ok(btnCls?.includes("vui-button--variant-danger") && btnCls?.includes("vui-button--compact"));
 
+    // Verify SSR preview preservation and delegating/attribute knob fidelity (Round 4 regressions)
+    await page.goto(origin + "/docs/reference/Badge.html");
+    const badgeCls = await page.locator("#ref-live-target .vui-badge").getAttribute("class");
+    assert.ok(badgeCls?.includes("vui-badge--tone-success"), "Badge SSR tone-success should not be clobbered on load");
+    assert.ok((await page.locator("#ref-state-readout").textContent() || "").includes("0 B runtime"));
+
+    await page.goto(origin + "/docs/reference/IconButton.html");
+    await page.locator('input[name="knob-variant"][value="danger"]').check();
+    const iconBtnCls = await page.locator("#ref-live-target button").getAttribute("class");
+    assert.ok(iconBtnCls?.includes("vui-button--variant-danger"), "IconButton must emit delegated vui-button--variant-danger");
+
+    await page.goto(origin + "/docs/reference/Tooltip.html");
+    assert.equal(await page.locator("#knob-open").isChecked(), true, "Tooltip open knob should hydrate true");
+    await page.locator("#knob-open").uncheck();
+    assert.equal(await page.locator("#ref-live-target .vui-tooltip").isHidden(), true, "Unchecking Tooltip open should hide tooltip");
+
     await page.goto(origin + "/docs/cookbook/state-reactive-store/");
+    assert.equal(await page.locator("#pg-compact").isChecked(), true, "Compact recipe must hydrate #pg-compact checked");
     const srcVal = await page.locator("#cookbook-editor").inputValue();
     await page.locator("#cookbook-editor").fill(srcVal.replace('variant="primary"', 'variant="danger"'));
     assert.equal(await page.locator("#editor-sync-status").textContent(), "Syncing preview...");
     await page.waitForFunction(() => document.querySelector("#editor-sync-status")?.textContent === "Live", null, { timeout: 5000 });
+
+    await page.goto(origin + "/docs/cookbook/operations-dashboard/");
+    const dashBackBefore = await page.locator("#dashboard-back").getAttribute("class");
+    await page.locator("#pg-mutate-state").click();
+    assert.equal(await page.locator("#dashboard-back").getAttribute("class"), dashBackBefore, "#dashboard-back classes must not be mutated by playground state updates");
 
     for (const reducedMotion of ["reduce", "no-preference"]) {
       errors = [];

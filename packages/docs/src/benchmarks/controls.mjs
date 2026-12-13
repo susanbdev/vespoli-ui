@@ -59,6 +59,7 @@ if (selector && search && toggle && body && status && medianLabel && p95Label) {
     toggle.setAttribute("aria-pressed", String(showAll));
     updateFrameworks();
   });
+  if (search.value.trim() !== "") updateFrameworks();
 }
 
 // 4-Submodule Tabs + Expand All Metrics
@@ -344,13 +345,15 @@ function launchRace(labelText) {
 
     const onLoad = () => {
       if (!laneStateMap.has(laneId) || raceTimedOut) return;
+      const win = frame.contentWindow;
+      if (!win) return;
       try {
-        entry.transferred = true;
-        frame.contentWindow?.postMessage(
+        win.postMessage(
           { type: "race-init", laneId, lib: profile.lib, target, scale, theme: activeTheme },
           "*",
           [channel.port2]
         );
+        entry.transferred = true;
       } catch {
         // Frame may have been removed before load completed.
       }
@@ -380,6 +383,19 @@ function launchRace(labelText) {
           item.port.close();
         } catch {
           // Ignore already-closed port.
+        }
+        if (!item.transferred) {
+          try {
+            item.port2.close();
+          } catch {
+            // Ignore already-closed port2.
+          }
+        }
+        try {
+          item.frame.src = "about:blank";
+          item.frame.remove();
+        } catch {
+          // Ignore already-detached frame.
         }
         item.timeEl.textContent = "timed out";
       }

@@ -51,7 +51,7 @@ export function buildSubmoduleBenchmarks(model) {
   assert.ok(aggCssAsset && Number.isFinite(aggCssAsset.gzip), "Missing dist/styles.css build measurement.");
   const aggCss = aggCssAsset.gzip;
 
-  assert.ok(qVui && qMui && qAnt && tVui && tMui && tAnt && tRaw, "Missing qualification evidence rows.");
+  assert.ok(qVui && qMui && qAnt && qRaw && tVui && tMui && tAnt && tRaw, "Missing qualification evidence rows.");
   assert.ok(cVui && cMui && cAnt && cBoot && cRaw, "Missing competitive evidence rows.");
 
   const stateCoreGzip = stateBundles?.core?.gzipBytes ?? 1776;

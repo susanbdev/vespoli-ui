@@ -6,6 +6,7 @@ const SAFE_PREFIX = /^(?:\.\.\/)*$/;
 const SAFE_ENTRY_HREF = /^(?:\.\/|[A-Za-z0-9_-][A-Za-z0-9_./-]*)$/;
 
 const shell = document.querySelector(".docs-shell");
+const skipEl = document.querySelector(".docs-skip");
 const headerEl = document.querySelector(".docs-header");
 const mainEl = document.querySelector("#main");
 const tocEl = document.querySelector(".docs-toc");
@@ -71,7 +72,7 @@ function initSurfaceToggle() {
 }
 
 function setBackgroundInert(isInert) {
-  for (const el of [headerEl, mainEl, tocEl]) {
+  for (const el of [skipEl, headerEl, mainEl, tocEl]) {
     if (el && "inert" in el) el.inert = isInert;
   }
 }

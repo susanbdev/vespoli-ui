@@ -312,6 +312,10 @@ export function assembleSite(root, write) {
   }
 
   // Live Interactive Reference Pages (/docs/reference/<Name>.html)
+  const compiledClasses = new Set();
+  for (const match of readFile("dist/styles.css").toString("utf8").matchAll(/\.([A-Za-z_][A-Za-z0-9_-]*)/g)) {
+    compiledClasses.add(match[1]);
+  }
   const uiSidebar = buildSidebarGroups("ui/", navContext);
   for (const name of names) {
     const record = recordsByName.get(name);
@@ -324,7 +328,8 @@ export function assembleSite(root, write) {
       importSnippet: formatImports(record),
       cssAssetInfo,
       jsAssetInfo,
-      relatedExamples
+      relatedExamples,
+      compiledClasses
     });
     write(`reference/${name}.html`, renderPage({
       title: refPage.title,
