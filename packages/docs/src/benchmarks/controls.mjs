@@ -57,6 +57,9 @@ if (selector && search && toggle && body && status && medianLabel && p95Label) {
   toggle.addEventListener("click", () => {
     showAll = !showAll;
     toggle.setAttribute("aria-pressed", String(showAll));
+    toggle.textContent = showAll
+      ? "Show featured implementations"
+      : `Show all ${rows.length} implementations`;
     updateFrameworks();
   });
   if (search.value.trim() !== "") updateFrameworks();

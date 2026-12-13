@@ -353,7 +353,7 @@ function renderComponentMarkdown(record: AgentComponentRecord): string {
     lines.push("| Prop | Type | Required |", "| :--- | :--- | :--- |");
     for (const p of record.props) {
       lines.push(
-        `| \`${p.name}\` | \`${p.type.replace(/\|/g, "\\|")}\` | \`${String(p.required)}\` |`
+        `| \`${p.name}\` | \`${p.type.replace(/\\/g, "\\\\").replace(/\|/g, "\\|")}\` | \`${String(p.required)}\` |`
       );
     }
     lines.push(
@@ -430,6 +430,12 @@ function computeSourceInputsDigest(repoRoot: string): string {
   for (const dir of roots) {
     for (const abs of collectSourceFiles(dir, exts)) {
       const rel = path.relative(repoRoot, abs).replace(/\\/g, "/");
+      chunks.push(`${rel}:${sha256Hex(fs.readFileSync(abs, "utf8"))}`);
+    }
+  }
+  for (const rel of ["dist/styles.css", "dist/asset-manifest.json", "dist/manifest.json"]) {
+    const abs = path.join(repoRoot, rel);
+    if (fs.existsSync(abs)) {
       chunks.push(`${rel}:${sha256Hex(fs.readFileSync(abs, "utf8"))}`);
     }
   }

@@ -197,16 +197,52 @@ function measureServices(fixtures: ServiceFixture[], id: string, css: string, im
   });
 }
 
+function stripStyleElements(markup: string): string {
+  let out = "";
+  let cursor = 0;
+  const lower = markup.toLowerCase();
+  while (cursor < markup.length) {
+    const start = lower.indexOf("<style", cursor);
+    if (start === -1) {
+      out += markup.slice(cursor);
+      break;
+    }
+    const nextChar = lower[start + 6];
+    if (nextChar !== undefined && nextChar !== ">" && !/\s/.test(nextChar)) {
+      out += markup.slice(cursor, start + 6);
+      cursor = start + 6;
+      continue;
+    }
+    out += markup.slice(cursor, start);
+    const close = lower.indexOf("</style>", start + 6);
+    if (close === -1) break;
+    cursor = close + "</style>".length;
+  }
+  return out;
+}
+
+function extractTextContent(markup: string): string {
+  let out = "";
+  let inTag = false;
+  for (let i = 0; i < markup.length; i++) {
+    const ch = markup[i];
+    if (ch === "<") inTag = true;
+    else if (ch === ">") inTag = false;
+    else if (!inTag) out += ch;
+  }
+  return out;
+}
+
 function verifyServices(html: string): void {
   const rows = html.match(/<tr>.*?<\/tr>/gs) ?? [];
   if (!html.includes('<table aria-label="Services">') || rows.length !== 200) throw new Error("SSR table mismatch");
   for (const [i, row] of rows.entries()) {
     const cells = row.match(/<td>.*?<\/td>/gs) ?? [];
     const label = i % 3 === 0 ? "paused" : "active";
-    const control = cells[2]?.replace(/<style\b[^>]*>.*?<\/style>/gs, "") ?? "";
+    const control = stripStyleElements(cells[2] ?? "");
     if (cells.length !== 3 || cells[0] !== `<td>${i + 1}</td>` || cells[1] !== `<td>service-${i + 1}</td>` ||
         (control.match(/<button\b/g) ?? []).length !== 1 || !/<button\b[^>]* type="button"/.test(control) ||
-        control.replace(/<[^>]+>/g, "") !== label) throw new Error("SSR row mismatch " + i);
+        extractTextContent(control) !== label) throw new Error("SSR row mismatch " + i);
   }
 }
 

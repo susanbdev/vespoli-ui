@@ -165,7 +165,7 @@ async function authenticateRelease(release) {
 }
 
 export async function registration(packageName, fetchRegistry = fetch) {
-  const response = await get(registry + "/" + packageName.replace("/", "%2f"), fetchRegistry, { accept: "application/json" });
+  const response = await get(registry + "/" + packageName.replaceAll("/", "%2f"), fetchRegistry, { accept: "application/json" });
   const info = await response.json();
   if (response.status === 404) {
     requireMatch(info?.error === "Not found", "Unexpected package registration response");
@@ -186,7 +186,7 @@ export async function verifyRegistry({ mode, archive, version, repository, commi
   requireMatch(typeof commit === "string" && /^[a-f\d]{40}$/.test(commit), "Expected a full Git commit SHA");
   const digest = createHash("sha512").update(archive).digest();
   const integrity = `sha512-${digest.toString("base64")}`;
-  const escapedName = packageName.replace("/", "%2f");
+  const escapedName = packageName.replaceAll("/", "%2f");
   const releaseUrl = `${registry}/${escapedName}/${version}`;
   const tarball = `${registry}/${packageName}/-/${packageName.split("/").at(-1)}-${version}.tgz`;
   const attestationsUrl = `${registry}/-/npm/v1/attestations/${escapedName}@${version}`;
