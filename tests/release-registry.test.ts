@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { verifyAttestation, verifyCertificate, verifyRegistry } from "../scripts/release/registry.mjs";
+import { registration, verifyAttestation, verifyCertificate, verifyRegistry } from "../scripts/release/registry.mjs";
 
 const name = "@susanbdev/state";
 const version = "0.1.0";
@@ -53,6 +53,14 @@ function serve(...responses: Array<[string, Response | Error]>) {
     return response;
   };
 }
+
+test("only an unlisted name can enter first registration", async () => {
+  const url = origin + "/@susanbdev%2fstate";
+  assert.equal(await registration(name, serve([url, versionNotFound(missingPackument)])), "unregistered");
+  assert.equal(await registration(name, serve([url, Response.json({ name, versions: {} })])), "registered");
+  await assert.rejects(registration(name, serve([url, versionNotFound(missingPackage)])));
+  await assert.rejects(registration(name, serve([url, new Response(null, { status: 403 })])));
+});
 
 test("accepts the observed npm exact-version 404 responses", async () => {
   assert.equal(await verifyRegistry(request, {

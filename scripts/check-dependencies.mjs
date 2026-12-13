@@ -2,15 +2,27 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 const resolve = path => new URL("../" + path, import.meta.url);
 const workflows = ".github/workflows/";
-assert.deepEqual(readdirSync(resolve(workflows)).sort(), ["ci.yml", "publish-state.yml"]);
-for (const file of ["ci.yml", "publish-state.yml"]) {
+const allowed = {
+  "ci.yml": [2, []],
+  "docs.yml": [2, ["pages", "id-token"]],
+  "publish.yml": [3, ["contents", "pull-requests", "id-token", "attestations"]]
+};
+assert.deepEqual(readdirSync(resolve(workflows)).sort(), Object.keys(allowed));
+for (const [file, [count, writes]] of Object.entries(allowed)) {
   const workflow = readFileSync(resolve(workflows + file), "utf8");
   const runners = workflow.match(/^ +runs-on:.*$/gm) ?? [];
-  assert.equal(runners.length, file === "ci.yml" ? 4 : 3);
+  assert.equal(runners.length, count);
   for (const line of runners) assert.equal(line.trim(), "runs-on: ubuntu-24.04");
-  assert.doesNotMatch(workflow, /pull_request_target|workflow_run|self-hosted|\bsecrets\s*[.[]/);
+  assert.doesNotMatch(workflow, /pull_request_target|self-hosted|\bsecrets\s*[.[]/);
+  if (file === "docs.yml") {
+    for (const guard of ["workflows: [ci]", "types: [completed]", "branches: [main]", "workflow_run.event == 'push'",
+      "workflow_run.conclusion == 'success'", "workflow_run.head_repository.id == github.event.repository.id",
+      "workflow_run.head_sha == github.sha", "workflow_run.head_branch == 'main'", "needs: build"]) {
+      assert.ok(workflow.includes(guard), guard);
+    }
+  } else assert.doesNotMatch(workflow, /\bworkflow_run:/);
   const grants = [...workflow.matchAll(/^ +([a-z-]+): write$/gm)].map(match => match[1]);
-  assert.deepEqual(grants, file === "ci.yml" ? ["pages", "id-token"] : ["contents", "pull-requests", "id-token"]);
+  assert.deepEqual(grants, writes);
 }
 assert.doesNotMatch(readFileSync(resolve("Cargo.lock"), "utf8"), /^(source|dependencies) =/m);
 console.log("Verified hosted runner and workflow permission declarations, dependency-free Rust workspace");

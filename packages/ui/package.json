@@ -1,6 +1,6 @@
 {
   "name": "@susanbdev/ui",
-  "version": "1.0.0",
+  "version": "1.0.1-rc.1",
   "description": "Stateless, zero-runtime-overhead React UI primitives, static SCSS system, and OffscreenCanvas telemetry engine.",
   "license": "MIT",
   "type": "module",
