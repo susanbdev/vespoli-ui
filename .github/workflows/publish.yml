@@ -1,0 +1,193 @@
+name: Publish Vespoli packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Prepare a release PR for one product
+        type: choice
+        options: [ui, state]
+        required: true
+      bump:
+        description: Derive from package history or select an explicit bump
+        type: choice
+        options: [auto, rc, stable, patch, minor, major]
+        default: auto
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ github.event.release.tag_name }}
+  RELEASE_ID: ${{ github.event.release.id }}
+  RELEASE_ACTION: ${{ github.event.action }}
+  RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+  RELEASE_REPOSITORY_ID: '1455515324'
+  RELEASE_OWNER_ID: '355701240'
+  RELEASE_NODE_VERSION: v24.22.3
+  RELEASE_NPM_VERSION: '11.19.1'
+  GIT_NO_REPLACE_OBJECTS: '1'
+
+jobs:
+  prepare:
+    if: github.repository == 'susanbdev/vespoli-ui' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.repository_id == '1455515324'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: release-prepare-${{ inputs.package }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned Node and npm
+        run: sh scripts/release/install-node
+      - name: Prepare the classified release pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_BUMP: ${{ inputs.bump }}
+          RELEASE_PACKAGE: ${{ inputs.package }}
+          RELEASE_NAME: '@susanbdev/${{ inputs.package }}'
+        run: bash scripts/release/open-pr
+
+  artifact:
+    if: >-
+      github.repository == 'susanbdev/vespoli-ui' && github.repository_id == '1455515324' &&
+      github.event_name == 'release' && github.event.action == 'published' &&
+      !github.event.release.draft && !github.event.repository.private &&
+      (startsWith(github.ref, 'refs/tags/ui/v') || startsWith(github.ref, 'refs/tags/state/v'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      package: ${{ steps.target.outputs.package }}
+      version: ${{ steps.target.outputs.version }}
+      name: ${{ steps.target.outputs.name }}
+      ci-run: ${{ steps.authorization.outputs.ci-run }}
+      tag-object: ${{ steps.authorization.outputs.tag-object }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+      id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Confirm the released commit belongs to protected main before checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq 'select(.protected)|.commit.sha')
+          [[ "$tip" =~ ^[a-f0-9]{40}$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$tip" --jq '.merge_base_commit.sha')" = "$GITHUB_SHA"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned Node and npm
+        run: sh scripts/release/install-node
+      - name: Resolve the enrolled package
+        id: target
+        run: node scripts/release/prepare.mjs released >> "$GITHUB_OUTPUT"
+      - name: Verify release identity, signed commit and exact CI
+        id: authorization
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PACKAGE: ${{ steps.target.outputs.package }}
+          RELEASE_NAME: ${{ steps.target.outputs.name }}
+          RELEASE_VERSION: ${{ steps.target.outputs.version }}
+        run: node scripts/release/authorize.mjs
+      - name: Select the compiler toolchain for workspace builds
+        if: steps.target.outputs.package != 'state'
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          echo 'RUSTUP_TOOLCHAIN=1.100.1' >> "$GITHUB_ENV"
+          echo 'CARGO_BUILD_JOBS=1' >> "$GITHUB_ENV"
+      - name: Build, reproduce and test the archive
+        id: pack
+        env:
+          RELEASE_PACKAGE: ${{ steps.target.outputs.package }}
+          RELEASE_NAME: ${{ steps.target.outputs.name }}
+          RELEASE_VERSION: ${{ steps.target.outputs.version }}
+        run: bash scripts/release/pack
+      - name: Retain the tested archive
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ steps.target.outputs.package }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vui-release/artifact/package.tgz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: artifact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: npm-publish-${{ needs.artifact.outputs.package }}
+      cancel-in-progress: false
+    env:
+      RELEASE_PACKAGE: ${{ needs.artifact.outputs.package }}
+      RELEASE_NAME: ${{ needs.artifact.outputs.name }}
+      RELEASE_VERSION: ${{ needs.artifact.outputs.version }}
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned Node and npm
+        run: sh scripts/release/install-node
+      - name: Fetch the exact tested archive
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.artifact.outputs.id }}
+          path: ${{ runner.temp }}/vui-release/artifact
+      - name: Recheck the release and publish registered packages through OIDC
+        id: distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_CI_RUN_ID: ${{ needs.artifact.outputs.ci-run }}
+          RELEASE_TAG_OBJECT: ${{ needs.artifact.outputs.tag-object }}
+          RELEASE_SHA256: ${{ needs.artifact.outputs.sha256 }}
+          RELEASE_INTEGRITY: ${{ needs.artifact.outputs.integrity }}
+        run: bash scripts/release/publish
+      - name: Sign the first registration with GitHub OIDC
+        if: steps.distribution.outputs.registration == 'true'
+        id: proof
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-name: pkg:npm/%40susanbdev/${{ needs.artifact.outputs.package }}@${{ needs.artifact.outputs.version }}
+          subject-digest: sha512:${{ steps.distribution.outputs.sha512 }}
+          create-storage-record: false
+      - name: Check the exact first-registration bundle
+        if: steps.distribution.outputs.registration == 'true'
+        env:
+          BUNDLE: ${{ steps.proof.outputs.bundle-path }}
+        run: |
+          archive="$RUNNER_TEMP/vui-release/artifact/package.tgz"
+          node scripts/release/registry.mjs bundle "$archive" "$RELEASE_VERSION" "$GITHUB_SHA"
+          cp "$BUNDLE" "$RUNNER_TEMP/vui-release/artifact/provenance.json"
+      - name: Retain the real archive and matching provenance for the npm owner
+        if: steps.distribution.outputs.registration == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: register-${{ needs.artifact.outputs.package }}-${{ needs.artifact.outputs.version }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vui-release/artifact/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

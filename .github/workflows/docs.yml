@@ -1,0 +1,141 @@
+name: Documentation
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SOURCE: ${{ github.event.workflow_run.head_sha || github.sha }}
+  SITE: https://susanbdev.github.io/vespoli-ui/
+  GIT_NO_REPLACE_OBJECTS: '1'
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'susanbdev/vespoli-ui' && github.repository_id == '1455515324' &&
+      github.ref == 'refs/heads/main' && !github.event.repository.private &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+        github.event.workflow_run.head_repository.id == github.event.repository.id &&
+        github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_sha == github.sha))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      digest: ${{ steps.site.outputs.digest }}
+    steps:
+      - name: Require a successful push on current protected main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          test "$SOURCE" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq 'select(.protected)|.commit.sha')" = "$SOURCE"
+          if test -z "$RUN_ID"; then
+            RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$SOURCE&status=success" \
+              --jq '.workflow_runs[0].id')
+          fi
+          [[ "$RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          actual=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '
+            select(.path == ".github/workflows/ci.yml" and .event == "push" and .head_branch == "main"
+              and .status == "completed" and .conclusion == "success"
+              and .repository.id == 1455515324 and .head_repository.id == 1455515324) | .head_sha')
+          test "$actual" = "$SOURCE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Build and verify the site, benchmarks and public file inventory
+        id: site
+        env:
+          CARGO_BUILD_JOBS: '1'
+          RUSTUP_TOOLCHAIN: 1.100.1
+          VUI_LIGHTHOUSE: '1'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          sh scripts/install-node "$RUNNER_TEMP/vui-node"
+          export PATH="$RUNNER_TEMP/vui-node/bin:$PATH"
+          node scripts/require-node.mjs
+          rustup toolchain install 1.100.1 --profile minimal
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --prefix bench/competitive --ignore-scripts --no-audit --no-fund
+          npm ci --prefix tests/browser/quality --ignore-scripts --no-audit --no-fund
+          artifact=$(npm run docs:site | tee /dev/stderr |
+            sed -nE 's#^Static docs and benchmarks built at (packages/docs/dist/pages-[[:alnum:]]{6})/docs/\.$#\1#p')
+          [[ "$artifact" =~ ^packages/docs/dist/pages-[[:alnum:]]{6}$ ]]
+          nonregular=$(find -P "$artifact" \( ! -type d ! -type f -o -type f -links +1 \) -print -quit)
+          test -z "$nonregular"
+          cd "$artifact"
+          jq -e --arg sha "$SOURCE" '.source == $sha and .evidence.revision == $sha and
+            (.files | all(.path | (. == "index.html" or startswith("docs/")) and
+              (split("/") | all(length > 0 and (startswith(".") | not)))))' provenance.json
+          jq -r '.files[] | "\(.sha256)  \(.path)"' provenance.json | sha256sum --check --strict --quiet
+          diff -u <(jq -r '.files[].path' provenance.json | sort) <(find . -type f ! -path ./provenance.json -printf '%P\n' | sort)
+          for page in index.html docs/index.html docs/benchmarks/index.html docs/benchmarks/evidence.json; do test -s "$page"; done
+          echo "path=$artifact" >> "$GITHUB_OUTPUT"
+          echo "digest=$(sha256sum provenance.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
+        with:
+          path: ${{ steps.site.outputs.path }}
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency:
+      group: vui-pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Recheck the public destination and current revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq 'select(.protected)|.commit.sha')" = "$SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq 'select(.public and .build_type == "workflow")|.html_url')" = "$SITE"
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+        id: deployment
+      - name: Verify the live documentation and benchmark bytes
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          fetch_page() {
+            curl -fsS --proto '=https' --max-time 15 "$SITE$1?revision=$SOURCE&run=$GITHUB_RUN_ID" -o "$2"
+          }
+          verify_site() {
+            fetch_page provenance.json manifest || return 1
+            echo "$DIGEST  manifest" | sha256sum -c --quiet || return 1
+            for page in index.html docs/index.html docs/benchmarks/index.html docs/benchmarks/evidence.json; do
+              expected=$(jq -er --arg page "$page" '.files[] | select(.path == $page) | .sha256' manifest) || return 1
+              fetch_page "${page%index.html}" content || return 1
+              echo "$expected  content" | sha256sum -c --quiet || return 1
+            done
+          }
+          for attempt in {1..12}; do
+            if verify_site; then
+              echo "Verified $SOURCE at $SITE and ${SITE}docs/benchmarks/ ($DIGEST)" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1

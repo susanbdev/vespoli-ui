@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { bumpVersion, checkRelease, packageIds, prepareRelease, resolveDistTag } from "../scripts/release/prepare.mjs";
+import { bumpVersion, checkRelease, packageIds, planRelease, prepareRelease, resolveDistTag } from "../scripts/release/prepare.mjs";
 
 const manifestPath = "packages/state/package.json";
 const changelogPath = "packages/state/CHANGELOG.md";
@@ -19,10 +19,10 @@ function fixture(t: TestContext, log = true) {
   function git(...args: string[]) {
     return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
   }
-  function commit() {
+  function commit(subject = "Release fixture") {
     git("add", ".");
     git("-c", "user.name=Release Test", "-c", "user.email=release@example.invalid",
-      "commit", "--quiet", "--no-gpg-sign", "-m", "Release fixture");
+      "commit", "--quiet", "--no-gpg-sign", "-m", subject);
     return git("rev-parse", "HEAD");
   }
   function write(file: string, value: string) {
@@ -36,6 +36,23 @@ function fixture(t: TestContext, log = true) {
   const base = commit();
   return { repo, base, git, commit, write };
 }
+
+test("automatic planning scopes changes and version classification to the selected package", t => {
+  const context = fixture(t);
+  const plan = (base: string) => planRelease({ repo: context.repo, base, packageId: "state" });
+  mkdirSync(join(context.repo, "packages/ui"));
+  context.write("packages/ui/README.md", "Component");
+  const other = context.commit("feat!: change UI");
+  assert.throws(() => plan(other), /No package changes/);
+  context.write("packages/state/README.md", "Records");
+  assert.deepEqual(plan(context.commit("fix(state): refresh records")), { bump: "patch", notes: "fix(state): refresh records" });
+  context.write("packages/state/README.md", "Selectors");
+  const minor = plan(context.commit("feat(state): add selectors"));
+  assert.equal(minor.bump, "minor");
+  assert.ok(!minor.notes.includes("UI"));
+  context.write("packages/state/README.md", "New signature");
+  assert.equal(plan(context.commit("feat(state)!: change signature")).bump, "major");
+});
 
 test("increments one stable SemVer level exactly", () => {
   assert.equal(bumpVersion("0.1.0", "patch"), "0.1.1");

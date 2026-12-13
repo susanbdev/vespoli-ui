@@ -1,26 +1,18 @@
 # Vespoli UI distribution
 
-## Install a private candidate
+## Install
 
-The first proposed distribution is **UI and State**. Each is independent.
-Install either archive or both alongside React. The existing seven build
-targets stay intact while their public boundaries are under review.
-
-Download the private CI artifact named for the selector and reviewed head.
-Use its signed source revision and compare the extracted tarball SHA-256
-with the independent release build before installing. For example, with
-the two accepted run IDs and their full commit IDs:
+Use the verified version of either product with its React peer. Each has
+its own release history. A GitHub release triggers publication. Confirm
+the corresponding npm version and its provenance before updating a pin.
 
 ```sh
-gh run download "$ui_run" -R susanbdev/vespoli-ui -n "ui-$ui_sha" -D candidate
-gh run download "$state_run" -R susanbdev/vespoli-ui -n "state-$state_sha" -D candidate
-shasum -a 256 candidate/*.tgz
-npm install --ignore-scripts ./candidate/susanbdev-ui-1.0.1-rc.1.tgz ./candidate/susanbdev-state-0.1.1-rc.1.tgz
+npm install @susanbdev/ui@next
+npm install @susanbdev/state@next
 ```
 
-Private CI retains the tested files for 14 days. This path requires no
-registry account or tag. The artifacts are for evaluation. Official release
-archives are always rebuilt and verified on the promoted commit.
+The next channel contains release candidates. Stable releases use latest.
+Before first registration, use the tested tarball from the release run.
 
 ## Public surface under review
 
@@ -49,25 +41,6 @@ product gaps. HTTP route descriptions and credential callbacks cover only
 part of those needs. Changing entry points, peer requirements, static
 extraction imports or generated bindings would require a migration and
 consumer tests. No alias or package move is implied by this proposal.
-
-## Public source and independent promotion
-
-Use the canonical repository only. Its owner must separately approve public
-visibility. The infrastructure owner prepares effective access through
-Bootstrap, including direct, inherited, offline and scale-set runner access.
-Require zero access to private runners, isolated fork contributions with
-read-only tokens and no secrets, and preserved check, review, discussion,
-deletion and force-push protections. A missing administrative view leaves
-that control unresolved. Preserve MIT and third-party notices, review
-externally visible attachments, logs and artifacts, and keep private Pages
-and publication disabled. Recheck effective controls after any transition.
-
-Use independent review and signing on the protected shadow. Promote the
-exact accepted single-parent object by authorized fast-forward. A squash-only
-main rule needs owner reconciliation before promotion. Never substitute a
-fresh merge commit, force push or bypass. Check the successful main push CI
-on the resulting SHA. Keep the release at the tip through verification and
-publication, so complete one package before promoting the next.
 
 ## Consumer and stable qualification
 
@@ -103,69 +76,58 @@ Track native assistive-technology interaction, human screen-reader speech
 and authorized hosted-edge checks separately. An automated accessibility
 score or local workerd run cannot supply the latter evidence.
 
-## Release authorization
+## Prepare one product
 
-Use [one workflow](.github/workflows/publish-state.yml). Select a directory
-name. The environment is `npm-<selector>` and the variable prefix is the
-uppercase selector with hyphens replaced by underscores. The existing
-filename is part of the trusted identity.
+Choose UI or State in [Publish Vespoli packages](.github/workflows/publish.yml)
+on main. Manual dispatch prepares a signed version PR only. The default
+auto bump reads commits touching just the selected package since its last
+version change. Breaking conventional commit subjects select major, features
+select minor and other changes select patch. An active RC increments its
+candidate number. Explicit rc starts the next patch candidate, and stable
+promotes an existing RC. Generated notes are scoped to the selected product.
 
-1. Prepare a signed private PR with one bump and release notes. The first
-   rc advances the development patch to rc.1, then increments the RC
-   number. Each RC uses the npm tag next. Only an explicit stable bump
-   removes the suffix. Ordinary stable patch, minor and major bumps keep
-   npm's default protections. A PR may use an ordinary branch name. A
-   reserved release name must match its content. Change only version,
-   changelog and the workspace lock version where applicable.
-2. After protected promotion and separate release-tag authorization, the
-   signer captures the active rules and signs the exact version and proof.
-   Protect `refs/tags/<selector>/v*` with organization creation restricted
-   to OrganizationAdmin and a separate immutable update and deletion rule
-   without bypass. Keep the matching signer certificate and fingerprint
-   pinned under the selector's SIGNER_PUBLIC_KEY and SIGNER_FINGERPRINT.
-   The selected environment requires independent approval, no self-review
-   or administrator bypass and only the explicit main branch.
-   With the promoted SHA, exact version and authorized signer, the State
-   tag procedure generalizes to each approved selector. Run only with
-   explicit authorization to create the immutable tag.
+Review the PR with the existing protected process. Verify the signed
+single-parent release revision and its main push CI. This can be an earlier
+commit in protected main history. No second product is changed by the PR.
 
-   ```sh
-   proof=$(node scripts/release/check-rules.mjs snapshot susanbdev/vespoli-ui 1455515324 355701240 "$selector") &&
-   git -c gpg.format=openpgp tag -s -u "$signer_fingerprint" \
-     -m "@susanbdev/$selector $version" -m "$proof" "$selector/v$version" "$release_sha" &&
-   git push origin "refs/tags/$selector/v$version"
-   ```
+## Publish and retry
 
-3. Keep `<PREFIX>_PUBLICATION_ENABLED` disabled until owner approval.
-   Both `verify` and `publish` validate the signed version, protected main,
-   tag, rules, exact push CI and reproducible archive. The workflow selects
-   a unique successful push or validates an explicitly supplied run ID.
-   A separate `verify` run is optional. Only `publish` checks the live
-   source and environment policy, requires independent environment approval,
-   checks the registry before writing and verifies integrity and provenance
-   afterward. Return the selected switch to disabled after the release.
+Publish a GitHub release targeting that exact commit. Use the package
+directory and manifest version as the tag, for example `ui/v1.0.1-rc.1`
+or `state/v0.1.1-rc.1`, and mark RCs as prereleases. Use an authorized
+maintainer account. Events created with the workflow token can suppress
+downstream runs. The existing organization rule protects immutable tags.
 
-### Initial registration
+The published event alone selects a product. The workflow checks the
+live release, tag target, source signature, protected history, exact CI,
+version-only diff and artifact digests. It rebuilds twice and installs
+the tested archive. For registered packages, npm uses GitHub-hosted OIDC
+and provenance. Only the publishing job can request an identity token.
 
-[npm trust](https://docs.npmjs.com/cli/v11/commands/npm-trust) requires
-an existing package, write access and account 2FA. For a new name
-[staging](https://docs.npmjs.com/staged-publishing) creates a public
-placeholder. This project excludes that path. The native first write
-would publish the actual approved archive with public access and the
-`next` tag. [npm publish](https://docs.npmjs.com/cli/v11/commands/npm-publish#provenance-file)
-accepts a matching, verifiable provenance bundle via `--provenance-file`.
-Registry authorization remains a separate requirement. The owner would
-need to approve the first-write authentication path and obtain the bundle
-from the approved public workflow for those exact bytes. The current
-workflow uses OIDC directly and has no credential fallback. Keep the first
-write blocked until both authorization and provenance can be satisfied.
+Retry from the original Actions run. The registry check compares the exact
+version, URL, SHA-512, downloaded bytes, npm signatures, workflow, tag and
+source commit. An already verified version succeeds without a second write.
+Conflicting bytes or missing provenance block the retry.
 
-Preview the native mapping offline. Only create the binding for an existing
-package once its next approved OIDC release is imminent. The first successful
-publish must follow binding within two days. Use the exact selector and
-verify the result with `npm trust list`. Keep static credentials out of CI.
+### First registration
+
+[npm trust](https://docs.npmjs.com/cli/v11/commands/npm-trust) requires an
+existing package. An unlisted name produces a `register-` artifact holding
+the real tested `package.tgz` and its matching `provenance.json`. GitHub OIDC
+signs the npm package URL and SHA-512. The run has prepared a distribution
+only. It has not written to the registry.
+
+Use npm 11.19.1 in an isolated owner session with 2FA. Check the SHA-256
+against the release job before using the extracted files. Set `selector`
+to the matching product directory. For a first RC, the native commands are
 
 ```sh
-npm trust github "@susanbdev/$selector" --repo susanbdev/vespoli-ui \
-  --file publish-state.yml --env "npm-$selector" --allow-publish --dry-run --offline
+npm publish ./package.tgz --provenance-file=./provenance.json --access public --tag next --ignore-scripts
+npm trust github "@susanbdev/$selector" --repo susanbdev/vespoli-ui --file publish.yml --allow-publish
+npm trust list "@susanbdev/$selector"
 ```
+
+Use npm's default tag for a first stable release. No environment binding
+or static publishing credential is needed. A newly configured publisher
+expires if its first successful OIDC write does not occur within two days.
+Rerun the original release after registration for registry verification.

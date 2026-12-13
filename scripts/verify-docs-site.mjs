@@ -60,6 +60,10 @@ export async function verifySite(directory) {
       errors = [];
       const response = await page.goto(origin + path);
       assert.ok(response?.ok(), path);
+      if (path === "/index.html") {
+        await page.waitForURL(origin + "/docs/", { waitUntil: "load" });
+        continue;
+      }
       const result = await page.evaluate(() => ({
         unsafe: Boolean(document.querySelector("object, embed, iframe, base, [style], script:not([src])")) ||
           Array.from(document.querySelectorAll("*")).some((element) =>

@@ -26,6 +26,14 @@ function packageSite() {
   const output = mkdtempSync(join(checkedPath(root, docs, "directory"), "pages-"));
   const write = (path, content) => writeOutput(output, path, content);
   try {
+    write("index.html", [
+      '<!doctype html><html lang="en"><meta charset="utf-8">',
+      '<meta name="viewport" content="width=device-width,initial-scale=1">',
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'">`,
+      '<title>Vespoli UI</title><meta http-equiv="refresh" content="0; url=./docs/">',
+      '<main><h1>Vespoli UI</h1><a href="./docs/">Documentation</a> ',
+      '<a href="./docs/benchmarks/">Benchmarks</a></main></html>'
+    ].join("\n"));
     assembleSite(root, (path, content) => write(`docs/${path}`, content));
     write("docs/benchmarks/evidence.json", JSON.stringify(evidence, null, 2) + "\n");
     const files = readdirSync(output, { recursive: true, withFileTypes: true })

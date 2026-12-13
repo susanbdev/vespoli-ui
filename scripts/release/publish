@@ -7,7 +7,7 @@ source_dir="$PWD"
 scratch="$RUNNER_TEMP/vui-release"
 archive="$scratch/artifact/package.tgz"
 node scripts/release/archive.mjs verify "$archive" "$RELEASE_SHA256" "$RELEASE_INTEGRITY"
-node scripts/release/authorize.mjs publish
+node scripts/release/authorize.mjs
 
 registry=(node "$source_dir/scripts/release/registry.mjs")
 read_registry() {
@@ -20,11 +20,19 @@ case "$state" in
     echo 'The exact release is already published and verified.'
     ;;
   absent)
+    registration=$(read_registry registration)
+    if [[ "$registration" == unregistered ]]; then
+      echo 'First registration requires npm owner authentication. No registry write was attempted.'
+      echo 'registration=true' >> "$GITHUB_OUTPUT"
+      echo "sha512=$(sha512sum "$archive" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      exit 0
+    fi
+    [[ "$registration" == registered ]]
     mkdir "$scratch/npm-publish"
     : > "$scratch/npm-publish/user.npmrc"
     : > "$scratch/npm-publish/global.npmrc"
     node scripts/release/archive.mjs verify "$archive" "$RELEASE_SHA256" "$RELEASE_INTEGRITY"
-    node scripts/release/authorize.mjs publish
+    node scripts/release/authorize.mjs
     cd "$scratch/npm-publish"
     if ! node "$source_dir/scripts/release/trusted-npm.mjs" "$archive"; then
       echo 'npm reported a publish failure. Checking the exact version before allowing a retry.' >&2
