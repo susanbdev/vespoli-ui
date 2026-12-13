@@ -156,6 +156,7 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: ${{ needs.artifact.outputs.id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/vui-release/artifact
       - name: Recheck the release and publish registered packages through OIDC
         id: distribution

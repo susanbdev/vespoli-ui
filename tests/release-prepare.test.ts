@@ -51,7 +51,14 @@ test("automatic planning scopes changes and version classification to the select
   assert.equal(minor.bump, "minor");
   assert.ok(!minor.notes.includes("UI"));
   context.write("packages/state/README.md", "New signature");
-  assert.equal(plan(context.commit("feat(state)!: change signature")).bump, "major");
+  const major = context.commit("feat(state)!: change signature");
+  assert.equal(plan(major).bump, "major");
+  let head = major;
+  for (let index = 0; index < 50; index++) {
+    context.write("packages/state/README.md", "Update " + index);
+    head = context.commit("fix: improve records " + index);
+  }
+  assert.equal(plan(head).bump, "major");
 });
 
 test("increments one stable SemVer level exactly", () => {

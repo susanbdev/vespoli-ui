@@ -263,7 +263,8 @@ export function planRelease({ repo, base, packageId, bump = "auto" }) {
   const { manifest, manifestPath } = readRelease(repo, base, packageId);
   const previous = git(repo, ["log", "-1", "--format=%H", "-G", '^  "version":', base, "--", manifestPath]).trim();
   if (!previous) throw new Error("Missing package version history");
-  const changes = git(repo, ["log", "--no-merges", "--format=%s", "-n", "50",
+  // Classify all subjects in the range. The Git subprocess buffer rejects oversized output.
+  const changes = git(repo, ["log", "--no-merges", "--format=%s",
     previous + ".." + base, "--", dirname(manifestPath)]).split("\n").filter(Boolean);
   const rc = resolveDistTag(manifest.version) === "next";
   if (bump === "auto") {

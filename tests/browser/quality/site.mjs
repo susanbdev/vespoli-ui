@@ -22,6 +22,7 @@ export async function verifyZoom(executablePath, origin, routes) {
     for (const route of routes) {
       const response = await page.goto(origin + route);
       assert.ok(response?.ok(), route);
+      if (route === "/index.html") await page.waitForURL(origin + "/docs/", { waitUntil: "load" });
       const result = await page.evaluate(async () => {
         await document.fonts.ready;
         return [outerWidth, innerWidth, devicePixelRatio, document.documentElement.scrollWidth];

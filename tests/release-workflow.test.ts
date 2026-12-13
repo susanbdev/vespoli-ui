@@ -85,6 +85,8 @@ test("only UI and State publication is enabled and isolated from preparation", (
   assert.ok(ci.includes("github.event.repository.private && github.event.pull_request.head.repo.id == github.event.repository.id"));
   assert.ok(ci.includes("steps.classify.outputs.candidate"));
   assert.ok(workflow.includes("needs.artifact.outputs.ci-run"));
+  // ID downloads otherwise introduce an artifact-name directory above package.tgz.
+  assert.match(workflow, /artifact-ids: \x24\{\{ needs\.artifact\.outputs\.id \}\}\s+merge-multiple: true\s+path: \x24\{\{ runner\.temp \}\}\/vui-release\/artifact\n/);
   for (const id of packageIds) {
     const target = resolveDistribution(id);
     const manifest = JSON.parse(readFileSync(join(root, target.directory, "package.json"), "utf8"));
