@@ -1,4 +1,4 @@
-name: Release @vespoli/state
+name: Release @susanbdev/state
 
 on:
   workflow_dispatch:
@@ -29,7 +29,7 @@ permissions:
 
 env:
   RELEASE_PACKAGE: state
-  RELEASE_NAME: '@vespoli/state'
+  RELEASE_NAME: '@susanbdev/state'
   RELEASE_REPOSITORY_ID: '1455515324'
   RELEASE_OWNER_ID: '355701240'
   RELEASE_ENVIRONMENT: npm-state

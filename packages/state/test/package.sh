@@ -27,8 +27,8 @@ for (const dependency of ["react", "react-dom"]) {
   assert.equal(require.resolve(`${dependency}/package.json`), `${process.cwd()}/node_modules/${dependency}/package.json`);
   assert.equal(require(`${dependency}/package.json`).version, version);
 }
-assert.equal(fileURLToPath(import.meta.resolve("@vespoli/state")), `${process.cwd()}/node_modules/@vespoli/state/dist/index.js`);
-assert.equal(fileURLToPath(import.meta.resolve("@vespoli/state/records")), `${process.cwd()}/node_modules/@vespoli/state/dist/records.js`);
+assert.equal(fileURLToPath(import.meta.resolve("@susanbdev/state")), `${process.cwd()}/node_modules/@susanbdev/state/dist/index.js`);
+assert.equal(fileURLToPath(import.meta.resolve("@susanbdev/state/records")), `${process.cwd()}/node_modules/@susanbdev/state/dist/records.js`);
 JS
     cp "$package_dir/test/"*.ts .
     tsc --noEmit --target ES2022 --module NodeNext --strict --skipLibCheck types.ts records-types.ts

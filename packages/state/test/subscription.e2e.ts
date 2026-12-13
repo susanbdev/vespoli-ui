@@ -23,7 +23,7 @@ test("keeps StrictMode subscriptions current through a transition and repeated r
         import { createElement as h, lazy, StrictMode, Suspense, startTransition,
           useEffect, useLayoutEffect, useState } from "react";
         import { createRoot } from "react-dom/client";
-        import { defineStore } from "@vespoli/state";
+        import { defineStore } from "@susanbdev/state";
 
         const observations = window.observations = {
           getters: 0, transientReads: 0, transientMounts: 0, transientCleanups: 0, commits: {}

@@ -10,7 +10,7 @@ test("sparse batches commit only changed row and membership subscribers across 1
       contents: `
         import { createElement as h, useLayoutEffect, useState } from "react";
         import { createRoot } from "react-dom/client";
-        import { createRecordStore } from "@vespoli/state/records";
+        import { createRecordStore } from "@susanbdev/state/records";
 
         const store = createRecordStore(Array.from({ length: 10_000 }, (_, id) => ({ id, value: id })));
         window.recordCommits = { 10: 0, 11: 0, ids: 0 };

@@ -61,27 +61,38 @@ test("either artifact digest changing blocks publication", () => {
   });
 });
 
-test("an archive with the wrong manifest version fails even with matching digests", () => {
+test("the State workflow targets the distribution name in the package manifest", () => {
+  const manifest = JSON.parse(readFileSync(join(root, "packages/state/package.json"), "utf8"));
+  const workflow = readFileSync(join(root, ".github/workflows/publish-state.yml"), "utf8");
+  assert.equal(manifest.name, "@susanbdev/state");
+  assert.match(workflow, /^  RELEASE_PACKAGE: state$/m);
+  assert.equal(workflow.match(/^  RELEASE_NAME: '([^']+)'$/m)?.[1], manifest.name);
+});
+
+test("an archive with the wrong package name or version fails even with matching digests", () => {
   withReleaseFiles((directory) => {
     const packageDir = join(directory, "package");
     mkdirSync(packageDir);
     writeFileSync(join(packageDir, "package.json"), JSON.stringify({
-      name: "@vespoli/state", version: "1.0.1",
+      name: "@susanbdev/state", version: "1.0.1",
       repository: { url: `git+https://github.com/${repository}.git`, directory: "packages/state" },
       publishConfig: { registry: "https://registry.npmjs.org/", access: "public" }
     }));
     const archive = join(directory, "package.tgz");
     assert.equal(spawnSync("tar", ["-czf", archive, "-C", directory, "package"]).status, 0);
     const { sha256, integrity } = hashArchive(archive);
-    function verify(version: string) {
+    function verify(version: string, name = "@susanbdev/state") {
       return spawnSync(process.execPath, ["scripts/release/archive.mjs", "verify", archive, sha256, integrity], {
         cwd: root, encoding: "utf8", env: {
-          ...process.env, RELEASE_NAME: "@vespoli/state", RELEASE_VERSION: version,
+          ...process.env, RELEASE_NAME: name, RELEASE_VERSION: version,
           RELEASE_PACKAGE: "state", GITHUB_REPOSITORY: repository
         }
       });
     }
     assert.equal(verify("1.0.1").status, 0);
+    const wrongScope = verify("1.0.1", "@other/state");
+    assert.equal(wrongScope.status, 1);
+    assert.match(wrongScope.stderr, /Archive package name differs from the release/);
     const rejected = verify("1.0.0");
     assert.equal(rejected.status, 1);
     assert.match(rejected.stderr, /Archive version differs from the release/);

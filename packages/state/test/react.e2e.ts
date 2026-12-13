@@ -43,7 +43,7 @@ test("React selectors skip unrelated writes and follow changed props", async () 
   await runBrowser(`
         import { createElement as h, useLayoutEffect, useState } from "react";
         import { createRoot } from "react-dom/client";
-        import { defineStore } from "@vespoli/state";
+        import { defineStore } from "@susanbdev/state";
 
         const useCounter = defineStore("counter", {
           state: () => ({ count: 1, label: "start" }),

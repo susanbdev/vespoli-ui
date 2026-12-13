@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { createStoreScope, defineStore } from "@vespoli/state";
+import { createStoreScope, defineStore } from "@susanbdev/state";
 
 test("creates stores lazily and batches nested actions and patches", () => {
   let initializations = 0;

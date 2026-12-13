@@ -48,7 +48,7 @@ exec gpg --no-options --batch --homedir "$TAG_FIXTURE_KEYS" "$@"
   git("config", "commit.gpgsign", "false");
   git("config", "tag.gpgsign", "false");
   mkdirSync(join(cwd, "packages", "state"), { recursive: true });
-  writeFileSync(join(cwd, "packages", "state", "package.json"), '{"name":"@vespoli/state","version":"0.1.0"}\n');
+  writeFileSync(join(cwd, "packages", "state", "package.json"), '{"name":"@susanbdev/state","version":"0.1.0"}\n');
   git("add", "packages");
   git("commit", "-m", "Fixture release");
   const commit = git("rev-parse", "HEAD");

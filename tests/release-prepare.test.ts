@@ -8,7 +8,7 @@ import { bumpVersion, checkRelease, prepareRelease } from "../scripts/release/pr
 const manifestPath = "packages/state/package.json";
 const changelogPath = "packages/state/CHANGELOG.md";
 const originalLog = "# Changelog\n\n## [0.1.0]\n\n- Initial state package.\n";
-const manifest = { name: "@vespoli/state", version: "0.1.0", description: "Stores." };
+const manifest = { name: "@susanbdev/state", version: "0.1.0", description: "Stores." };
 
 function fixture(t: TestContext, log = true) {
   const output = join(import.meta.dirname, "../packages/state/dist");

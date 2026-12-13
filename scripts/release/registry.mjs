@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const registry = "https://registry.npmjs.org";
-const defaultName = "@vespoli/state";
+const defaultName = "@susanbdev/state";
 const defaultPackage = "state";
 const ref = "refs/heads/main";
 const predicateType = "https://slsa.dev/provenance/v1";

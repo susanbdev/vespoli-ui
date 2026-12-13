@@ -11,7 +11,7 @@ const { values } = parseArgs({
   options: { entry: { type: "string" }, json: { type: "boolean" } }
 });
 const entry = values.entry ? pathToFileURL(values.entry) : new URL("../dist/index.js", import.meta.url);
-const { createStoreScope, defineStore } = await import(entry.href) as typeof import("@vespoli/state");
+const { createStoreScope, defineStore } = await import(entry.href) as typeof import("@susanbdev/state");
 
 function defineCounter() {
   return defineStore("counter", {
@@ -161,7 +161,7 @@ const report = {
 if (values.json) {
   console.log(JSON.stringify(report, null, 2));
 } else {
-  console.log(`@vespoli/state benchmark on ${report.node} (${report.platform}/${report.arch}, ${report.cpu})`);
+  console.log(`@susanbdev/state benchmark on ${report.node} (${report.platform}/${report.arch}, ${report.cpu})`);
   console.log(`${warmups} warmups, ${samples} samples per workload | ${report.bundle.gzipBytes} gzip bytes`);
   console.table(report.workloads.map(({ name, iterations, medianMs, minMs, maxMs }) => ({
     operation: name, iterations,
