@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { hashArchive, verifyArchive } from "../scripts/release/archive.mjs";
-import { verifyPublicationPolicy } from "../scripts/release/authorize.mjs";
+import { resolveRun, verifyPublicationPolicy } from "../scripts/release/authorize.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const repository = "susanbdev/vespoli-ui";
@@ -25,6 +25,19 @@ function withReleaseFiles(callback: (directory: string) => void) {
     rmSync(directory, { recursive: true, force: true });
   }
 }
+
+test("automatically selects one exact push and pins the run through approval", () => {
+  const sha = "a".repeat(40);
+  const page = { total_count: 1, workflow_runs: [{ id: 42, head_sha: sha }] };
+  assert.equal(resolveRun(repository, sha, "", (url: string) => {
+    assert.ok(url.endsWith("event=push&branch=main&status=success&head_sha=" + sha));
+    return page;
+  }), "42");
+  assert.equal(resolveRun(repository, sha, "42", () => assert.fail()), "42");
+  assert.throws(() => resolveRun(repository, sha, "1e2"), /numeric/);
+  assert.throws(() => resolveRun(repository, sha, "", () => ({ ...page, total_count: 2 })), /Provide/);
+  assert.throws(() => resolveRun(repository, "b".repeat(40), "", () => page), /Unexpected/);
+});
 
 test("live approval requires an eligible source and a protected deployment environment", () => {
   const responses = {
@@ -66,7 +79,10 @@ test("one workflow binds each public package to its own signed release controls"
   const workflow = readFileSync(join(root, releaseWorkflow), "utf8");
   const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
   assert.ok(workflow.includes("options: [" + packageIds.join(", ") + "]"));
-  assert.ok(ci.includes("for package in " + packageIds.join(" ") + "; do"));
+  assert.ok(ci.includes("for (const packageId of packageIds)"));
+  assert.ok(ci.includes("github.event.repository.private && github.event.pull_request.head.repo.id == github.event.repository.id"));
+  assert.ok(ci.includes("steps.classify.outputs.candidate"));
+  assert.ok(workflow.includes("needs.artifact.outputs.ci-run"));
   assert.ok(workflow.includes("environment: npm-${{ inputs.package }}"));
   assert.ok(workflow.includes("RELEASE_NAME: '@susanbdev/${{ inputs.package }}'"));
   assert.equal(new Set(packageIds.map(id => resolveDistribution(id).variable)).size, 7);
@@ -149,6 +165,7 @@ test "$1" = publish
 test "$3" = --ignore-scripts
 test "$6" = --provenance
 test "$7" = --registry=https://registry.npmjs.org/
+if [[ "$(cat "$PWD/../../case")" = prerelease ]]; then test "$8" = --tag=next; else [[ "$8" = --userconfig=* ]]; fi
 test -n "$ACTIONS_ID_TOKEN_REQUEST_URL"
 test -z "${"$"}{NODE_AUTH_TOKEN:-}${"$"}{NPM_TOKEN:-}${"$"}{GH_TOKEN:-}${"$"}{NPM_ID_TOKEN:-}${"$"}{SIGSTORE_ID_TOKEN:-}${"$"}{npm_config_fixture:-}"
 ! printenv 'npm_config_//registry.npmjs.org/:_authToken' > /dev/null
@@ -167,7 +184,7 @@ test "$(cat "$PWD/../../case")" != write-error
           PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: scratch, EVENT_LOG: log, CASE: scenario,
           RUNNER_ENVIRONMENT: "github-hosted",
           REAL_NODE: process.execPath,
-          RELEASE_TAG_OBJECT: "1".repeat(40), RELEASE_VERSION: "1.2.3", GITHUB_SHA: "2".repeat(40),
+          RELEASE_TAG_OBJECT: "1".repeat(40), RELEASE_VERSION: scenario === "prerelease" ? "1.2.3-rc.1" : "1.2.3", GITHUB_SHA: "2".repeat(40),
           RELEASE_SHA256: "3".repeat(64), RELEASE_INTEGRITY: "fixture",
           ACTIONS_ID_TOKEN_REQUEST_URL: "fixture", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "fixture",
           GH_TOKEN: "fixture", NODE_AUTH_TOKEN: "fixture", NPM_TOKEN: "fixture",
@@ -179,6 +196,7 @@ test "$(cat "$PWD/../../case")" != write-error
     }
 
     const published = ["archive", "authorize", "preflight", "archive", "authorize", "npm", "oidc-only", "verify"];
+    assert.deepEqual(run("prerelease"), { status: 0, calls: published });
     assert.deepEqual(run("first-publish"), { status: 0, calls: published });
     assert.deepEqual(run("write-error"), { status: 0, calls: published });
     assert.deepEqual(run("registry-mismatch"), { status: 1, calls: published });

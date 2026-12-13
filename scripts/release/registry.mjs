@@ -1,4 +1,4 @@
-import { resolveDistribution, releaseWorkflow } from "./prepare.mjs";
+import { resolveDistTag, resolveDistribution, releaseWorkflow } from "./prepare.mjs";
 import { execFile } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -14,7 +14,6 @@ const defaultPackage = "state";
 const ref = "refs/heads/main";
 const predicateType = "https://slsa.dev/provenance/v1";
 const retryDelays = [1_000, 2_000, 4_000, 8_000, 16_000];
-const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 // DER OIDs for Fulcio's OIDC issuer and GitHub source/build configuration.
 const certificateOids = new Map([
   ["2b0601040183bf300108", "issuer"],
@@ -165,7 +164,7 @@ export async function verifyRegistry({ mode, archive, version, repository, commi
   fetchRegistry = fetch, authenticate = authenticateRelease, sleep = wait, delays = retryDelays,
 } = {}) {
   requireMatch(mode === "preflight" || mode === "verify", "Select preflight or verify");
-  requireMatch(typeof version === "string" && versionPattern.test(version), "Expected an exact package version");
+  const channel = resolveDistTag(version);
   requireMatch(typeof packageName === "string" && /^(?:@[a-z\d][a-z\d_.-]*\/)?[a-z\d][a-z\d_.-]*$/.test(packageName), "Expected an npm package name");
   requireMatch(typeof packageDirectory === "string" && /^[a-z\d][a-z\d-]*$/.test(packageDirectory), "Expected a release package directory name");
   requireMatch(typeof repository === "string" && /^[A-Za-z\d_-]+\/[A-Za-z\d_.-]+$/.test(repository), "Expected a GitHub owner/repository");
@@ -210,6 +209,15 @@ export async function verifyRegistry({ mode, archive, version, repository, commi
     const { attestations } = await attestation.json();
     requireMatch(Array.isArray(attestations), "Malformed npm attestations response");
     if (!attestations.some((entry) => entry.predicateType === predicateType)) continue;
+    if (channel === "next") {
+      pending = "prerelease dist-tag";
+      const listing = await get(registry + "/" + escapedName, fetchRegistry, { accept: "application/json" });
+      if (listing.status === 404) continue;
+      const info = await listing.json();
+      requireMatch(info?.name === packageName && info["dist-tags"], "Missing npm distribution tags");
+      requireMatch(info["dist-tags"].latest !== version, "A prerelease must never be latest");
+      if (info["dist-tags"].next !== version) continue;
+    }
     await authenticate({ packageName, packageDirectory, version, integrity, tarball, hexDigest: digest.toString("hex"), repository, commit });
     return "verified";
   }

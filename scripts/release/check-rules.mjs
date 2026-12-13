@@ -1,10 +1,10 @@
+import { resolveDistTag } from "./prepare.mjs";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 const PROOF = "Release-Tag-Rules-v1:";
 const ID = /^[1-9][0-9]*$/;
 const UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
-const VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 
 function isId(value) {
   return Number.isSafeInteger(value) && value > 0;
@@ -93,10 +93,10 @@ function readProof(tag, repositoryId, namespace) {
   const headers = tag.slice(0, separator).split("\n");
   const names = headers.filter((line) => line.startsWith("tag "));
   const tagPrefix = `tag ${namespace}/v`;
-  if (!headers.includes("type commit") || names.length !== 1 || !names[0].startsWith(tagPrefix) ||
-      !VERSION.test(names[0].slice(tagPrefix.length))) {
+  if (!headers.includes("type commit") || names.length !== 1 || !names[0].startsWith(tagPrefix)) {
     throw new Error("Annotated tag does not identify a commit in the release namespace");
   }
+  resolveDistTag(names[0].slice(tagPrefix.length));
   const message = tag.slice(separator + 2);
   const signature = message.search(/^-----BEGIN PGP SIGNATURE-----$/m);
   if (signature < 0) throw new Error("Expected a signed annotated release tag");

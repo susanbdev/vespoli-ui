@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";
 import ts from "typescript";
@@ -10,20 +10,46 @@ const root = process.cwd();
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 const base = read("package-lock.json");
 const quality = read("tests/browser/quality/package-lock.json");
+mkdirSync("target", { recursive: true });
 const scratch = mkdtempSync(path.join(root, "target", "consumer-"));
 const run = (exe, args, cwd) => execFileSync(exe, args, { cwd, encoding: "utf8", timeout: 180000 });
 const digest = (data) => createHash("sha256").update(data).digest("hex");
 const license = readFileSync("LICENSE", "utf8");
 const archives = [];
 const entries = [];
-const components = read("dist/manifest.json").components.map((c) => c.name);
+const core = process.argv[2] === "--core";
+const components = core ? [] : read("dist/manifest.json").components.map((c) => c.name);
 const names = [...read("package.json").workspaces, "packages/state"];
 const [selected, artifact, ...rest] = process.argv.slice(2);
-assert.ok(!rest.length && (selected === undefined || (artifact && names.includes(selected))));
+assert.ok(core ? artifact && rest.length === 1 : !rest.length && (selected === undefined || (artifact && names.includes(selected))));
 let testedArtifact = false;
 
 try {
-  for (const dir of names) {
+  // Accept two independently built archives, even when they came from different release commits.
+  if (core) {
+    for (const [id, source] of [["ui", artifact], ["state", rest[0]]]) {
+      const file = id + ".tgz";
+      const bytes = readFileSync(source);
+      writeFileSync(path.join(scratch, file), bytes);
+      const metadata = entry => JSON.parse(run("tar", ["-xOzf", file, "package/" + entry], scratch));
+      const { name, version, exports, dependencies, peerDependencies } = metadata("package.json");
+      assert.equal(name, "@susanbdev/" + id);
+      assert.deepEqual(Object.keys(dependencies ?? {}), []);
+      assert.deepEqual(Object.keys(peerDependencies), ["react"]);
+      for (const [entry, spec] of Object.entries(exports)) {
+        if (typeof spec !== "string" && !entry.includes("*")) entries.push(name + entry.slice(1));
+      }
+      if (id === "ui") {
+        const manifest = metadata("dist/manifest.json");
+        assert.equal(manifest.version, version);
+        for (const { name: component } of manifest.components) entries.push(name + "/" + component);
+      }
+      const integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64");
+      archives.push({ name, version, file: "../" + file, integrity, peers: peerDependencies });
+      console.log(name, version, digest(bytes));
+    }
+  }
+  for (const dir of core ? [] : names) {
     const manifest = read(dir + "/package.json");
     if (manifest.private) continue;
     const { name, version } = manifest;
@@ -76,8 +102,8 @@ try {
     archives.push({ name, version, file: "../" + pack.filename, integrity: pack.integrity, peers: manifest.peerDependencies });
     console.log(name, version, pack.files.length, pack.size, digest(readFileSync(archive)));
   }
-  assert.equal(archives.length, 7);
-  if (selected !== undefined) assert.ok(testedArtifact, "Release package was not tested");
+  assert.equal(archives.length, core ? 2 : 7);
+  if (!core && selected !== undefined) assert.ok(testedArtifact, "Release package was not tested");
   for (const react of [18, 19]) {
     const cwd = path.join(scratch, String(react));
     mkdirSync(cwd);
@@ -94,8 +120,15 @@ try {
       records[key] = quality.packages[key];
       assert.ok(records[key]?.integrity, key);
     }
-    for (const dep of ["react", "react-dom", "@types/react", "@types/react-dom", "@types/node", "typescript",
-      "@tanstack/react-query", "ajv", "ajv-formats", "esbuild", "openapi-typescript"]) {
+    if (core) {
+      const allowed = new Set(["react", "react-dom", "scheduler", "typescript", "@types/react", "@types/react-dom", "csstype",
+        ...(react === 18 ? ["loose-envify", "js-tokens", "@types/prop-types"] : [])]);
+      for (const key of Object.keys(records)) {
+        if (!allowed.has(key.slice("node_modules/".length))) delete records[key];
+      }
+    }
+    for (const dep of ["react", "react-dom", "@types/react", "@types/react-dom", "typescript",
+      ...(core ? [] : ["@types/node", "@tanstack/react-query", "ajv", "ajv-formats", "esbuild", "openapi-typescript"])]) {
       deps[dep] = records["node_modules/" + dep].version;
     }
     for (const { name, version, file, integrity, peers } of archives) {
@@ -124,7 +157,12 @@ try {
     writeFileSync(path.join(cwd, "types.tsx"), imports + `
 import Button, { Button as Named } from "@susanbdev/ui/Button";
 import { Button as Root, CanvasStage } from "@susanbdev/ui";
-import { defineStore } from "@susanbdev/state";
+import { defineStore, type Immutable } from "@susanbdev/state";
+import type { RecordSnapshot } from "@susanbdev/state/records";
+declare const item: RecordSnapshot<{ id: string; data: { value: number } }>;
+const immutable: Immutable<{ value: number }> = item.data;
+// @ts-expect-error nested record data must remain readonly
+item.data.value = 3;
 const useStore = defineStore("visits", { state: () => ({ count: 0 }) });
 const view = <Root variant="primary" onClick={e => e.currentTarget.focus()}><Named/><Button/></Root>;
 const graph = <CanvasStage buffer={new Float32Array(10)} />;
@@ -141,6 +179,14 @@ import { createElement as h, version } from "react";
 import { renderToString } from "react-dom/server";
 import { Button } from "@susanbdev/ui";
 import Single from "@susanbdev/ui/Button";
+import { defineStore } from "@susanbdev/state";
+const useVisits = defineStore("visits", { state: () => ({ count: 7 }) });
+function Visits() { return h(Button, null, useVisits(store => store.count)); }
+assert.match(renderToString(h(Visits)), />7</);
+assert.equal(version.split(".")[0], "${react}");
+assert.equal(renderToString(h(Button, null, "Save")), renderToString(h(Single, null, "Save")));
+assert.match(renderToString(h(Single, null, "Save")), /type="button"/);
+` + (core ? "" : `
 import { compileScssFile, compileScssInline, createVitePlugin, createEsbuildPlugin, emitGlyphFont, loadStyleManifest } from "@susanbdev/styled-compiler";
 import { readFileSync, writeFileSync } from "node:fs";
 import { generateStandaloneValidators } from "@susanbdev/contracts/codegen";
@@ -166,12 +212,9 @@ for (const source of [
   }
 }
 assert.equal(generateStandaloneValidators([{ type: "string", minLength: 2 }]).validatorKeys.length, 1);
-assert.equal(version.split(".")[0], "${react}");
-assert.equal(renderToString(h(Button, null, "Save")), renderToString(h(Single, null, "Save")));
-assert.match(renderToString(h(Single, null, "Save")), /type="button"/);
 assert.equal(loadStyleManifest().components.length, ${components.length});
 assert.match(compileScssInline(".demo { color: red; }", process.cwd()), /color:red/);
-`);
+`));
     run(process.execPath, ["--import", "./boundary.mjs", "consumer.mjs"], cwd);
     if (react === 19) {
       run(process.execPath, ["--import", "./boundary.mjs", "--conditions=react-server", "--input-type=module", "-e", `
@@ -190,6 +233,7 @@ assert.match(compileScssInline(".demo { color: red; }", process.cwd()), /color:r
       ["@susanbdev/styled-compiler", "computeSha256", /\/(?:vite|esbuild|css-builder)\.js$/],
       ["@susanbdev/state", "defineStore", /\/records\.js$/]
     ]) {
+      if (core && name !== "@susanbdev/state") continue;
       const result = await build({
         absWorkingDir: cwd, stdin: { resolveDir: cwd, contents: `export { ${symbol} } from "${name}";` },
         write: false, bundle: true, treeShaking: true, format: "esm", platform: "node", minify: true,
@@ -213,7 +257,15 @@ assert.match(compileScssInline(".demo { color: red; }", process.cwd()), /color:r
       const modules = Object.keys(result.metafile.inputs);
       assert.ok(modules.every((file) => file === "<stdin>" || file.startsWith("node_modules/@susanbdev/ui/dist/")), entry);
     }
-    console.log("PASS React", deps.react, entries.length, "exports, strict types, SSR, compiler and tree shaking");
+    console.log("PASS React", deps.react, entries.length, "exports, strict types, SSR and tree shaking", core ? "(core only)" : "with compiler");
+  }
+  if (!core && process.env.PRIVATE_CANDIDATE) {
+    const name = "@susanbdev/" + process.env.PRIVATE_CANDIDATE;
+    const item = archives.find(entry => entry.name === name);
+    assert.ok(item && /-rc\.[1-9]\d*$/.test(item.version), "Expected a tested prerelease");
+    const file = path.basename(item.file);
+    mkdirSync("target/candidate");
+    copyFileSync(path.join(scratch, file), path.join("target/candidate", file));
   }
 } catch (error) {
   if (error.stdout) console.error(error.stdout.slice(0, 2000));

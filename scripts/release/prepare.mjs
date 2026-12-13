@@ -17,23 +17,38 @@ export function resolveDistribution(id) {
 }
 
 const title = "# Changelog\n\n";
-const versionPattern = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
+const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.([1-9]\d*))?$/;
 const bumps = ["major", "minor", "patch"];
 
 function parseVersion(version) {
   const match = typeof version === "string" && version.match(versionPattern);
-  if (!match || match[0] !== version) throw new Error(`Expected a stable SemVer version, got ${JSON.stringify(version)}`);
-  const numbers = match.slice(1).map(Number);
-  if (!numbers.every(Number.isSafeInteger)) throw new Error("SemVer component exceeds the safe integer range");
-  return numbers;
+  if (!match || match[0] !== version) throw new Error("Expected a release version X.Y.Z or X.Y.Z-rc.N");
+  const numbers = match.slice(1, 4).map(Number);
+  const rc = Number(match[4] ?? 0);
+  if (![...numbers, rc].every(Number.isSafeInteger)) throw new Error("SemVer component exceeds the safe integer range");
+  return { numbers, rc };
+}
+
+export function resolveDistTag(version) {
+  return parseVersion(version).rc ? "next" : "latest";
+}
+
+function increment(value) {
+  if (value === Number.MAX_SAFE_INTEGER) throw new Error("SemVer bump exceeds the safe integer range");
+  return value + 1;
 }
 
 export function bumpVersion(version, bump) {
+  const { numbers, rc } = parseVersion(version);
+  if (rc) {
+    if (bump === "stable") return numbers.join(".");
+    if (bump === "rc") return numbers.join(".") + "-rc." + increment(rc);
+    throw new Error("Advance the release candidate or explicitly select stable");
+  }
+  if (bump === "rc") return bumpVersion(version, "patch") + "-rc.1";
   const index = bumps.indexOf(bump);
-  if (index === -1) throw new Error("Choose patch, minor, or major for the release bump");
-  const numbers = parseVersion(version);
-  if (numbers[index] === Number.MAX_SAFE_INTEGER) throw new Error("SemVer bump exceeds the safe integer range");
-  return numbers.map((value, part) => part === index ? value + 1 : part < index ? value : 0).join(".");
+  if (index === -1) throw new Error("Choose patch, minor, or major for stable releases, or rc");
+  return numbers.map((value, part) => part === index ? increment(value) : part < index ? value : 0).join(".");
 }
 
 function checkPackage(packageId) {
@@ -168,12 +183,15 @@ export function checkRelease({ repo, base, head, branch, packageId = "state" }) 
     throw new Error("Changelog changes require a version bump");
   }
 
-  const parts = parseVersion(original);
-  const bump = bumps.find((choice, index) => parts[index] < Number.MAX_SAFE_INTEGER &&
-    bumpVersion(original, choice) === version);
-  if (!bump) throw new Error(`Expected an exact patch, minor, or major bump from ${original}`);
+  const { numbers, rc } = parseVersion(original);
+  const choices = rc ? ["stable"] : bumps.filter((_, index) => numbers[index] < Number.MAX_SAFE_INTEGER);
+  if ((rc || numbers[2]) < Number.MAX_SAFE_INTEGER) choices.push("rc");
+  const bump = choices.find((choice) => bumpVersion(original, choice) === version);
+  if (!bump) throw new Error("Expected an exact patch, minor, or major bump, next RC or explicit stabilization");
   const result = identifyRelease(packageId, version, bump);
-  if (branch !== undefined && branch !== result.branch) throw new Error(`Expected release branch ${result.branch}`);
+  if (branch?.startsWith("chore/release/") && branch !== result.branch) {
+    throw new Error("Expected release branch " + result.branch);
+  }
   checkBaseIsAncestor(repo, base, head);
 
   const changed = new Set(git(repo, ["diff", "--no-renames", "--name-only", "-z", base, head, "--"]).split("\0").filter(Boolean));

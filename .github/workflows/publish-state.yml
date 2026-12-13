@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       package:
-        description: Public library directory
+        description: Library to prepare or verify independently
         type: choice
         options: [state, ui, contracts, data, lifecycle, styled, styled-compiler]
         required: true
@@ -18,7 +18,7 @@ on:
       bump:
         description: SemVer classification for prepare
         type: choice
-        options: [none, patch, minor, major]
+        options: [none, rc, stable, patch, minor, major]
         default: none
       notes:
         description: Release notes for prepare, one change per line
@@ -27,7 +27,7 @@ on:
         description: Manifest version for verify or publish
         type: string
       ci_run_id:
-        description: Successful main push CI run ID for the signed commit
+        description: Optional exact push CI run ID if more than one succeeded
         type: string
 
 permissions:
@@ -80,6 +80,7 @@ jobs:
       contents: read
     outputs:
       variable: ${{ steps.target.outputs.variable }}
+      ci-run: ${{ steps.authorization.outputs.ci-run }}
       tag-object: ${{ steps.authorization.outputs.tag-object }}
       sha256: ${{ steps.pack.outputs.sha256 }}
       integrity: ${{ steps.pack.outputs.integrity }}
@@ -154,6 +155,7 @@ jobs:
           RELEASE_PUBLIC_KEY: ${{ vars[format('{0}_SIGNER_PUBLIC_KEY', needs.artifact.outputs.variable)] }}
           RELEASE_FINGERPRINT: ${{ vars[format('{0}_SIGNER_FINGERPRINT', needs.artifact.outputs.variable)] }}
           RELEASE_ENABLED: ${{ vars[format('{0}_PUBLICATION_ENABLED', needs.artifact.outputs.variable)] }}
+          RELEASE_CI_RUN_ID: ${{ needs.artifact.outputs.ci-run }}
           RELEASE_TAG_OBJECT: ${{ needs.artifact.outputs.tag-object }}
           RELEASE_SHA256: ${{ needs.artifact.outputs.sha256 }}
           RELEASE_INTEGRITY: ${{ needs.artifact.outputs.integrity }}

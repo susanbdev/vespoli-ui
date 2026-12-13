@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { bumpVersion, checkRelease, packageIds, prepareRelease } from "../scripts/release/prepare.mjs";
+import { bumpVersion, checkRelease, packageIds, prepareRelease, resolveDistTag } from "../scripts/release/prepare.mjs";
 
 const manifestPath = "packages/state/package.json";
 const changelogPath = "packages/state/CHANGELOG.md";
@@ -48,6 +48,27 @@ test("increments one stable SemVer level exactly", () => {
   assert.throws(() => bumpVersion("1.2.9007199254740991", "patch"), /safe integer range/);
 });
 
+test("isolates successive RCs and stabilization, with a deterministic npm channel", (t) => {
+  const context = fixture(t);
+  let base = context.base;
+  for (const [bump, version, channel] of [
+    ["rc", "0.1.1-rc.1", "next"], ["rc", "0.1.1-rc.2", "next"], ["stable", "0.1.1", "latest"]
+  ]) {
+    const plan = prepareRelease({ ...context, base, bump, notes: "Package for external consumption." });
+    const head = context.commit();
+    assert.equal(plan.version, version);
+    assert.equal(resolveDistTag(plan.version), channel);
+    assert.deepEqual(checkRelease({ ...context, base, head }), plan);
+    base = head;
+  }
+  for (const value of ["1.0.0-rc.0", "1.0.0-rc.01", "1.0.0-rc.1\n", "1.0.0-beta.1", "1.0.0-rc.9007199254740992"]) {
+    assert.throws(() => resolveDistTag(value));
+  }
+  assert.throws(() => bumpVersion("0.1.1", "stable"));
+  assert.throws(() => bumpVersion("0.1.1-rc.1", "patch"));
+  assert.throws(() => bumpVersion("0.1.1-rc.9007199254740991", "rc"));
+});
+
 test("prepares two release files and validates the release PR and merged revision", (t) => {
   const context = fixture(t);
   const notes = "Improve the state runtime.\r\n- Document use of record collections.\r\n";
@@ -67,7 +88,8 @@ test("prepares two release files and validates the release PR and merged revisio
   const head = context.commit();
   assert.deepEqual(checkRelease({ ...context, head, branch: release.branch }), release);
   assert.deepEqual(checkRelease({ ...context, head }), release);
-  assert.throws(() => checkRelease({ ...context, head, branch: "feature/state" }), /Expected release branch/);
+  assert.deepEqual(checkRelease({ ...context, head, branch: "feature/state" }), release);
+  assert.throws(() => checkRelease({ ...context, head, branch: "chore/release/state-v1.0.0" }), /Expected release branch/);
   assert.throws(() => checkRelease({ ...context, head: "HEAD" }), /full Git commit ID/);
 });
 

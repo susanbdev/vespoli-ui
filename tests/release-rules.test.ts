@@ -125,7 +125,8 @@ test("requires one canonical proof inside the signed annotation for the exact re
   assert.throws(() => checkRules(expected, repository, rulesets, annotate(`${proof}\n${proof}`)), /must contain one/);
   assert.throws(() => checkRules(expected, repository, rulesets, annotate(proof.replace("/state", "/ui"))), /must contain one/);
   assert.throws(() => checkRules(expected, repository, rulesets, annotate(proof.replace(time, "2026-02-31T01:02:03.123Z"))), /Invalid ruleset timestamp/);
-  assert.throws(() => checkRules(expected, repository, rulesets, annotate(proof, "", "state/v1-test")), /release namespace/);
+  assert.equal(checkRules(expected, repository, rulesets, annotate(proof, "", "state/v1.2.3-rc.1")), proof);
+  assert.throws(() => checkRules(expected, repository, rulesets, annotate(proof, "", "state/v1-test")), /release version/);
   assert.throws(() => checkRules(expected, repository, rulesets, annotate(proof, "", "ui/v1.2.3")), /release namespace/);
   assert.throws(() => checkRules(expected, repository, rulesets, annotate(proof).replace("PGP SIGNATURE", "SSH SIGNATURE")), /signed annotated/);
 });
