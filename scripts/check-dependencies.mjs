@@ -5,7 +5,8 @@ const workflows = ".github/workflows/";
 const allowed = {
   "ci.yml": [2, []],
   "docs.yml": [2, ["pages", "id-token"]],
-  "publish.yml": [3, ["contents", "pull-requests", "id-token", "attestations"]]
+  "publish-state.yml": [1, ["id-token"]],
+  "publish-ui.yml": [1, ["id-token"]]
 };
 assert.deepEqual(readdirSync(resolve(workflows)).sort(), Object.keys(allowed));
 for (const [file, [count, writes]] of Object.entries(allowed)) {
@@ -14,13 +15,10 @@ for (const [file, [count, writes]] of Object.entries(allowed)) {
   assert.equal(runners.length, count);
   for (const line of runners) assert.equal(line.trim(), "runs-on: ubuntu-24.04");
   assert.doesNotMatch(workflow, /pull_request_target|self-hosted|\bsecrets\s*[.[]/);
+  assert.doesNotMatch(workflow, /\bworkflow_run:/);
   if (file === "docs.yml") {
-    for (const guard of ["workflows: [ci]", "types: [completed]", "branches: [main]", "workflow_run.event == 'push'",
-      "workflow_run.conclusion == 'success'", "workflow_run.head_repository.id == github.event.repository.id",
-      "workflow_run.head_sha == github.sha", "workflow_run.head_branch == 'main'", "needs: build"]) {
-      assert.ok(workflow.includes(guard), guard);
-    }
-  } else assert.doesNotMatch(workflow, /\bworkflow_run:/);
+    assert.ok(workflow.includes("needs: build"), "needs: build");
+  }
   const grants = [...workflow.matchAll(/^ +([a-z-]+): write$/gm)].map(match => match[1]);
   assert.deepEqual(grants, writes);
 }

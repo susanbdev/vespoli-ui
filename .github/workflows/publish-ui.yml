@@ -1,0 +1,65 @@
+name: Publish @susanbdev/ui
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-ui
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Node.js and Rust toolchain
+        run: |
+          set -euo pipefail
+          sh scripts/install-node "$RUNNER_TEMP/vui-node"
+          echo "$RUNNER_TEMP/vui-node/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.100.1 --profile minimal
+          echo 'RUSTUP_TOOLCHAIN=1.100.1' >> "$GITHUB_ENV"
+          echo 'CARGO_BUILD_JOBS=1' >> "$GITHUB_ENV"
+
+      - name: Install dependencies and build @susanbdev/ui
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types scripts/build.ts
+
+      - name: Publish @susanbdev/ui to npm via OIDC
+        env:
+          NODE_AUTH_TOKEN: ''
+          NPM_TOKEN: ''
+          NPM_CONFIG_PROVENANCE: 'false'
+        run: |
+          set -euo pipefail
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
+          name=$(node -p 'require("./packages/ui/package.json").name')
+          version=$(node -p 'require("./packages/ui/package.json").version')
+          echo "Target package: ${name}@${version}"
+          if npm view "${name}@${version}" version --registry=https://registry.npmjs.org/ >/dev/null 2>&1; then
+            echo "${name}@${version} is already published on npm; skipping."
+            exit 0
+          fi
+          tag_flag=""
+          case "$version" in
+            *-*) tag_flag="--tag=next" ;;
+          esac
+          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/npm-oidc.npmrc"
+          echo 'registry=https://registry.npmjs.org/' > "$NPM_CONFIG_USERCONFIG"
+          env -u NODE_AUTH_TOKEN -u NPM_TOKEN NPM_CONFIG_PROVENANCE=false \
+            npm publish ./packages/ui --ignore-scripts --access public $tag_flag --registry=https://registry.npmjs.org/ --loglevel=verbose

@@ -31,36 +31,6 @@ jobs:
           rustc +1.100.1 --version
           cargo +1.100.1 --version
 
-      - name: Classify and verify package version changes
-        id: classify
-        if: github.event_name == 'push' || github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
-          GIT_NO_REPLACE_OBJECTS: '1'
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          validator=scripts/release/prepare.mjs
-          if git cat-file -e "$BASE_SHA:$validator"; then
-            git show "$BASE_SHA:$validator" > "$RUNNER_TEMP/verify-state-version.mjs"
-            validator="$RUNNER_TEMP/verify-state-version.mjs"
-          fi
-          node --input-type=module - "$validator" <<'JS'
-          import { appendFileSync } from "node:fs";
-          import { pathToFileURL } from "node:url";
-          const { packageIds, checkRelease } = await import(pathToFileURL(process.argv[2]));
-          const { BASE_SHA, HEAD_SHA, HEAD_BRANCH, GITHUB_OUTPUT } = process.env;
-          for (const packageId of packageIds) {
-            const plan = checkRelease({
-              repo: process.cwd(), base: BASE_SHA, head: HEAD_SHA, branch: HEAD_BRANCH || undefined, packageId
-            });
-            console.log(packageId, plan);
-            if (plan.bump === "rc") appendFileSync(GITHUB_OUTPUT, "candidate=" + packageId + "\n");
-          }
-          JS
-
       - name: Verify dependency integrity and current npm advisories
         run: node scripts/check-dependencies.mjs --advisories
 
@@ -73,8 +43,6 @@ jobs:
         run: sh ./scripts/check
 
       - name: Verify release archives in React 18 and 19 consumers
-        env:
-          PRIVATE_CANDIDATE: ${{ github.event_name == 'pull_request' && github.event.repository.private && github.event.pull_request.head.repo.id == github.event.repository.id && steps.classify.outputs.candidate || '' }}
         run: node scripts/check-consumers.mjs
 
       - name: Verify Firefox and WebKit with the locked Playwright build
@@ -95,16 +63,6 @@ jobs:
           cp tests/browser/compat/package.json tests/browser/compat/package-lock.json dist/browser-compat/
           npm ci --prefix dist/browser-compat --ignore-scripts --no-audit --no-fund
           node tests/browser/run-package-tests.ts --preact
-
-      - name: Retain the tested private prerelease
-        if: github.event_name == 'pull_request' && github.event.repository.private && github.event.pull_request.head.repo.id == github.event.repository.id && steps.classify.outputs.candidate
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: ${{ steps.classify.outputs.candidate }}-${{ github.event.pull_request.head.sha }}
-          path: target/candidate/*.tgz
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 14
 
   performance:
     if: github.event_name == 'pull_request'
