@@ -1,4 +1,4 @@
-import { applyBasePath, sanitizeRouteUrl } from "./url.ts";
+import { applyBasePath, sanitizeRouteUrl, stripBasePath } from "./url.ts";
 
 export type HistoryDirection =
   | "initial"
@@ -65,6 +65,12 @@ export interface NavigationIntent {
   readonly urlCommitted: boolean;
   readonly previousEntry: HistoryEntry;
   readonly targetKey?: string;
+  readonly pendingGuards?: readonly Promise<boolean | void>[];
+}
+
+export interface GuardEvalResult {
+  readonly blocked: boolean;
+  readonly pending: readonly Promise<boolean | void>[];
 }
 
 export interface CommitUrlInput {
@@ -96,6 +102,8 @@ export interface HistoryDriver extends HistoryHandle {
   evaluateAsyncGuards(event: HistoryBlockEvent): Promise<boolean>;
   hasAsyncGuards(): boolean;
   evaluateSyncGuards(event: HistoryBlockEvent): boolean;
+  evaluateSyncGuardsDetailed(event: HistoryBlockEvent): GuardEvalResult;
+  awaitPendingGuards(pending: readonly Promise<boolean | void>[]): Promise<boolean>;
 }
 
 interface NavEntryLike {
@@ -138,11 +146,11 @@ interface NavigationApiLike {
       readonly history?: "auto" | "push" | "replace";
       readonly info?: unknown;
     }
-  ): { readonly committed: Promise<unknown>; readonly finished: Promise<unknown> };
+  ): { readonly committed?: Promise<unknown>; readonly finished?: Promise<unknown> } | undefined;
   traverseTo(key: string, options?: { readonly info?: unknown }): {
-    readonly committed: Promise<unknown>;
-    readonly finished: Promise<unknown>;
-  };
+    readonly committed?: Promise<unknown>;
+    readonly finished?: Promise<unknown>;
+  } | undefined;
   back(options?: { readonly info?: unknown }): void;
   forward(options?: { readonly info?: unknown }): void;
   updateCurrentEntry(options: { readonly state: unknown }): void;
@@ -267,14 +275,24 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
     return DEFAULT_ORIGIN;
   }
 
+  function toRouteUrl(safeUrl: string): string {
+    if (!options.basePath) return safeUrl;
+    const u = new URL(safeUrl, getOrigin());
+    const stripped = stripBasePath(u.pathname, options.basePath);
+    if (stripped === null) return safeUrl;
+    return stripped + u.search + u.hash;
+  }
+
   function initialEntryUrl(): string {
     if (win?.location) {
-      return sanitizeRouteUrl(
+      const safe = sanitizeRouteUrl(
         win.location.pathname + win.location.search + win.location.hash,
         getOrigin()
-      ) ?? "/";
+      );
+      return safe ? toRouteUrl(safe) : "/";
     }
-    return sanitizeRouteUrl(options.initialUrl ?? "/", DEFAULT_ORIGIN) ?? "/";
+    const safe = sanitizeRouteUrl(options.initialUrl ?? "/", DEFAULT_ORIGIN);
+    return safe ? toRouteUrl(safe) : "/";
   }
 
   let memEntries: HistoryEntry[] = [
@@ -305,7 +323,7 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
       mapped.push(
         Object.freeze({
           key: item.key,
-          url: safe,
+          url: toRouteUrl(safe),
           state: unwrapped.appState,
           index: idx
         })
@@ -373,20 +391,42 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
     }
   }
 
-  function evaluateSyncGuards(event: HistoryBlockEvent): boolean {
+  function evaluateSyncGuardsDetailed(event: HistoryBlockEvent): GuardEvalResult {
+    const pending: Array<Promise<boolean | void>> = [];
     for (const guard of [...guards]) {
       const result = guard(event);
+      if (result === false) {
+        return { blocked: true, pending: [] };
+      }
+      if (
+        result !== null &&
+        (typeof result === "object" || typeof result === "function") &&
+        typeof (result as { then?: unknown }).then === "function"
+      ) {
+        pending.push(Promise.resolve(result));
+      }
+    }
+    return { blocked: false, pending };
+  }
+
+  async function awaitPendingGuards(
+    pending: readonly Promise<boolean | void>[]
+  ): Promise<boolean> {
+    for (const task of pending) {
+      const result = await task;
       if (result === false) return false;
     }
     return true;
   }
 
+  function evaluateSyncGuards(event: HistoryBlockEvent): boolean {
+    return !evaluateSyncGuardsDetailed(event).blocked;
+  }
+
   async function evaluateAsyncGuards(event: HistoryBlockEvent): Promise<boolean> {
-    for (const guard of [...guards]) {
-      const result = await guard(event);
-      if (result === false) return false;
-    }
-    return true;
+    const detailed = evaluateSyncGuardsDetailed(event);
+    if (detailed.blocked) return false;
+    return awaitPendingGuards(detailed.pending);
   }
 
   function hasAsyncGuards(): boolean {
@@ -425,11 +465,16 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
     if (!anchor || isOptedOutLink(anchor)) return;
     const rawHref = anchor.getAttribute("href");
     if (rawHref === null) return;
-    const safeUrl = sanitizeRouteUrl(rawHref, getOrigin());
-    if (!safeUrl) return;
-
     const currentSnap = computeSnapshot();
-    const hashOnly = isHashOnlyChange(currentSnap.current.url, safeUrl);
+    const currentFullHref = applyBasePath(currentSnap.current.url, options.basePath);
+    const safeUrl = sanitizeRouteUrl(rawHref, getOrigin(), currentFullHref);
+    if (!safeUrl) return;
+    if (options.basePath && stripBasePath(safeUrl, options.basePath) === null) {
+      return;
+    }
+
+    const routeUrl = toRouteUrl(safeUrl);
+    const hashOnly = isHashOnlyChange(currentSnap.current.url, routeUrl);
     const should = options.shouldIntercept
       ? options.shouldIntercept(safeUrl, { hashOnly, sourceElement: anchor })
       : !hashOnly;
@@ -439,10 +484,15 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
     const nextDirection: HistoryDirection = linkOpts.replace ? "replace" : "push";
     const blockEvent: HistoryBlockEvent = {
       from: currentSnap.current,
-      to: safeUrl,
+      to: routeUrl,
       direction: nextDirection,
       canPrevent: true
     };
+    const guardEval = evaluateSyncGuardsDetailed(blockEvent);
+    if (guardEval.blocked) {
+      event.preventDefault();
+      return;
+    }
     const intent: NavigationIntent = {
       url: safeUrl,
       direction: nextDirection,
@@ -452,13 +502,10 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
       scroll: linkOpts.scroll,
       sourceElement: anchor,
       urlCommitted: false,
-      previousEntry: currentSnap.current
+      previousEntry: currentSnap.current,
+      pendingGuards: guardEval.pending
     };
 
-    if (!evaluateSyncGuards(blockEvent)) {
-      event.preventDefault();
-      return;
-    }
     if (options.canNavigateSync && !options.canNavigateSync(intent)) {
       event.preventDefault();
       return;
@@ -480,7 +527,11 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
       getOrigin()
     );
     if (!safeUrl) return;
+    if (options.basePath && stripBasePath(safeUrl, options.basePath) === null) {
+      return;
+    }
 
+    const routeUrl = toRouteUrl(safeUrl);
     const popEvent = event as PopStateEvent;
     const meta = unwrapState(popEvent.state);
     const prevIdx = memIndex;
@@ -498,10 +549,11 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
 
     const blockEvent: HistoryBlockEvent = {
       from: prevEntry,
-      to: safeUrl,
+      to: routeUrl,
       direction: nextDirection,
       canPrevent: true
     };
+    const guardEval = evaluateSyncGuardsDetailed(blockEvent);
     const intent: NavigationIntent = {
       url: safeUrl,
       direction: nextDirection,
@@ -510,15 +562,20 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
       scroll: true,
       urlCommitted: true,
       previousEntry: prevEntry,
-      targetKey: meta.key
+      targetKey: meta.key,
+      pendingGuards: guardEval.pending
     };
 
-    if (!evaluateSyncGuards(blockEvent) || (options.canNavigateSync && !options.canNavigateSync(intent))) {
+    if (guardEval.blocked || (options.canNavigateSync && !options.canNavigateSync(intent))) {
       if (nextIdx >= 0 && nextIdx !== prevIdx) {
         ignorePopCount += 1;
         win.history.go(prevIdx - nextIdx);
       } else {
-        win.history.pushState(wrapState(prevEntry.key, prevEntry.index, prevEntry.state), "", prevEntry.url);
+        win.history.replaceState(
+          wrapState(prevEntry.key, prevEntry.index, prevEntry.state),
+          "",
+          applyBasePath(prevEntry.url, options.basePath)
+        );
       }
       return;
     }
@@ -526,13 +583,19 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
     if (nextIdx >= 0 && nextIdx < memEntries.length) {
       memIndex = nextIdx;
     } else {
-      const entry = Object.freeze({
+      const insertAt = Math.min(memEntries.length, prevIdx + 1);
+      const inserted = Object.freeze({
         key: meta.key ?? mintKey(keySeq++),
-        url: safeUrl,
+        url: routeUrl,
         state: meta.appState,
-        index: memIndex
+        index: insertAt
       });
-      memEntries[memIndex] = entry;
+      memEntries = [
+        ...memEntries.slice(0, insertAt),
+        inserted,
+        ...memEntries.slice(insertAt)
+      ].map((item, idx) => Object.freeze({ ...item, index: idx }));
+      memIndex = insertAt;
     }
     direction = nextDirection;
     refreshSnapshot();
@@ -565,6 +628,9 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
 
     const safeUrl = sanitizeRouteUrl(event.destination.url, getOrigin());
     if (!safeUrl) return;
+    if (options.basePath && stripBasePath(safeUrl, options.basePath) === null) {
+      return;
+    }
 
     let sourceEl = event.sourceElement;
     if (!sourceEl && lastClickRecord && Date.now() - lastClickRecord.time <= CLICK_STALENESS_MS) {
@@ -576,8 +642,9 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
       return;
     }
 
+    const routeUrl = toRouteUrl(safeUrl);
     const currentSnap = computeSnapshot();
-    const hashOnly = event.hashChange || isHashOnlyChange(currentSnap.current.url, safeUrl);
+    const hashOnly = event.hashChange || isHashOnlyChange(currentSnap.current.url, routeUrl);
     const should = options.shouldIntercept
       ? options.shouldIntercept(safeUrl, { hashOnly, sourceElement: sourceEl })
       : !hashOnly;
@@ -597,6 +664,18 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
     }
 
     const destState = unwrapState(event.destination.getState()).appState;
+    const blockEvent: HistoryBlockEvent = {
+      from: currentSnap.current,
+      to: routeUrl,
+      direction: navDir,
+      canPrevent: rawEvent.cancelable !== false
+    };
+    const guardEval = evaluateSyncGuardsDetailed(blockEvent);
+    if (guardEval.blocked) {
+      rawEvent.preventDefault();
+      return;
+    }
+
     const intent: NavigationIntent = {
       url: safeUrl,
       direction: navDir,
@@ -608,17 +687,11 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
       signal: event.signal,
       urlCommitted: true,
       previousEntry: currentSnap.current,
-      targetKey: event.destination.key ?? undefined
+      targetKey: event.destination.key ?? undefined,
+      pendingGuards: guardEval.pending
     };
 
-    const blockEvent: HistoryBlockEvent = {
-      from: currentSnap.current,
-      to: safeUrl,
-      direction: navDir,
-      canPrevent: rawEvent.cancelable !== false
-    };
-
-    if (!evaluateSyncGuards(blockEvent) || (options.canNavigateSync && !options.canNavigateSync(intent))) {
+    if (options.canNavigateSync && !options.canNavigateSync(intent)) {
       rawEvent.preventDefault();
       return;
     }
@@ -685,25 +758,39 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
     }
   }
 
+  function attachNavSuppression(
+    res: { readonly committed?: Promise<unknown>; readonly finished?: Promise<unknown> } | undefined
+  ): void {
+    res?.committed?.catch(() => undefined);
+    res?.finished?.catch(() => undefined);
+  }
+
   function commitUrl(input: CommitUrlInput): HistoryEntry {
     const safe = sanitizeRouteUrl(input.url, getOrigin()) ?? "/";
-    const fullUrl = applyBasePath(safe, options.basePath);
+    const routeUrl = toRouteUrl(safe);
+    const fullUrl = applyBasePath(routeUrl, options.basePath);
     direction = input.direction;
 
     if (hasNavApi && rawNav) {
       const currentSnap = computeSnapshot();
-      const targetFull = applyBasePath(safe, options.basePath);
+      const targetFull = applyBasePath(routeUrl, options.basePath);
       const currentFull = applyBasePath(currentSnap.current.url, options.basePath);
-      if (targetFull !== currentFull || input.replace) {
+      if (!input.replace || targetFull !== currentFull) {
         internalCommit = true;
         try {
           const key = input.replace ? currentSnap.current.key : mintKey(keySeq++);
-          const wrapped = wrapState(key, input.replace ? currentSnap.index : currentSnap.index + 1, input.state);
-          rawNav.navigate(fullUrl, {
-            history: input.replace ? "replace" : "push",
-            state: wrapped,
-            info: { vuiInternalCommit: true }
-          });
+          const wrapped = wrapState(
+            key,
+            input.replace ? currentSnap.index : currentSnap.index + 1,
+            input.state
+          );
+          attachNavSuppression(
+            rawNav.navigate(fullUrl, {
+              history: input.replace ? "replace" : "push",
+              state: wrapped,
+              info: { vuiInternalCommit: true }
+            })
+          );
         } finally {
           internalCommit = false;
         }
@@ -719,7 +806,7 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
       const prev = memEntries[memIndex]!;
       const updated = Object.freeze({
         key: prev.key,
-        url: safe,
+        url: routeUrl,
         state: input.state ?? null,
         index: memIndex
       });
@@ -738,7 +825,7 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
     const nextIdx = memIndex + 1;
     const nextEntry = Object.freeze({
       key: mintKey(keySeq++),
-      url: safe,
+      url: routeUrl,
       state: input.state ?? null,
       index: nextIdx
     });
@@ -753,18 +840,23 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
 
   function syncFromExternalRollback(entry: HistoryEntry): void {
     const safe = sanitizeRouteUrl(entry.url, getOrigin()) ?? "/";
+    const routeUrl = toRouteUrl(safe);
     if (hasNavApi && rawNav) {
       const target = rawNav.entries().find((item) => item.key === entry.key);
       internalCommit = true;
       try {
         if (target) {
-          rawNav.traverseTo(target.key, { info: { vuiInternalCommit: true } });
+          attachNavSuppression(
+            rawNav.traverseTo(target.key, { info: { vuiInternalCommit: true } })
+          );
         } else {
-          rawNav.navigate(applyBasePath(safe, options.basePath), {
-            history: "replace",
-            state: wrapState(entry.key, entry.index, entry.state),
-            info: { vuiInternalCommit: true }
-          });
+          attachNavSuppression(
+            rawNav.navigate(applyBasePath(routeUrl, options.basePath), {
+              history: "replace",
+              state: wrapState(entry.key, entry.index, entry.state),
+              info: { vuiInternalCommit: true }
+            })
+          );
         }
       } finally {
         internalCommit = false;
@@ -786,17 +878,17 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
           win.history.replaceState(
             wrapState(entry.key, idx, entry.state),
             "",
-            applyBasePath(safe, options.basePath)
+            applyBasePath(routeUrl, options.basePath)
           );
         }
       }
     } else {
-      memEntries[memIndex] = Object.freeze({ ...entry, index: memIndex });
+      memEntries[memIndex] = Object.freeze({ ...entry, url: routeUrl, index: memIndex });
       if (hasDomHistory && win) {
         win.history.replaceState(
           wrapState(entry.key, memIndex, entry.state),
           "",
-          applyBasePath(safe, options.basePath)
+          applyBasePath(routeUrl, options.basePath)
         );
       }
     }
@@ -828,16 +920,29 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
   function go(delta: number): void {
     if (delta === 0) {
       const snap = computeSnapshot();
-      void options.onDispatch({
-        url: snap.current.url,
+      const blockEvent: HistoryBlockEvent = {
+        from: snap.current,
+        to: snap.current.url,
+        direction: "reload",
+        canPrevent: true
+      };
+      const guardEval = evaluateSyncGuardsDetailed(blockEvent);
+      if (guardEval.blocked) return;
+      const reloadIntent: NavigationIntent = {
+        url: applyBasePath(snap.current.url, options.basePath),
         direction: "reload",
         replace: true,
         state: snap.current.state,
         scroll: true,
         urlCommitted: true,
         previousEntry: snap.current,
-        targetKey: snap.current.key
-      });
+        targetKey: snap.current.key,
+        pendingGuards: guardEval.pending
+      };
+      if (options.canNavigateSync && !options.canNavigateSync(reloadIntent)) {
+        return;
+      }
+      void options.onDispatch(reloadIntent);
       return;
     }
     traverseDelta(delta);
@@ -852,7 +957,11 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
       targetIdx > snap.index ? "forward" : targetIdx < snap.index ? "back" : "reload";
 
     if (hasNavApi && rawNav) {
-      rawNav.traverseTo(key);
+      if (targetIdx === snap.index) {
+        go(0);
+        return;
+      }
+      attachNavSuppression(rawNav.traverseTo(key));
       return;
     }
 
@@ -872,17 +981,20 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
       direction: navDir,
       canPrevent: true
     };
+    const guardEval = evaluateSyncGuardsDetailed(blockEvent);
+    if (guardEval.blocked) return;
     const intent: NavigationIntent = {
-      url: target.url,
+      url: applyBasePath(target.url, options.basePath),
       direction: navDir,
       replace: false,
       state: target.state,
       scroll: true,
       urlCommitted: true,
       previousEntry: snap.current,
-      targetKey: target.key
+      targetKey: target.key,
+      pendingGuards: guardEval.pending
     };
-    if (!evaluateSyncGuards(blockEvent) || (options.canNavigateSync && !options.canNavigateSync(intent))) {
+    if (options.canNavigateSync && !options.canNavigateSync(intent)) {
       return;
     }
     memIndex = targetIdx;
@@ -965,6 +1077,8 @@ export function createHistoryDriver(options: DriverOptions): HistoryDriver {
     syncFromExternalRollback,
     evaluateAsyncGuards,
     hasAsyncGuards,
-    evaluateSyncGuards
+    evaluateSyncGuards,
+    evaluateSyncGuardsDetailed,
+    awaitPendingGuards
   };
 }

@@ -459,7 +459,7 @@ export function buildRouterPages() {
         ]),
         renderHeading("Escape hatches & stack integration"),
         h(Paragraph, null, "React components consume useRouter(selector?) and useHistory(selector?) inside provider-free client apps or fail-closed SSR <RouterScope> trees, while useRouteTransition({...}) subscribes cleanly to any subset of the six hooks."),
-        h(Alert, { severity: "info" }, "Document View Transitions coordinate with @susanbdev/lifecycle and @susanbdev/ui via a shared transition-owner symbol so rapid clicks never leak transition state."),
+        h(Alert, { severity: "info" }, "Document View Transitions coordinate with @susanbdev/lifecycle via a shared transition-owner symbol so rapid clicks never leak transition state."),
         h(Paragraph, null, link("../cookbook/router-transition-hooks/", "Try the Animated Route Transitions cookbook recipe"))
       ]
     },
@@ -522,7 +522,7 @@ export function buildRouterPages() {
       lead: "Intercept route changes deterministically with onRouteTransitionStart / onRouteTransitionEnd, typed q.* query codecs, useRouter, and useHistory.",
       children: [
         renderHeading("Execution order"),
-        h(Paragraph, null, "Synchronous blockers and onRouteTransitionStart guards execute before NavigateEvent.intercept() so cancellations cause zero URL flicker. Every fired Start hook is guaranteed its matching End hook across abort, redirect, and supersede paths."),
+        h(Paragraph, null, "Synchronous blockers execute before NavigateEvent.intercept() so cancellations cause zero URL flicker, while onRouteTransitionStart hooks run inside the intercepted transition with history rollback on cancel, error, or redirect. Every fired Start hook is guaranteed its matching End hook across abort, redirect, and supersede paths."),
         renderHeading("Guarded navigation & query codecs"),
         renderCodePanel("onRouteTransitionStart / onRouteTransitionEnd + query", [
           'import { q } from "@susanbdev/router/query";',

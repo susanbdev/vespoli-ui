@@ -5,9 +5,11 @@ import {
   compileTrie,
   createRouter,
   matchRoute,
+  parseLocation,
   sanitizeRouteUrl,
   type TransitionContext
 } from "@susanbdev/router";
+import { runMotionLifecycle } from "@susanbdev/lifecycle/motion";
 
 describe("@susanbdev/router core -- URL, trie, single-router history, and 6 transition hooks", () => {
   it("sanitizes unsafe schemes and emits canonical root-relative buildHref paths", () => {
@@ -378,5 +380,210 @@ describe("@susanbdev/router core -- URL, trie, single-router history, and 6 tran
     assert.equal(prevented, true);
     assert.equal(intercepted, false);
     navRouter.stop();
+  });
+
+  it("handles basePath bounds, dot/banned buildHref params, trie mutual collisions, single-pass guards, stale guard fencing, cancel rollback, shallow abort, and lifecycle VT ownership", async () => {
+    // basePath query/hash idempotence & relative resolution
+    const baseLoc = parseLocation("/console/docs?a=1#b", { basePath: "/console" });
+    assert.equal(baseLoc.pathname, "/docs");
+    assert.equal(baseLoc.href, "/console/docs?a=1#b");
+    assert.equal(
+      sanitizeRouteUrl("?tab=2", "https://app.local", "https://app.local/console/docs"),
+      "/console/docs?tab=2"
+    );
+    assert.equal(
+      sanitizeRouteUrl("#sec", "https://app.local", "https://app.local/console/docs?tab=2"),
+      "/console/docs?tab=2#sec"
+    );
+    assert.throws(() => buildHref("/u/[id]", { id: "" }), /Invalid|empty/i);
+    assert.throws(() => buildHref("/u/[id]", { id: "." }), /Invalid|dot|Unsafe/i);
+    assert.throws(() => buildHref("/u/[id]", { id: ".." }), /Invalid|dot|Unsafe/i);
+    assert.throws(() => buildHref("/u/[id]", { __proto__: "x" } as Record<string, string>), /Disallowed|Missing/i);
+
+    // Trie mutual static vs optional catch-all collisions in both orders
+    assert.throws(
+      () => compileTrie([{ path: "/docs" }, { path: "/docs/[[...slug]]" }]),
+      /Colliding/
+    );
+    assert.throws(
+      () => compileTrie([{ path: "/docs/[[...slug]]" }, { path: "/docs" }]),
+      /Colliding/
+    );
+
+    // Shared View Transition coordination between @susanbdev/router and @susanbdev/lifecycle, plus vt.ready rejection
+    let vtReadyReject!: () => void;
+    let vtSkipped = 0;
+    let routerSkipped = 0;
+    let calls = 0;
+    let markRouterVtEntered!: () => void;
+    const routerVtEntered = new Promise<void>((r) => {
+      markRouterVtEntered = r;
+    });
+    const ownerSym = Symbol.for("@susanbdev/view-transition-owner");
+    const vtDoc = {
+      documentElement: { setAttribute() {}, removeAttribute() {} },
+      defaultView: { matchMedia: () => ({ matches: false }) },
+      startViewTransition(arg: (() => void) | { update: () => void }) {
+        calls += 1;
+        if (typeof arg === "function") {
+          arg();
+        } else {
+          arg.update();
+        }
+        if (calls === 1) {
+          let finishFirst!: () => void;
+          const finished = new Promise<void>((r) => {
+            finishFirst = r;
+          });
+          markRouterVtEntered();
+          return {
+            ready: Promise.resolve(),
+            finished,
+            skipTransition() {
+              routerSkipped += 1;
+              finishFirst();
+            }
+          };
+        }
+        if (calls === 2) {
+          return {
+            ready: Promise.resolve(),
+            finished: Promise.resolve(),
+            skipTransition() {}
+          };
+        }
+        return {
+          ready: new Promise((_r, rej) => {
+            vtReadyReject = rej;
+          }),
+          finished: Promise.resolve(),
+          skipTransition() {
+            vtSkipped += 1;
+          }
+        };
+      }
+    } as unknown as Document;
+
+    const animEvents: string[] = [];
+    const vtRouter = createRouter({
+      initialUrl: "/",
+      doc: vtDoc,
+      routes: [{ path: "/" }, { path: "/one" }, { path: "/two" }]
+    });
+    vtRouter.onTransitionAnimationStart(() => {
+      animEvents.push("start");
+    });
+    vtRouter.onTransitionAnimationEnd(() => {
+      animEvents.push("end");
+    });
+
+    const navVt = vtRouter.push("/one");
+    await routerVtEntered;
+    const motionEv = await runMotionLifecycle(() => {}, {}, { doc: vtDoc });
+    assert.equal(motionEv.kind, "transition-end");
+    assert.equal(routerSkipped, 1);
+    assert.ok((vtDoc as unknown as Record<symbol, unknown>)[ownerSym] === undefined);
+    await navVt;
+
+    animEvents.length = 0;
+    const badReadyPromise = vtRouter.push("/two");
+    await new Promise((r) => setTimeout(r, 5));
+    vtReadyReject();
+    const badReadyRes = await badReadyPromise;
+    assert.equal(badReadyRes.animationOutcome, "skipped");
+    assert.deepEqual(animEvents, []);
+
+    // router.cancel() outcome + post-commit redirect/cancel ignored
+    let releaseSlow!: () => void;
+    const cancelRouter = createRouter({
+      initialUrl: "/",
+      routes: [
+        { path: "/" },
+        {
+          path: "/slow",
+          load: () =>
+            new Promise((r) => {
+              releaseSlow = () => r({ ok: true });
+            })
+        },
+        { path: "/fast" }
+      ]
+    });
+    const cancelPromise = cancelRouter.push("/slow");
+    await Promise.resolve();
+    cancelRouter.cancel();
+    releaseSlow();
+    const cancelRes = await cancelPromise;
+    assert.equal(cancelRes.outcome, "cancelled");
+    assert.equal(cancelRouter.getSnapshot().location.pathname, "/");
+
+    let postCommitAttempted = false;
+    cancelRouter.onRouteTransitionEnd((ctx) => {
+      postCommitAttempted = true;
+      ctx.cancel();
+      ctx.redirect("/slow");
+    });
+    const completedRes = await cancelRouter.push("/fast");
+    assert.equal(postCommitAttempted, true);
+    assert.equal(completedRes.outcome, "completed");
+    assert.equal(cancelRouter.getSnapshot().location.pathname, "/fast");
+
+    // Single-pass async guard, stale async guard fencing, relative nav, shallow abort, and basePath guard
+    let guardCalls = 0;
+    let releaseGuard1!: (v: boolean) => void;
+    let releaseLoader!: () => void;
+    const gRouter = createRouter({
+      initialUrl: "/console/home",
+      basePath: "/console",
+      routes: [
+        { path: "/home" },
+        { path: "/first" },
+        {
+          path: "/second",
+          load: () =>
+            new Promise((r) => {
+              releaseLoader = () => r({ ok: true });
+            })
+        }
+      ]
+    });
+    await assert.rejects(() => gRouter.push("/outside"), /outside basePath/);
+    gRouter.history.block((ev) => {
+      guardCalls += 1;
+      if (ev.to === "/first") {
+        return new Promise<boolean>((r) => {
+          releaseGuard1 = r;
+        });
+      }
+      return true;
+    });
+
+    const pFirst = gRouter.push("/console/first");
+    const pSecond = gRouter.push("?tab=2");
+    await new Promise((r) => setTimeout(r, 5));
+    releaseGuard1(false);
+    const [rFirst, rSecond] = await Promise.all([pFirst, pSecond]);
+    assert.equal(guardCalls, 2);
+    assert.equal(rFirst.outcome, "superseded");
+    assert.equal(rSecond.outcome, "completed");
+    assert.equal(gRouter.getSnapshot().location.href, "/console/home?tab=2");
+
+    // Shallow navigation aborts active slow full transition even when loader ignores AbortSignal
+    const pSlowNav = gRouter.push("/console/second");
+    await Promise.resolve();
+    const pShallow = gRouter.push("?view=grid", { shallow: true });
+    const [rSlowNav, rShallow] = await Promise.all([pSlowNav, pShallow]);
+    releaseLoader?.();
+    assert.equal(rSlowNav.outcome, "superseded");
+    assert.equal(rShallow.outcome, "completed");
+    assert.equal(gRouter.getSnapshot().location.href, "/console/home?view=grid");
+
+    // Back traversal and go(0) reload under basePath preserve basePath prefix
+    gRouter.history.back();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(gRouter.getSnapshot().location.href, "/console/home?tab=2");
+    gRouter.history.go(0);
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(gRouter.getSnapshot().location.href, "/console/home?tab=2");
   });
 });

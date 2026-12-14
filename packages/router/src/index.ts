@@ -128,6 +128,8 @@ export interface RouterSnapshot {
   readonly pendingLocation: RouteLocation | null;
   readonly data: unknown;
   readonly error: unknown;
+  readonly errorLocation: RouteLocation | null;
+  readonly errorMatch: RouteMatch | null;
   readonly notFound: boolean;
   readonly navigationId: number;
 }
@@ -141,7 +143,8 @@ export interface RouterAdapter {
   prepareExtra?(ctx: TransitionContext): Promise<void> | void;
   commitDom?(
     payload: unknown,
-    ctx: { readonly location: RouteLocation; readonly match: RouteMatch | null }
+    ctx: { readonly location: RouteLocation; readonly match: RouteMatch | null },
+    navigationId?: number
   ): void;
   cleanupAfterAnimation?(ctx: TransitionContext): void;
 }
@@ -199,6 +202,7 @@ export interface RouterEngine {
   getSnapshot(): RouterSnapshot;
   subscribe(listener: () => void): () => void;
   setCommitHandler(handler: ((commit: RouterCommit) => void) | null): void;
+  addCommitHandler(handler: (commit: RouterCommit) => void): () => void;
   updateRoutes(routes: readonly RouteRecord[]): void;
   onRouteTransitionStart(hook: TransitionHook): () => void;
   onPreAnimationTransitionStart(hook: TransitionHook): () => void;
@@ -260,7 +264,7 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
         ...(options.assetCache ?? {}),
         doc,
         allowedOrigins:
-          options.allowedAssetOrigins ?? options.assetCache?.allowedOrigins
+          options.allowedAssetOrigins ?? options.assetCache?.allowedOrigins ?? []
       });
 
   const scrollPositions = new Map<string, { readonly x: number; readonly y: number }>();
@@ -274,10 +278,34 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
     onRouteTransitionEnd: new Set()
   };
 
-  let commitHandler: ((commit: RouterCommit) => void) | null = null;
+  let legacyCommitHandler: ((commit: RouterCommit) => void) | null = null;
+  const commitHandlers = new Set<(commit: RouterCommit) => void>();
   let activeNavController: AbortController | null = null;
   let navSeq = 0;
   let savedScrollRestoration: "auto" | "manual" | null = null;
+
+  function emitCommit(nextSnap: RouterSnapshot): void {
+    const handlers = [
+      ...(legacyCommitHandler ? [legacyCommitHandler] : []),
+      ...commitHandlers
+    ];
+    if (handlers.length === 0) {
+      notify();
+      return;
+    }
+    let notified = false;
+    const commitOnce = () => {
+      if (notified) return;
+      notified = true;
+      notify();
+    };
+    for (const handler of handlers) {
+      handler({ snapshot: nextSnap, commit: commitOnce });
+    }
+    if (!notified) {
+      commitOnce();
+    }
+  }
 
   function getOrigin(): string {
     if (win?.location?.origin && win.location.origin !== "null") {
@@ -290,7 +318,8 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
     const parsed = parseLocation(safeUrl, {
       basePath,
       baseOrigin: getOrigin(),
-      trailingSlash
+      trailingSlash,
+      requireBasePath: Boolean(basePath)
     });
     return matchRoute(trie, parsed.pathname);
   }
@@ -349,12 +378,18 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
     const imperative: TransitionHooks = {
       onRouteTransitionStart: hookRegistries.onRouteTransitionStart.size
         ? async (ctx) => {
-            for (const fn of [...hookRegistries.onRouteTransitionStart]) await fn(ctx);
+            for (const fn of [...hookRegistries.onRouteTransitionStart]) {
+              if (ctx.signal.aborted) break;
+              await fn(ctx);
+            }
           }
         : undefined,
       onPreAnimationTransitionStart: hookRegistries.onPreAnimationTransitionStart.size
         ? async (ctx) => {
-            for (const fn of [...hookRegistries.onPreAnimationTransitionStart]) await fn(ctx);
+            for (const fn of [...hookRegistries.onPreAnimationTransitionStart]) {
+              if (ctx.signal.aborted) break;
+              await fn(ctx);
+            }
           }
         : undefined,
       onPreAnimationTransitionEnd: hookRegistries.onPreAnimationTransitionEnd.size
@@ -503,6 +538,8 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
     pendingLocation: null,
     data: options.initialData ?? null,
     error: null,
+    errorLocation: null,
+    errorMatch: null,
     notFound: initialMatch === null && unmatchedMode === "not-found",
     navigationId: 0
   });
@@ -523,13 +560,16 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
     dwellMs: options.dwellMs,
     doc,
     shouldPrefetch(href) {
+      if (basePath && stripBasePath(href, basePath) === null) {
+        return false;
+      }
       if (unmatchedMode === "passthrough" && !options.adapter) {
         return resolveMatchForUrl(href) !== null;
       }
       return true;
     },
-    async onPrefetch(href) {
-      await prefetch(href);
+    async onPrefetch(href, _anchor, signal) {
+      await prefetch(href, { signal });
     }
   });
 
@@ -559,14 +599,28 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
     intent: NavigationIntent,
     redirectDepth: number
   ): Promise<NavigationResult> {
+    navSeq += 1;
+    const navId = navSeq;
+    const isCurrent = () => navId === navSeq;
+
+    if (activeNavController) {
+      activeNavController.abort("superseded");
+    }
+
     if (redirectDepth > MAX_REDIRECTS) {
+      activeNavController = null;
+      prefetchQueue.setActiveNavigation(false);
       const err = new Error("Exceeded maximum redirect depth");
-      updateSnapshot({
-        ...snapshot,
-        status: "idle",
-        pendingLocation: null,
-        error: err
-      });
+      if (isCurrent()) {
+        updateSnapshot({
+          ...snapshot,
+          status: "idle",
+          pendingLocation: null,
+          error: err,
+          errorLocation: null,
+          errorMatch: null
+        });
+      }
       return {
         outcome: "error",
         animationOutcome: "skipped",
@@ -578,47 +632,6 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
       };
     }
 
-    const origin = getOrigin();
-    const safeUrl = sanitizeRouteUrl(intent.url, origin);
-    if (!safeUrl) {
-      throw new Error(`Invalid or unsafe navigation target: ${intent.url}`);
-    }
-
-    const fromLocation = snapshot.location;
-    saveScrollForKey(fromLocation.key);
-
-    if (intent.urlCommitted && historyDriver.hasAsyncGuards()) {
-      const allowed = await historyDriver.evaluateAsyncGuards({
-        from: intent.previousEntry,
-        to: safeUrl,
-        direction: intent.direction,
-        canPrevent: true
-      });
-      if (!allowed) {
-        historyDriver.syncFromExternalRollback(intent.previousEntry);
-        return {
-          outcome: "cancelled",
-          animationOutcome: "skipped",
-          location: snapshot.location,
-          match: snapshot.match,
-          data: snapshot.data,
-          durationMs: 0
-        };
-      }
-    }
-
-    const toLocation = parseLocation(safeUrl, {
-      basePath,
-      baseOrigin: origin,
-      state: intent.state,
-      key: intent.targetKey ?? fromLocation.key,
-      trailingSlash
-    });
-    const nextMatch = matchRoute(trie, toLocation.pathname);
-
-    if (activeNavController) {
-      activeNavController.abort("superseded");
-    }
     const controller = new AbortController();
     activeNavController = controller;
 
@@ -633,149 +646,271 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
       }
     }
 
-    navSeq += 1;
-    const navId = navSeq;
-    prefetchQueue.setActiveNavigation(true);
-    updateSnapshot({
-      ...snapshot,
-      status: "loading",
-      pendingLocation: toLocation
-    });
-
-    const transitionResult = await runTransitionPipeline({
-      navigationId: navId,
-      from: fromLocation,
-      to: toLocation,
-      match: nextMatch,
-      direction: intent.direction,
-      transition: intent.transition,
-      controller,
-      trigger: intent.sourceElement ?? null,
-      root: resolveRootElement(),
-      doc,
-      assetCache,
-      assets: collectRouteAssets(nextMatch),
-      preAnimationTimeoutMs,
-      loadingDelayMs,
-      hookRegistries: hookSnapshotRegistries(nextMatch),
-      onPhaseChange(phase) {
-        if (activeNavController === controller) {
-          updateSnapshot({
-            ...snapshot,
-            status: phase,
-            pendingLocation: phase === "idle" ? null : toLocation
-          });
-        }
-      },
-      loadRoute(signal) {
-        return runRouteLoader(nextMatch, toLocation, signal);
-      },
-      prepareExtra(ctx) {
-        return options.adapter?.prepareExtra?.(ctx);
-      },
-      commitSync(loadedData, ctx) {
-        let committedEntry = intent.previousEntry;
-        if (!intent.urlCommitted) {
-          committedEntry = historyDriver.commitUrl({
-            url: safeUrl,
-            replace: intent.replace,
-            state: intent.state,
-            direction: intent.direction
-          });
-        } else {
-          committedEntry = historyDriver.getSnapshot().current;
-        }
-        const committedLocation = parseLocation(committedEntry.url, {
-          basePath,
-          baseOrigin: origin,
-          state: committedEntry.state,
-          key: committedEntry.key,
-          trailingSlash
-        });
-        const nextSnap: RouterSnapshot = Object.freeze({
-          location: committedLocation,
-          match: nextMatch,
-          status: snapshot.status,
-          pendingLocation: null,
-          data: loadedData ?? null,
-          error: null,
-          notFound: nextMatch === null && unmatchedMode === "not-found",
-          navigationId: navId
-        });
-        snapshot = nextSnap;
-        options.adapter?.commitDom?.(loadedData, {
-          location: committedLocation,
-          match: nextMatch
-        });
-        if (commitHandler) {
-          commitHandler({ snapshot: nextSnap, commit: notify });
-        } else {
-          notify();
-        }
-        restoreScrollAndFocus(ctx, intent.scroll, committedLocation);
-      },
-      finalizeVisuals(ctx) {
-        options.adapter?.cleanupAfterAnimation?.(ctx);
-      }
-    }).finally(() => {
+    const releaseController = () => {
       externalAbortCleanup?.();
+      externalAbortCleanup = undefined;
       if (activeNavController === controller) {
         activeNavController = null;
         prefetchQueue.setActiveNavigation(false);
       }
-    });
+    };
 
-    if (transitionResult.outcome === "redirected" && transitionResult.redirect) {
+    const origin = getOrigin();
+    try {
+      const safeUrl = sanitizeRouteUrl(intent.url, origin, snapshot.location.href);
+      if (!safeUrl) {
+        throw new Error(`Invalid or unsafe navigation target: ${intent.url}`);
+      }
+      if (basePath && stripBasePath(safeUrl, basePath) === null) {
+        throw new Error(`Navigation target '${safeUrl}' is outside basePath '${basePath}'`);
+      }
+
+      const fromLocation = snapshot.location;
+      saveScrollForKey(fromLocation.key);
+
       if (intent.urlCommitted) {
-        historyDriver.syncFromExternalRollback(intent.previousEntry);
+        let allowed = true;
+        if (intent.pendingGuards !== undefined) {
+          if (intent.pendingGuards.length > 0) {
+            allowed = await historyDriver.awaitPendingGuards(intent.pendingGuards);
+          }
+        } else if (historyDriver.hasAsyncGuards()) {
+          allowed = await historyDriver.evaluateAsyncGuards({
+            from: intent.previousEntry,
+            to: safeUrl,
+            direction: intent.direction,
+            canPrevent: true
+          });
+        }
+        if (!isCurrent()) {
+          return {
+            outcome: "superseded",
+            animationOutcome: "skipped",
+            location: snapshot.location,
+            match: snapshot.match,
+            data: snapshot.data,
+            durationMs: 0
+          };
+        }
+        if (!allowed) {
+          historyDriver.syncFromExternalRollback(intent.previousEntry);
+          return {
+            outcome: "cancelled",
+            animationOutcome: "skipped",
+            location: snapshot.location,
+            match: snapshot.match,
+            data: snapshot.data,
+            durationMs: 0
+          };
+        }
+      } else if (intent.pendingGuards && intent.pendingGuards.length > 0) {
+        const allowed = await historyDriver.awaitPendingGuards(intent.pendingGuards);
+        if (!isCurrent()) {
+          return {
+            outcome: "superseded",
+            animationOutcome: "skipped",
+            location: snapshot.location,
+            match: snapshot.match,
+            data: snapshot.data,
+            durationMs: 0
+          };
+        }
+        if (!allowed) {
+          return {
+            outcome: "cancelled",
+            animationOutcome: "skipped",
+            location: snapshot.location,
+            match: snapshot.match,
+            data: snapshot.data,
+            durationMs: 0
+          };
+        }
       }
-      const nextSafe = sanitizeRouteUrl(transitionResult.redirect.url, origin);
-      if (!nextSafe) {
-        throw new Error(`Unsafe redirect target: ${transitionResult.redirect.url}`);
-      }
-      return dispatchIntent(
-        {
-          url: nextSafe,
-          direction: "replace",
-          replace: transitionResult.redirect.replace,
-          state: intent.state,
-          transition: intent.transition,
-          scroll: intent.scroll,
-          sourceElement: intent.sourceElement,
-          urlCommitted: false,
-          previousEntry: historyDriver.getSnapshot().current
-        },
-        redirectDepth + 1
-      );
-    }
 
-    if (
-      (transitionResult.outcome === "cancelled" || transitionResult.outcome === "error") &&
-      intent.urlCommitted
-    ) {
-      historyDriver.syncFromExternalRollback(intent.previousEntry);
-    }
+      const toLocation = parseLocation(safeUrl, {
+        basePath,
+        baseOrigin: origin,
+        state: intent.state,
+        key: intent.targetKey ?? fromLocation.key,
+        trailingSlash,
+        requireBasePath: Boolean(basePath)
+      });
+      const nextMatch = matchRoute(trie, toLocation.pathname);
 
-    if (transitionResult.outcome === "error") {
+      prefetchQueue.setActiveNavigation(true);
       updateSnapshot({
         ...snapshot,
-        match: nextMatch,
-        status: "idle",
-        pendingLocation: null,
-        error: transitionResult.error
+        status: "loading",
+        pendingLocation: toLocation
       });
-    }
 
-    return {
-      outcome: transitionResult.outcome,
-      animationOutcome: transitionResult.animationOutcome,
-      location: snapshot.location,
-      match: snapshot.match,
-      data: transitionResult.data,
-      error: transitionResult.error,
-      redirect: transitionResult.redirect,
-      durationMs: transitionResult.durationMs
-    };
+      let didCommit = false;
+      const transitionResult = await runTransitionPipeline({
+        navigationId: navId,
+        from: fromLocation,
+        to: toLocation,
+        match: nextMatch,
+        direction: intent.direction,
+        transition: intent.transition,
+        controller,
+        trigger: intent.sourceElement ?? null,
+        root: resolveRootElement(),
+        doc,
+        assetCache,
+        assets: collectRouteAssets(nextMatch),
+        preAnimationTimeoutMs,
+        loadingDelayMs,
+        hookRegistries: hookSnapshotRegistries(nextMatch),
+        onPhaseChange(phase) {
+          if (isCurrent()) {
+            updateSnapshot({
+              ...snapshot,
+              status: phase,
+              pendingLocation: phase === "idle" ? null : toLocation
+            });
+          }
+        },
+        loadRoute(signal) {
+          return runRouteLoader(nextMatch, toLocation, signal);
+        },
+        prepareExtra(ctx) {
+          return options.adapter?.prepareExtra?.(ctx);
+        },
+        commitSync(loadedData, ctx) {
+          if (!isCurrent()) return;
+          didCommit = true;
+          let committedEntry = intent.previousEntry;
+          if (!intent.urlCommitted) {
+            committedEntry = historyDriver.commitUrl({
+              url: safeUrl,
+              replace: intent.replace,
+              state: intent.state,
+              direction: intent.direction
+            });
+          } else {
+            committedEntry = historyDriver.getSnapshot().current;
+          }
+          const committedLocation = parseLocation(committedEntry.url, {
+            basePath,
+            baseOrigin: origin,
+            state: committedEntry.state,
+            key: committedEntry.key,
+            trailingSlash
+          });
+          const nextSnap: RouterSnapshot = Object.freeze({
+            location: committedLocation,
+            match: nextMatch,
+            status: snapshot.status,
+            pendingLocation: null,
+            data: loadedData ?? null,
+            error: null,
+            errorLocation: null,
+            errorMatch: null,
+            notFound: nextMatch === null && unmatchedMode === "not-found",
+            navigationId: navId
+          });
+          snapshot = nextSnap;
+          options.adapter?.commitDom?.(
+            loadedData,
+            {
+              location: committedLocation,
+              match: nextMatch
+            },
+            navId
+          );
+          emitCommit(nextSnap);
+          restoreScrollAndFocus(ctx, intent.scroll, committedLocation);
+          prefetchQueue.rescan();
+        },
+        finalizeVisuals(ctx) {
+          options.adapter?.cleanupAfterAnimation?.(ctx);
+        }
+      });
+
+      releaseController();
+
+      if (!isCurrent()) {
+        return {
+          outcome: transitionResult.outcome,
+          animationOutcome: transitionResult.animationOutcome,
+          location: snapshot.location,
+          match: snapshot.match,
+          data: transitionResult.data,
+          error: transitionResult.error,
+          redirect: transitionResult.redirect,
+          durationMs: transitionResult.durationMs
+        };
+      }
+
+      if (transitionResult.outcome === "redirected" && transitionResult.redirect) {
+        if (!didCommit && intent.urlCommitted) {
+          historyDriver.syncFromExternalRollback(intent.previousEntry);
+        }
+        const nextSafe = sanitizeRouteUrl(
+          transitionResult.redirect.url,
+          origin,
+          toLocation.href
+        );
+        if (!nextSafe) {
+          throw new Error(`Unsafe redirect target: ${transitionResult.redirect.url}`);
+        }
+        return dispatchIntent(
+          {
+            url: nextSafe,
+            direction: "replace",
+            replace: transitionResult.redirect.replace,
+            state: intent.state,
+            transition: intent.transition,
+            scroll: intent.scroll,
+            sourceElement: intent.sourceElement,
+            urlCommitted: false,
+            previousEntry: historyDriver.getSnapshot().current,
+            pendingGuards: []
+          },
+          redirectDepth + 1
+        );
+      }
+
+      if (
+        (transitionResult.outcome === "cancelled" || transitionResult.outcome === "error") &&
+        !didCommit &&
+        intent.urlCommitted
+      ) {
+        historyDriver.syncFromExternalRollback(intent.previousEntry);
+      }
+
+      if (transitionResult.outcome === "error") {
+        updateSnapshot({
+          ...snapshot,
+          status: "idle",
+          pendingLocation: null,
+          error: transitionResult.error,
+          errorLocation: didCommit ? null : toLocation,
+          errorMatch: didCommit ? null : nextMatch
+        });
+      }
+
+      return {
+        outcome: transitionResult.outcome,
+        animationOutcome: transitionResult.animationOutcome,
+        location: snapshot.location,
+        match: snapshot.match,
+        data: transitionResult.data,
+        error: transitionResult.error,
+        redirect: transitionResult.redirect,
+        durationMs: transitionResult.durationMs
+      };
+    } finally {
+      releaseController();
+    }
+  }
+
+  function toGuardTargetUrl(safeUrl: string, origin: string): string {
+    if (!basePath) return safeUrl;
+    const parsed = new URL(safeUrl, origin);
+    const stripped = stripBasePath(parsed.pathname, basePath);
+    if (stripped === null) return safeUrl;
+    return stripped + parsed.search + parsed.hash;
   }
 
   async function navigate(
@@ -783,38 +918,67 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
     opts: NavigateOptions = {}
   ): Promise<NavigationResult> {
     const origin = getOrigin();
-    const safeUrl = sanitizeRouteUrl(to, origin);
+    const safeUrl = sanitizeRouteUrl(to, origin, snapshot.location.href);
     if (!safeUrl) {
       throw new Error(`Invalid or unsafe navigation URL: ${to}`);
+    }
+    if (basePath && stripBasePath(safeUrl, basePath) === null) {
+      throw new Error(`Route URL '${safeUrl}' is outside basePath '${basePath}'`);
     }
 
     const currentEntry = historyDriver.getSnapshot().current;
     const navDir: HistoryDirection = opts.replace ? "replace" : "push";
+    const blockEvent = {
+      from: currentEntry,
+      to: toGuardTargetUrl(safeUrl, origin),
+      direction: navDir,
+      canPrevent: true
+    };
+    const guardEval = historyDriver.evaluateSyncGuardsDetailed(blockEvent);
+    if (guardEval.blocked) {
+      return {
+        outcome: "cancelled",
+        animationOutcome: "skipped",
+        location: snapshot.location,
+        match: snapshot.match,
+        data: snapshot.data,
+        durationMs: 0
+      };
+    }
 
     if (opts.shallow) {
-      const guardAllowed =
-        historyDriver.evaluateSyncGuards({
-          from: currentEntry,
-          to: safeUrl,
-          direction: navDir,
-          canPrevent: true
-        }) &&
-        (await historyDriver.evaluateAsyncGuards({
-          from: currentEntry,
-          to: safeUrl,
-          direction: navDir,
-          canPrevent: true
-        }));
-      if (!guardAllowed) {
-        return {
-          outcome: "cancelled",
-          animationOutcome: "skipped",
-          location: snapshot.location,
-          match: snapshot.match,
-          data: snapshot.data,
-          durationMs: 0
-        };
+      navSeq += 1;
+      const navId = navSeq;
+      if (activeNavController) {
+        activeNavController.abort("superseded");
+        activeNavController = null;
+        prefetchQueue.setActiveNavigation(false);
       }
+
+      if (guardEval.pending.length > 0) {
+        const guardAllowed = await historyDriver.awaitPendingGuards(guardEval.pending);
+        if (navId !== navSeq) {
+          return {
+            outcome: "superseded",
+            animationOutcome: "skipped",
+            location: snapshot.location,
+            match: snapshot.match,
+            data: snapshot.data,
+            durationMs: 0
+          };
+        }
+        if (!guardAllowed) {
+          return {
+            outcome: "cancelled",
+            animationOutcome: "skipped",
+            location: snapshot.location,
+            match: snapshot.match,
+            data: snapshot.data,
+            durationMs: 0
+          };
+        }
+      }
+
       const entry = historyDriver.commitUrl({
         url: safeUrl,
         replace: opts.replace ?? false,
@@ -838,41 +1002,20 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
         pendingLocation: null,
         data: preservedData,
         error: null,
+        errorLocation: null,
+        errorMatch: null,
         notFound: nextMatch === null && unmatchedMode === "not-found",
-        navigationId: snapshot.navigationId
+        navigationId: navId
       });
-      if (commitHandler) {
-        snapshot = nextSnap;
-        commitHandler({ snapshot: nextSnap, commit: notify });
-      } else {
-        updateSnapshot(nextSnap);
-      }
+      snapshot = nextSnap;
+      emitCommit(nextSnap);
+      prefetchQueue.rescan();
       return {
         outcome: "completed",
         animationOutcome: "skipped",
         location: nextLoc,
         match: nextMatch,
         data: preservedData,
-        durationMs: 0
-      };
-    }
-
-    const blockEvent = {
-      from: currentEntry,
-      to: safeUrl,
-      direction: navDir,
-      canPrevent: true
-    };
-    const allowed =
-      historyDriver.evaluateSyncGuards(blockEvent) &&
-      (await historyDriver.evaluateAsyncGuards(blockEvent));
-    if (!allowed) {
-      return {
-        outcome: "cancelled",
-        animationOutcome: "skipped",
-        location: snapshot.location,
-        match: snapshot.match,
-        data: snapshot.data,
         durationMs: 0
       };
     }
@@ -887,7 +1030,8 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
         scroll: opts.scroll,
         sourceElement: opts.trigger ?? null,
         urlCommitted: false,
-        previousEntry: currentEntry
+        previousEntry: currentEntry,
+        pendingGuards: guardEval.pending
       },
       0
     );
@@ -897,12 +1041,15 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
     to: string,
     opts: { readonly signal?: AbortSignal } = {}
   ): Promise<void> {
-    const safeUrl = sanitizeRouteUrl(to, getOrigin());
+    const origin = getOrigin();
+    const safeUrl = sanitizeRouteUrl(to, origin, snapshot.location.href);
     if (!safeUrl) return;
+    if (basePath && stripBasePath(safeUrl, basePath) === null) return;
     const loc = parseLocation(safeUrl, {
       basePath,
-      baseOrigin: getOrigin(),
-      trailingSlash
+      baseOrigin: origin,
+      trailingSlash,
+      requireBasePath: Boolean(basePath)
     });
     const match = matchRoute(trie, loc.pathname);
     const assets = collectRouteAssets(match);
@@ -940,18 +1087,22 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
   }
 
   function resolve(to: string): RouteMatch | null {
-    const safe = sanitizeRouteUrl(to, getOrigin());
+    const safe = sanitizeRouteUrl(to, getOrigin(), snapshot.location.href);
     if (!safe) return null;
+    if (basePath && stripBasePath(safe, basePath) === null) return null;
     return resolveMatchForUrl(safe);
   }
 
   function isActive(to: string, opts?: { readonly exact?: boolean }): boolean {
-    const safe = sanitizeRouteUrl(to, getOrigin());
+    const origin = getOrigin();
+    const safe = sanitizeRouteUrl(to, origin, snapshot.location.href);
     if (!safe) return false;
+    if (basePath && stripBasePath(safe, basePath) === null) return false;
     const target = parseLocation(safe, {
       basePath,
-      baseOrigin: getOrigin(),
-      trailingSlash
+      baseOrigin: origin,
+      trailingSlash,
+      requireBasePath: Boolean(basePath)
     });
     const currentPath = snapshot.location.pathname;
     if (opts?.exact) {
@@ -990,7 +1141,9 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
   }
 
   function stop(): void {
+    navSeq += 1;
     activeNavController?.abort("stopped");
+    activeNavController = null;
     prefetchQueue.detach();
     historyDriver.stop();
     if (
@@ -1024,8 +1177,25 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
     navigate,
     push: (to, opts) => navigate(to, { ...opts, replace: false }),
     replace: (to, opts) => navigate(to, { ...opts, replace: true }),
-    reload: (opts) =>
-      dispatchIntent(
+    reload(opts) {
+      const currentEntry = historyDriver.getSnapshot().current;
+      const guardEval = historyDriver.evaluateSyncGuardsDetailed({
+        from: currentEntry,
+        to: currentEntry.url,
+        direction: "reload",
+        canPrevent: true
+      });
+      if (guardEval.blocked) {
+        return Promise.resolve({
+          outcome: "cancelled",
+          animationOutcome: "skipped",
+          location: snapshot.location,
+          match: snapshot.match,
+          data: snapshot.data,
+          durationMs: 0
+        });
+      }
+      return dispatchIntent(
         {
           url: snapshot.location.href,
           direction: "reload",
@@ -1034,11 +1204,13 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
           transition: opts?.transition === false ? "none" : opts?.transition,
           scroll: false,
           urlCommitted: true,
-          previousEntry: historyDriver.getSnapshot().current,
-          targetKey: historyDriver.getSnapshot().current.key
+          previousEntry: currentEntry,
+          targetKey: currentEntry.key,
+          pendingGuards: guardEval.pending
         },
         0
-      ),
+      );
+    },
     prefetch,
     cancel() {
       activeNavController?.abort("cancelled");
@@ -1065,7 +1237,13 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
       };
     },
     setCommitHandler(handler) {
-      commitHandler = handler;
+      legacyCommitHandler = handler;
+    },
+    addCommitHandler(handler) {
+      commitHandlers.add(handler);
+      return () => {
+        commitHandlers.delete(handler);
+      };
     },
     updateRoutes(nextRoutes: readonly RouteRecord[]) {
       trie = compileTrie(nextRoutes);
@@ -1073,6 +1251,8 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
       updateSnapshot({
         ...snapshot,
         match: refreshedMatch,
+        errorLocation: null,
+        errorMatch: null,
         notFound: refreshedMatch === null && unmatchedMode === "not-found"
       });
     },

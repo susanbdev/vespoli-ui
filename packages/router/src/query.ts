@@ -94,7 +94,7 @@ const BANNED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const DEFAULT_MAX_JSON_BYTES = 8192;
 const DEFAULT_MAX_JSON_DEPTH = 16;
 
-function deepEqual(a: unknown, b: unknown): boolean {
+function compareDeep(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (a instanceof Date && b instanceof Date) {
     return a.getTime() === b.getTime();
@@ -102,18 +102,18 @@ function deepEqual(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) return false;
     for (let i = 0; i < a.length; i += 1) {
-      if (!deepEqual(a[i], b[i])) return false;
+      if (!compareDeep(a[i], b[i])) return false;
     }
     return true;
   }
   if (a && b && typeof a === "object" && typeof b === "object") {
     const keysA = Object.keys(a).sort();
     const keysB = Object.keys(b).sort();
-    if (!deepEqual(keysA, keysB)) return false;
+    if (!compareDeep(keysA, keysB)) return false;
     const recA = a as Record<string, unknown>;
     const recB = b as Record<string, unknown>;
     for (const k of keysA) {
-      if (!deepEqual(recA[k], recB[k])) return false;
+      if (!compareDeep(recA[k], recB[k])) return false;
     }
     return true;
   }
@@ -163,7 +163,7 @@ function buildCodec<T, HasDefault extends boolean = false>(config: {
   const hasDefault = (config.hasDefault === true) as HasDefault;
   const defaultValue = config.defaultValue;
   const optionalFlag = config.optionalFlag === true;
-  const equals = config.equals ?? deepEqual;
+  const equals = config.equals ?? compareDeep;
   const validator = config.validator;
 
   function parseWithFallback(rawValues: readonly string[]): T | undefined {
@@ -402,12 +402,25 @@ function makeArrayCodec<T, HasDefault extends boolean = false>(
     },
     parse(raw) {
       if (raw.length === 0) return undefined;
-      const tokens =
-        format === "comma"
-          ? raw
-              .flatMap((entry) => entry.split(","))
-              .filter((entry) => entry.length > 0)
-          : raw;
+      const tokens: string[] = [];
+      if (format === "comma") {
+        for (const entry of raw) {
+          let start = 0;
+          while (start <= entry.length) {
+            const comma = entry.indexOf(",", start);
+            const end = comma < 0 ? entry.length : comma;
+            if (end > start) {
+              tokens.push(entry.slice(start, end));
+              if (tokens.length > hardMax) return undefined;
+            }
+            if (comma < 0) break;
+            start = comma + 1;
+          }
+        }
+      } else {
+        if (raw.length > hardMax) return undefined;
+        tokens.push(...raw);
+      }
       if (tokens.length > hardMax) return undefined;
       const items: T[] = [];
       for (const token of tokens) {
@@ -466,7 +479,20 @@ function makeDateCodec(): QueryCodec<Date, false> {
     parse(raw) {
       if (raw.length === 0) return undefined;
       const token = raw[raw.length - 1]!.trim();
-      if (!token || !/^\d{4}-\d{2}-\d{2}/.test(token)) return undefined;
+      const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|[Tt ])/.exec(token);
+      if (!match) return undefined;
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      const day = Number(match[3]);
+      if (month < 1 || month > 12 || day < 1 || day > 31) return undefined;
+      const calCheck = new Date(Date.UTC(year, month - 1, day));
+      if (
+        calCheck.getUTCFullYear() !== year ||
+        calCheck.getUTCMonth() !== month - 1 ||
+        calCheck.getUTCDate() !== day
+      ) {
+        return undefined;
+      }
       const date = new Date(token);
       if (!Number.isFinite(date.getTime())) return undefined;
       return date;
@@ -476,6 +502,13 @@ function makeDateCodec(): QueryCodec<Date, false> {
       return [value.toISOString()];
     }
   });
+}
+
+function measureUtf8Bytes(text: string): number {
+  if (typeof TextEncoder !== "undefined") {
+    return new TextEncoder().encode(text).byteLength;
+  }
+  return text.length * 3;
 }
 
 function makeJsonCodec<T = unknown>(
@@ -490,7 +523,7 @@ function makeJsonCodec<T = unknown>(
     parse(raw) {
       if (raw.length === 0) return undefined;
       const text = raw[raw.length - 1]!;
-      if (!text || text.length > maxBytes) return undefined;
+      if (!text || measureUtf8Bytes(text) > maxBytes) return undefined;
       try {
         const parsed = JSON.parse(text, safeJsonReviver) as unknown;
         if (!measureJsonDepth(parsed, maxDepth)) return undefined;
@@ -503,7 +536,8 @@ function makeJsonCodec<T = unknown>(
     serialize(value) {
       if (value === undefined) return [];
       const encoded = JSON.stringify(value);
-      if (encoded.length > maxBytes) {
+      if (encoded === undefined) return [];
+      if (measureUtf8Bytes(encoded) > maxBytes) {
         throw new Error("Serialized JSON query value exceeds maxBytes ceiling");
       }
       return [encoded];
@@ -525,24 +559,52 @@ export const q = Object.freeze({
   json: makeJsonCodec
 });
 
-function toSearchParams(search: string | URLSearchParams): URLSearchParams {
+const MAX_QUERY_STRING_CHARS = 16384;
+const MAX_QUERY_PARAMS = 256;
+
+function parseSearchParams(search: string | URLSearchParams): URLSearchParams {
   if (typeof search === "string") {
-    return new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+    const raw = search.startsWith("?") ? search.slice(1) : search;
+    if (raw.length > MAX_QUERY_STRING_CHARS) {
+      return new URLSearchParams(raw.slice(0, MAX_QUERY_STRING_CHARS));
+    }
+    return new URLSearchParams(raw);
   }
-  return new URLSearchParams(search.toString());
+  const str = search.toString();
+  if (str.length > MAX_QUERY_STRING_CHARS) {
+    return new URLSearchParams(str.slice(0, MAX_QUERY_STRING_CHARS));
+  }
+  return new URLSearchParams(str);
+}
+
+function indexSearchParams(params: URLSearchParams): Map<string, string[]> {
+  const byKey = new Map<string, string[]>();
+  let count = 0;
+  for (const [key, val] of params.entries()) {
+    count += 1;
+    if (count > MAX_QUERY_PARAMS) break;
+    if (BANNED_KEYS.has(key)) continue;
+    let bucket = byKey.get(key);
+    if (!bucket) {
+      bucket = [];
+      byKey.set(key, bucket);
+    }
+    bucket.push(val);
+  }
+  return byKey;
 }
 
 export function parseQuery<S extends QuerySchema>(
   search: string | URLSearchParams,
   schema: S
 ): QueryValues<S> {
-  const params = toSearchParams(search);
+  const indexed = indexSearchParams(parseSearchParams(search));
   const out = Object.create(null) as Record<string, unknown>;
 
   for (const key of Object.keys(schema)) {
     if (BANNED_KEYS.has(key)) continue;
     const codec = schema[key]!;
-    const raw = params.getAll(key);
+    const raw = indexed.get(key) ?? [];
     out[key] = codec.parse(raw);
   }
   return Object.freeze(out) as QueryValues<S>;
@@ -586,23 +648,25 @@ export function mergeQuery<S extends QuerySchema>(
   options: QueryFormatOptions = {}
 ): QueryMergeResult {
   const omitDefaults = options.omitDefaults !== false;
-  const current = toSearchParams(currentSearch);
+  const indexed = indexSearchParams(parseSearchParams(currentSearch));
   const next = new URLSearchParams();
 
-  // Preserve unmanaged query keys verbatim
-  const unmanagedKeys = new Set<string>();
-  for (const key of current.keys()) {
-    if (!Object.hasOwn(schema, key) && !BANNED_KEYS.has(key)) {
-      unmanagedKeys.add(key);
-    }
+  const allKeys = new Set<string>();
+  for (const key of indexed.keys()) {
+    allKeys.add(key);
+  }
+  for (const key of Object.keys(schema)) {
+    if (!BANNED_KEYS.has(key)) allKeys.add(key);
   }
 
-  const allKeys = new Set<string>([...unmanagedKeys, ...Object.keys(schema)]);
   for (const key of [...allKeys].sort()) {
     if (BANNED_KEYS.has(key)) continue;
     if (!Object.hasOwn(schema, key)) {
-      for (const raw of current.getAll(key)) {
-        next.append(key, raw);
+      const preserved = indexed.get(key);
+      if (preserved) {
+        for (const raw of preserved) {
+          next.append(key, raw);
+        }
       }
       continue;
     }
@@ -612,7 +676,7 @@ export function mergeQuery<S extends QuerySchema>(
     if (Object.hasOwn(patch, key)) {
       nextValue = patch[key as keyof S];
     } else {
-      nextValue = codec.parse(current.getAll(key));
+      nextValue = codec.parse(indexed.get(key) ?? []);
     }
 
     if (nextValue === undefined || nextValue === null) continue;
@@ -657,29 +721,39 @@ export function createQueryBatcher<S extends QuerySchema>(
   let pendingPromise: Promise<void> | null = null;
   let resolveWaiters: (() => void) | null = null;
   let rejectWaiters: ((err: unknown) => void) | null = null;
+  let flushTail: Promise<void> = Promise.resolve();
 
-  function resetQueue(): void {
+  function resetQueue(resolveExisting: boolean = false): void {
+    const prevResolve = resolveWaiters;
     pendingPatch = Object.create(null);
     pendingOptions = { history: "replace", scroll: false };
     scheduled = false;
     pendingPromise = null;
     resolveWaiters = null;
     rejectWaiters = null;
+    if (resolveExisting) {
+      prevResolve?.();
+    }
   }
 
-  async function flush(): Promise<void> {
-    if (!scheduled) return;
+  function flush(): Promise<void> {
+    if (!scheduled) return flushTail;
     const patchToApply = pendingPatch as QueryPatch<S>;
     const optionsToApply = pendingOptions;
     const resolve = resolveWaiters;
     const reject = rejectWaiters;
-    resetQueue();
-    try {
-      await commit(patchToApply, optionsToApply);
-      resolve?.();
-    } catch (err) {
-      reject?.(err);
-    }
+    resetQueue(false);
+
+    const runStep = async () => {
+      try {
+        await commit(patchToApply, optionsToApply);
+        resolve?.();
+      } catch (err) {
+        reject?.(err);
+      }
+    };
+    flushTail = flushTail.then(runStep, runStep);
+    return flushTail;
   }
 
   function enqueue(
@@ -713,6 +787,6 @@ export function createQueryBatcher<S extends QuerySchema>(
   return {
     enqueue,
     flush,
-    clear: resetQueue
+    clear: () => resetQueue(true)
   };
 }

@@ -90,11 +90,13 @@ interface ParsedRouteDoc {
 }
 
 interface SwapSheetTracker {
-  readonly added: HTMLLinkElement[];
-  readonly obsolete: HTMLLinkElement[];
+  readonly desired: readonly string[];
+  readonly added: readonly { readonly href: string; readonly el: HTMLLinkElement }[];
+  readonly obsolete: readonly { readonly href: string; readonly el: HTMLLinkElement }[];
 }
 
 const DEFAULT_ORIGIN = "https://router.local";
+const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 const BANNED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const HTML_UNSAFE_CHARS = /[<>&\u2028\u2029]/g;
 const HTML_ESCAPES: Readonly<Record<string, string>> = {
@@ -113,11 +115,32 @@ const BLOCKED_SWAP_TAGS = new Set([
   "meta",
   "link",
   "style",
+  "template",
+  "math",
+  "noscript",
+  "portal",
+  "frame",
+  "frameset",
+  "applet",
+  "xmp",
+  "noembed",
+  "noframes",
+  "plaintext",
   "s" + "vg",
   "p" + "ath",
   "foreignobject"
 ]);
-const URL_ATTRS = new Set(["href", "src", "action", "formaction", "poster", "xlink:href"]);
+const URL_ATTRS = new Set([
+  "href",
+  "src",
+  "action",
+  "formaction",
+  "poster",
+  "cite",
+  "longdesc",
+  "data"
+]);
+const BLOCKED_RAW_ATTRS = new Set(["style", "srcdoc", "ping", "background", "xlink:href"]);
 
 function escapeHtmlAttr(value: string): string {
   return value
@@ -152,7 +175,7 @@ function measureDepth(value: unknown, maxDepth: number): boolean {
 }
 
 export function serializeRoutePayload(payload: unknown): string {
-  const raw = JSON.stringify(payload ?? null);
+  const raw = JSON.stringify(payload ?? null) ?? "null";
   return raw.replace(HTML_UNSAFE_CHARS, (ch) => HTML_ESCAPES[ch] ?? ch);
 }
 
@@ -202,11 +225,12 @@ export function renderAssetHints(
   } = {}
 ): string {
   const origin = options.baseOrigin ?? DEFAULT_ORIGIN;
+  const allowed = options.allowedOrigins ?? [];
   const seen = new Set<string>();
   const tags: string[] = [];
 
   for (const asset of assets) {
-    const parsed = validateAsset(asset, origin, options.allowedOrigins);
+    const parsed = validateAsset(asset, origin, allowed);
     if (asset.preload === false) continue;
 
     if (parsed.origin !== origin) {
@@ -225,7 +249,7 @@ export function renderAssetHints(
       seen.add(key);
       const attrs = [
         `rel="modulepreload"`,
-        `href="${escapeHtmlAttr(asset.url)}"`,
+        `href="${escapeHtmlAttr(parsed.href)}"`,
         asset.crossOrigin ? `crossorigin="${escapeHtmlAttr(asset.crossOrigin)}"` : null,
         asset.integrity ? `integrity="${escapeHtmlAttr(asset.integrity)}"` : null
       ].filter(Boolean);
@@ -251,7 +275,7 @@ export function renderAssetHints(
     const attrs = [
       `rel="preload"`,
       `as="${asAttr}"`,
-      `href="${escapeHtmlAttr(asset.url)}"`,
+      `href="${escapeHtmlAttr(parsed.href)}"`,
       typeAttr ? `type="${escapeHtmlAttr(typeAttr)}"` : null,
       crossOrigin ? `crossorigin="${escapeHtmlAttr(crossOrigin)}"` : null,
       asset.integrity ? `integrity="${escapeHtmlAttr(asset.integrity)}"` : null,
@@ -309,10 +333,15 @@ function hasDynamicSegment(pattern: string): boolean {
   );
 }
 
-function toHtmlOutPath(pathname: string): string {
+function resolveHtmlOutPath(pathname: string): string {
   if (pathname === "/") return "index.html";
-  const trimmed = pathname.replace(/^\/+|\/+$/g, "");
-  return `${trimmed}/index.html`;
+  const segments = pathname.split("/").filter(Boolean);
+  for (const seg of segments) {
+    if (seg === "." || seg === "..") {
+      throw new Error(`Dot-segment '${seg}' is forbidden in static output path '${pathname}'`);
+    }
+  }
+  return `${segments.join("/")}/index.html`;
 }
 
 export async function renderStaticSite(
@@ -379,7 +408,7 @@ export async function renderStaticSite(
     }
   }
 
-  expanded.sort((a, b) => a.pathname.localeCompare(b.pathname));
+  expanded.sort((a, b) => (a.pathname < b.pathname ? -1 : a.pathname > b.pathname ? 1 : 0));
 
   for (const item of expanded) {
     const data = item.route.load
@@ -422,7 +451,7 @@ export async function renderStaticSite(
       dataPath: dataHref
     });
 
-    const htmlOutPath = toHtmlOutPath(item.pathname);
+    const htmlOutPath = resolveHtmlOutPath(item.pathname);
     const htmlDigest = await digestSha256Hex(html);
     files.set(htmlOutPath, html);
     digests[htmlOutPath] = htmlDigest;
@@ -477,6 +506,49 @@ export async function renderStaticSite(
   };
 }
 
+function stripAsciiControls(raw: string): string {
+  let out = "";
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code <= 31 || code === 127) continue;
+    out += raw[i];
+  }
+  return out.trim();
+}
+
+function isSafeSwapUrl(rawVal: string, baseOrigin: string, isHrefAttr: boolean): boolean {
+  const cleaned = stripAsciiControls(rawVal);
+  if (!cleaned) return true;
+  if (cleaned.startsWith("//") || cleaned.startsWith("/\\") || cleaned.startsWith("\\")) {
+    return false;
+  }
+  const compact = cleaned.replace(/\s+/g, "").toLowerCase();
+  if (
+    compact.startsWith("javascript:") ||
+    compact.startsWith("data:") ||
+    compact.startsWith("vbscript:") ||
+    compact.startsWith("file:") ||
+    compact.startsWith("blob:")
+  ) {
+    return false;
+  }
+  if (isHrefAttr && (cleaned.startsWith("#") || cleaned.startsWith("?"))) {
+    return true;
+  }
+  if (sanitizeRouteUrl(cleaned, baseOrigin)) {
+    return true;
+  }
+  if (/^https?:\/\//i.test(cleaned)) {
+    try {
+      const parsed = new URL(cleaned);
+      return (parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.origin !== "null";
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 function sanitizeAdoptedElement(root: Element, baseOrigin: string): void {
   const queue: Element[] = [root];
   while (queue.length > 0) {
@@ -484,48 +556,30 @@ function sanitizeAdoptedElement(root: Element, baseOrigin: string): void {
     const attrs = [...(el.attributes ?? [])];
     for (const attr of attrs) {
       const nameLower = attr.name.toLowerCase();
-      if (nameLower.startsWith("on") || nameLower === "style" || nameLower === "srcdoc") {
+      if (
+        nameLower.startsWith("on") ||
+        nameLower.startsWith("shadowroot") ||
+        BLOCKED_RAW_ATTRS.has(nameLower)
+      ) {
         el.removeAttribute(attr.name);
         continue;
       }
       if (nameLower === "srcset") {
-        const candidates = attr.value.split(",").map((part) => part.trim());
-        const hasUnsafe = candidates.some((part) => {
-          const uri = (part.split(/\s+/)[0] ?? "").replace(/\s+/g, "").toLowerCase();
-          return (
-            uri.startsWith("javascript:") ||
-            uri.startsWith("data:") ||
-            uri.startsWith("vbscript:") ||
-            uri.startsWith("file:") ||
-            uri.startsWith("blob:") ||
-            uri.startsWith("//") ||
-            uri.startsWith("/\\") ||
-            uri.startsWith("\\")
-          );
-        });
+        const cleanedSrcset = stripAsciiControls(attr.value);
+        const parts = cleanedSrcset.split(",").map((part) => part.trim());
+        const hasUnsafe =
+          parts.length === 0 ||
+          parts.some((part) => {
+            const uri = part.split(/\s+/)[0] ?? "";
+            return !uri || !isSafeSwapUrl(uri, baseOrigin, false);
+          });
         if (hasUnsafe) {
           el.removeAttribute(attr.name);
         }
         continue;
       }
       if (URL_ATTRS.has(nameLower)) {
-        const val = attr.value.trim();
-        const compact = val.replace(/\s+/g, "").toLowerCase();
-        if (
-          compact.startsWith("javascript:") ||
-          compact.startsWith("data:") ||
-          compact.startsWith("vbscript:") ||
-          compact.startsWith("file:") ||
-          compact.startsWith("blob:") ||
-          val.startsWith("//") ||
-          val.startsWith("/\\") ||
-          val.startsWith("\\") ||
-          (nameLower === "href" &&
-            !val.startsWith("#") &&
-            !val.startsWith("?") &&
-            !sanitizeRouteUrl(val, baseOrigin) &&
-            !/^https?:/i.test(compact))
-        ) {
+        if (!isSafeSwapUrl(attr.value, baseOrigin, nameLower === "href")) {
           el.removeAttribute(attr.name);
         }
       }
@@ -534,7 +588,8 @@ function sanitizeAdoptedElement(root: Element, baseOrigin: string): void {
     const children = [...(el.children ?? [])];
     for (const child of children) {
       const tag = child.tagName.toLowerCase();
-      if (BLOCKED_SWAP_TAGS.has(tag)) {
+      const ns = (child as { readonly namespaceURI?: string | null }).namespaceURI;
+      if (BLOCKED_SWAP_TAGS.has(tag) || (ns && ns !== HTML_NAMESPACE)) {
         child.remove();
         continue;
       }
@@ -549,6 +604,8 @@ export function createHtmlSwapAdapter(
   const outletSelector = options.outletSelector ?? "[data-router-outlet], main";
   const stylesheetTimeoutMs = Math.max(0, options.stylesheetTimeoutMs ?? 200);
   const sheetTrackers = new Map<number, SwapSheetTracker>();
+  const activeDesiredCounts = new Map<string, number>();
+  const committedNavs = new Set<number>();
 
   function getDoc(): Document | undefined {
     return options.doc ?? (typeof document !== "undefined" ? document : undefined);
@@ -567,7 +624,8 @@ export function createHtmlSwapAdapter(
     async loadRoute(url: string, signal: AbortSignal, assetCache: AssetCache) {
       const { url: finalUrl, html } = await assetCache.fetchHtml(url, { signal });
       const doc = getDoc();
-      const ParserCtor = doc?.defaultView?.DOMParser ?? (typeof DOMParser === "function" ? DOMParser : undefined);
+      const ParserCtor =
+        doc?.defaultView?.DOMParser ?? (typeof DOMParser === "function" ? DOMParser : undefined);
       if (!ParserCtor) {
         throw new Error("DOMParser is unavailable for HTML-swap mode");
       }
@@ -590,6 +648,10 @@ export function createHtmlSwapAdapter(
       const outlet = parsed.querySelector(outletSelector);
       const clone = outlet ? (outlet.cloneNode(true) as Element) : null;
       if (clone) {
+        const rootTag = clone.tagName.toLowerCase();
+        if (BLOCKED_SWAP_TAGS.has(rootTag)) {
+          throw new Error(`Unsafe HTML-swap root tag <${rootTag}> rejected`);
+        }
         sanitizeAdoptedElement(clone, baseOrigin);
       }
 
@@ -607,9 +669,13 @@ export function createHtmlSwapAdapter(
       if (!doc?.head || !payload || typeof doc.createElement !== "function") return;
 
       const baseOrigin = getOrigin(doc);
-      const desired = new Set(payload.stylesheets);
-      const existingByHref = new Map<string, HTMLLinkElement>();
+      const desiredList = [...new Set(payload.stylesheets)];
+      const desired = new Set(desiredList);
+      for (const href of desiredList) {
+        activeDesiredCounts.set(href, (activeDesiredCounts.get(href) ?? 0) + 1);
+      }
 
+      const existingByHref = new Map<string, HTMLLinkElement>();
       for (const link of doc.head.querySelectorAll('link[rel="stylesheet"][href]')) {
         const hrefAttr = link.getAttribute("href");
         if (!hrefAttr) continue;
@@ -621,22 +687,22 @@ export function createHtmlSwapAdapter(
         }
       }
 
-      const obsolete: HTMLLinkElement[] = [];
+      const obsolete: Array<{ readonly href: string; readonly el: HTMLLinkElement }> = [];
       for (const [abs, el] of existingByHref) {
         if (!desired.has(abs)) {
-          obsolete.push(el);
+          obsolete.push({ href: abs, el });
         }
       }
 
-      const added: HTMLLinkElement[] = [];
+      const added: Array<{ readonly href: string; readonly el: HTMLLinkElement }> = [];
       const loadWaits: Promise<void>[] = [];
 
-      for (const href of desired) {
+      for (const href of desiredList) {
         if (existingByHref.has(href)) continue;
         const link = doc.createElement("link");
         link.setAttribute("rel", "stylesheet");
         link.setAttribute("href", href);
-        added.push(link);
+        added.push({ href, el: link });
         loadWaits.push(
           new Promise<void>((resolve) => {
             link.addEventListener("load", () => resolve(), { once: true });
@@ -646,7 +712,11 @@ export function createHtmlSwapAdapter(
         doc.head.appendChild(link);
       }
 
-      sheetTrackers.set(ctx.navigationId, { added, obsolete });
+      sheetTrackers.set(ctx.navigationId, {
+        desired: desiredList,
+        added,
+        obsolete
+      });
 
       if (loadWaits.length > 0 && stylesheetTimeoutMs > 0) {
         let timerId: ReturnType<typeof setTimeout> | undefined;
@@ -661,7 +731,10 @@ export function createHtmlSwapAdapter(
       }
     },
 
-    commitDom(payload: unknown) {
+    commitDom(payload: unknown, _commitCtx, navigationId?: number) {
+      if (navigationId !== undefined) {
+        committedNavs.add(navigationId);
+      }
       const doc = getDoc();
       const parsed = payload as ParsedRouteDoc | null;
       if (!doc || !parsed) return;
@@ -683,13 +756,29 @@ export function createHtmlSwapAdapter(
       const tracker = sheetTrackers.get(ctx.navigationId);
       if (!tracker) return;
       sheetTrackers.delete(ctx.navigationId);
-      if (ctx.outcome === "completed") {
-        for (const oldSheet of tracker.obsolete) {
-          oldSheet.remove();
+      const didCommit = committedNavs.has(ctx.navigationId);
+      committedNavs.delete(ctx.navigationId);
+
+      for (const href of tracker.desired) {
+        const nextCount = (activeDesiredCounts.get(href) ?? 1) - 1;
+        if (nextCount <= 0) {
+          activeDesiredCounts.delete(href);
+        } else {
+          activeDesiredCounts.set(href, nextCount);
+        }
+      }
+
+      if (ctx.outcome === "completed" || didCommit) {
+        for (const item of tracker.obsolete) {
+          if ((activeDesiredCounts.get(item.href) ?? 0) === 0) {
+            item.el.remove();
+          }
         }
       } else {
-        for (const addedSheet of tracker.added) {
-          addedSheet.remove();
+        for (const item of tracker.added) {
+          if ((activeDesiredCounts.get(item.href) ?? 0) === 0) {
+            item.el.remove();
+          }
         }
       }
     }

@@ -80,7 +80,11 @@ export interface PrefetchOptions {
   readonly maxConcurrent?: number;
   readonly doc?: Document;
   readonly shouldPrefetch?: (href: string, anchor: Element) => boolean;
-  readonly onPrefetch: (href: string, anchor: Element | null) => Promise<void> | void;
+  readonly onPrefetch: (
+    href: string,
+    anchor: Element | null,
+    signal: AbortSignal
+  ) => Promise<void> | void;
 }
 
 export interface PrefetchQueue {
@@ -88,6 +92,7 @@ export interface PrefetchQueue {
   setActiveNavigation(active: boolean): void;
   attach(): void;
   detach(): void;
+  rescan(): void;
   isDisabledByNetwork(): boolean;
 }
 
@@ -109,13 +114,70 @@ const MAX_JSON_BYTES = 4 * 1024 * 1024;
 const MAX_HTML_BYTES = 4 * 1024 * 1024;
 const injectedHints = new WeakMap<Document, Set<string>>();
 
-function baseOriginFromDoc(doc?: Document): string {
+function readBaseOrigin(doc?: Document): string {
   const origin = doc?.defaultView?.location?.origin;
   if (origin && origin !== "null") return origin;
   if (typeof location !== "undefined" && location.origin && location.origin !== "null") {
     return location.origin;
   }
   return DEFAULT_ORIGIN;
+}
+
+function hasControlChars(input: string): boolean {
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    if (code <= 31 || code === 127) return true;
+  }
+  return false;
+}
+
+function normalizeAllowedOrigins(
+  allowedOrigins: readonly string[] | undefined,
+  baseOrigin: string
+): Set<string> {
+  const out = new Set<string>();
+  if (!allowedOrigins) return out;
+  for (const entry of allowedOrigins) {
+    try {
+      const origin = new URL(entry, baseOrigin).origin;
+      if (origin && origin !== "null") {
+        out.add(origin);
+      }
+    } catch {
+      // Ignore invalid origin entries
+    }
+  }
+  return out;
+}
+
+function validateSrcsetCandidates(
+  srcset: string,
+  baseOrigin: string,
+  allowedOrigins?: readonly string[]
+): void {
+  if (hasControlChars(srcset)) {
+    throw new Error("Control characters are disallowed in imageSrcset");
+  }
+  const lower = srcset.toLowerCase();
+  if (
+    lower.includes("data:") ||
+    lower.includes("javascript:") ||
+    lower.includes("blob:") ||
+    lower.includes("vbscript:")
+  ) {
+    throw new Error("Unsafe scheme is disallowed in imageSrcset");
+  }
+  const parts = srcset.split(",").map((part) => part.trim());
+  if (parts.length === 0 || parts.some((p) => p.length === 0)) {
+    throw new Error("Malformed empty candidate in imageSrcset");
+  }
+  for (const part of parts) {
+    const uri = part.split(/\s+/)[0] ?? "";
+    if (!uri) {
+      throw new Error("Missing URL candidate in imageSrcset");
+    }
+    validateAsset({ url: uri, kind: "image" }, baseOrigin, allowedOrigins);
+  }
 }
 
 export function validateAsset(
@@ -125,6 +187,9 @@ export function validateAsset(
 ): URL {
   if (!asset || typeof asset.url !== "string" || !asset.url.trim()) {
     throw new Error("Asset URL must be a non-empty string");
+  }
+  if (hasControlChars(asset.url)) {
+    throw new Error("Control characters are disallowed in asset URL");
   }
   const raw = asset.url.trim();
   if (raw.startsWith("//") || raw.startsWith("/\\") || raw.startsWith("\\")) {
@@ -152,15 +217,15 @@ export function validateAsset(
   if (parsed.protocol !== "https:" && !isLocalHttp) {
     throw new Error(`Remote asset URL must use HTTPS or same origin: ${asset.url}`);
   }
-  if (allowedOrigins && allowedOrigins.length > 0) {
-    const isAllowed =
-      parsed.origin === baseOrigin || allowedOrigins.includes(parsed.origin);
-    if (!isAllowed) {
-      throw new Error(`Remote asset origin '${parsed.origin}' is not allowlisted`);
-    }
-  }
   if (parsed.pathname.toLowerCase().endsWith(VECTOR_EXT)) {
     throw new Error(`Vector asset path '${parsed.pathname}' is prohibited under Law 5`);
+  }
+  const allowedSet = normalizeAllowedOrigins(allowedOrigins, baseOrigin);
+  if (parsed.origin !== baseOrigin && !allowedSet.has(parsed.origin)) {
+    throw new Error(`Remote asset origin '${parsed.origin}' is not allowlisted`);
+  }
+  if (typeof asset.imageSrcset === "string") {
+    validateSrcsetCandidates(asset.imageSrcset, baseOrigin, allowedOrigins);
   }
   return parsed;
 }
@@ -178,8 +243,27 @@ function estimateBytes(value: unknown): number {
 }
 
 function isCacheableHeader(headers: Headers): boolean {
+  if (headers.has("set-cookie")) return false;
   const cc = (headers.get("cache-control") ?? "").toLowerCase();
-  return !cc.includes("no-store") && !cc.includes("private");
+  if (
+    cc.includes("no-store") ||
+    cc.includes("private") ||
+    cc.includes("no-cache") ||
+    /(?:^|[\s,])max-age\s*=\s*0\b/.test(cc)
+  ) {
+    return false;
+  }
+  const vary = (headers.get("vary") ?? "").toLowerCase();
+  if (vary.includes("*") || /\bcookie\b/.test(vary)) return false;
+  return true;
+}
+
+function parseMaxAgeMs(headers: Headers): number | null {
+  const cc = (headers.get("cache-control") ?? "").toLowerCase();
+  const match = /\bmax-age\s*=\s*(\d+)\b/.exec(cc);
+  if (!match) return null;
+  const secs = Number(match[1]);
+  return Number.isFinite(secs) ? Math.max(0, secs * 1000) : null;
 }
 
 function resolveDoc(explicit?: Document): Document | undefined {
@@ -219,8 +303,9 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
   const useCacheStorage = options.useCacheStorage === true;
   const dedupeInFlight = options.dedupeInFlight !== false;
   const defaultTtlMs = options.defaultTtlMs ?? 30_000;
+  const allowedOrigins = options.allowedOrigins ?? [];
   const doc = resolveDoc(options.doc);
-  const baseOrigin = baseOriginFromDoc(doc);
+  const baseOrigin = readBaseOrigin(doc);
 
   const memory = new Map<string, CacheRecord>();
   const inFlight = new Map<
@@ -235,6 +320,10 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
   let hits = 0;
   let misses = 0;
   let cacheCleanupStarted = false;
+
+  function buildStorageKey(kind: "json" | "html", urlHref: string): string {
+    return `${baseOrigin}/__vui_cache__/${kind}/${encodeURIComponent(urlHref)}`;
+  }
 
   function evictIfNeeded(): void {
     while (memory.size > maxEntries || memoryBytes > maxBytes) {
@@ -259,13 +348,13 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
     return entry.value;
   }
 
-  function writeMemory(key: string, value: unknown, ttlMs: number): void {
+  function writeMemory(key: string, value: unknown, ttlMs: number, bytesOverride?: number): void {
     const existing = memory.get(key);
     if (existing) {
       memory.delete(key);
       memoryBytes = Math.max(0, memoryBytes - existing.bytes);
     }
-    const bytes = estimateBytes(value);
+    const bytes = bytesOverride ?? estimateBytes(value);
     if (bytes > maxBytes) return;
     memory.set(key, {
       value,
@@ -293,12 +382,33 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
     }
   }
 
-  async function readCacheStorage(url: string): Promise<Response | null> {
+  function matchesKindContentType(kind: "json" | "html", contentType: string): boolean {
+    const lower = contentType.toLowerCase();
+    if (kind === "json") {
+      return /(?:application\/json|\+json)\b/.test(lower);
+    }
+    return lower.includes("text/html");
+  }
+
+  async function readCacheStorage(kind: "json" | "html", urlHref: string): Promise<Response | null> {
     if (!useCacheStorage || typeof caches === "undefined") return null;
     try {
       const box = await caches.open(cacheName);
-      const match = await box.match(url);
+      const storageKey = buildStorageKey(kind, urlHref);
+      const match = await box.match(storageKey);
       if (!match || match.type === "opaque" || !isCacheableHeader(match.headers)) {
+        return null;
+      }
+      const storedKind = match.headers.get("x-vui-kind");
+      const contentType = match.headers.get("content-type") ?? "";
+      const expiresAt = Number(match.headers.get("x-vui-expires-at") ?? "0");
+      if (
+        (storedKind !== null && storedKind !== kind) ||
+        !matchesKindContentType(kind, contentType) ||
+        !Number.isFinite(expiresAt) ||
+        expiresAt <= Date.now()
+      ) {
+        await box.delete(storageKey).catch(() => false);
         return null;
       }
       return match;
@@ -307,13 +417,28 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
     }
   }
 
-  async function writeCacheStorage(url: string, res: Response): Promise<void> {
+  async function writeCacheStorage(
+    kind: "json" | "html",
+    urlHref: string,
+    res: Response,
+    ttlMs: number
+  ): Promise<void> {
     if (!useCacheStorage || typeof caches === "undefined") return;
     if (!res.ok || res.type === "opaque" || !isCacheableHeader(res.headers)) return;
+    const headerMaxAge = parseMaxAgeMs(res.headers);
+    const effectiveTtl = headerMaxAge === null ? ttlMs : Math.min(ttlMs, headerMaxAge);
+    if (effectiveTtl <= 0) return;
     void pruneOldCacheBuckets();
     try {
       const box = await caches.open(cacheName);
-      await box.put(url, res.clone());
+      const headers = new Headers(res.headers);
+      headers.set("x-vui-kind", kind);
+      headers.set("x-vui-expires-at", String(Date.now() + effectiveTtl));
+      const copy = new Response(res.body, {
+        status: res.status,
+        headers
+      });
+      await box.put(buildStorageKey(kind, urlHref), copy);
     } catch {
       // Fail soft on QuotaExceededError / SecurityError
     }
@@ -418,7 +543,7 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
     const validated = validateAsset(
       { url: rawUrl, kind: "script" },
       baseOrigin,
-      options.allowedOrigins
+      allowedOrigins
     );
     const cacheKey = "json:" + validated.href;
     const cached = readMemory(cacheKey);
@@ -429,12 +554,24 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
     const ttlMs = opts.ttlMs ?? defaultTtlMs;
 
     return runSingleFlight(cacheKey, opts.signal, async (sharedSignal) => {
-      const stored = await readCacheStorage(validated.href);
+      const stored = await readCacheStorage("json", validated.href);
       if (stored) {
         const text = await stored.text();
         if (text.length <= MAX_JSON_BYTES) {
-          const parsed = JSON.parse(text, safeJsonReviver) as T;
-          writeMemory(cacheKey, parsed, ttlMs);
+          const parsed = JSON.parse(text, reviveSafeJson) as T;
+          const storedExpiresAt = Number(stored.headers.get("x-vui-expires-at") ?? "0");
+          const storedRemaining = Number.isFinite(storedExpiresAt)
+            ? Math.max(0, storedExpiresAt - Date.now())
+            : ttlMs;
+          const storedMaxAge = parseMaxAgeMs(stored.headers);
+          const effectiveTtl = Math.min(
+            ttlMs,
+            storedRemaining,
+            storedMaxAge === null ? ttlMs : storedMaxAge
+          );
+          if (effectiveTtl > 0) {
+            writeMemory(cacheKey, parsed, effectiveTtl);
+          }
           return parsed;
         }
       }
@@ -452,22 +589,44 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
       if (res.type === "opaque") {
         throw new Error("Refusing opaque response for JSON payload");
       }
+      if (res.redirected && !res.url) {
+        throw new Error("Redirected JSON response is missing final URL");
+      }
+      if (res.url) {
+        validateAsset(
+          { url: new URL(res.url, validated.href).href, kind: "script" },
+          baseOrigin,
+          allowedOrigins
+        );
+      }
+      const contentType = res.headers.get("content-type") ?? "";
+      if (!matchesKindContentType("json", contentType)) {
+        throw new Error(`Expected JSON response, received '${contentType}'`);
+      }
       const text = await res.text();
       if (text.length > MAX_JSON_BYTES) {
         throw new Error("JSON payload exceeded size ceiling");
       }
-      const parsed = JSON.parse(text, safeJsonReviver) as T;
-      writeMemory(cacheKey, parsed, ttlMs);
-      await writeCacheStorage(
-        validated.href,
-        new Response(text, {
-          status: 200,
-          headers: {
-            "content-type": "application/json",
-            "cache-control": res.headers.get("cache-control") ?? "public, max-age=60"
-          }
-        })
-      );
+      const parsed = JSON.parse(text, reviveSafeJson) as T;
+      if (isCacheableHeader(res.headers)) {
+        const headerMaxAge = parseMaxAgeMs(res.headers);
+        const effectiveTtl = headerMaxAge === null ? ttlMs : Math.min(ttlMs, headerMaxAge);
+        if (effectiveTtl > 0) {
+          writeMemory(cacheKey, parsed, effectiveTtl);
+        }
+        await writeCacheStorage(
+          "json",
+          validated.href,
+          new Response(text, {
+            status: 200,
+            headers: {
+              "content-type": contentType || "application/json",
+              "cache-control": res.headers.get("cache-control") ?? "public, max-age=60"
+            }
+          }),
+          ttlMs
+        );
+      }
       return parsed;
     });
   }
@@ -476,7 +635,8 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
     rawUrl: string,
     opts: { readonly signal?: AbortSignal; readonly ttlMs?: number } = {}
   ): Promise<{ readonly url: string; readonly html: string }> {
-    const safeRel = sanitizeRouteUrl(rawUrl, baseOrigin);
+    const currentHref = doc?.defaultView?.location?.href ?? doc?.location?.href;
+    const safeRel = sanitizeRouteUrl(rawUrl, baseOrigin, currentHref);
     if (!safeRel) {
       throw new Error(`Unsafe HTML route URL: ${rawUrl}`);
     }
@@ -490,12 +650,27 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
     const ttlMs = opts.ttlMs ?? defaultTtlMs;
 
     return runSingleFlight(cacheKey, opts.signal, async (sharedSignal) => {
-      const stored = await readCacheStorage(targetUrl.href);
+      const stored = await readCacheStorage("html", targetUrl.href);
       if (stored) {
         const html = await stored.text();
         if (html.length <= MAX_HTML_BYTES) {
-          const record = { url: targetUrl.href, html };
-          writeMemory(cacheKey, record, ttlMs);
+          const storedFinal = stored.headers.get("x-vui-final-url");
+          const safeStoredFinal = storedFinal ? sanitizeRouteUrl(storedFinal, baseOrigin) : null;
+          const resolvedUrl = safeStoredFinal ? new URL(safeStoredFinal, baseOrigin).href : targetUrl.href;
+          const record = { url: resolvedUrl, html };
+          const storedExpiresAt = Number(stored.headers.get("x-vui-expires-at") ?? "0");
+          const storedRemaining = Number.isFinite(storedExpiresAt)
+            ? Math.max(0, storedExpiresAt - Date.now())
+            : ttlMs;
+          const storedMaxAge = parseMaxAgeMs(stored.headers);
+          const effectiveTtl = Math.min(
+            ttlMs,
+            storedRemaining,
+            storedMaxAge === null ? ttlMs : storedMaxAge
+          );
+          if (effectiveTtl > 0) {
+            writeMemory(cacheKey, record, effectiveTtl);
+          }
           return record;
         }
       }
@@ -509,12 +684,18 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} fetching HTML route ${targetUrl.href}`);
       }
+      if (res.type === "opaque") {
+        throw new Error("Refusing opaque response for HTML route");
+      }
+      if (res.redirected && !res.url) {
+        throw new Error("Redirected HTML response is missing final URL");
+      }
       const finalUrl = new URL(res.url || targetUrl.href, baseOrigin);
       if (finalUrl.origin !== baseOrigin) {
         throw new Error(`Blocked cross-origin redirect to ${finalUrl.origin}`);
       }
-      const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
-      if (!contentType.includes("text/html")) {
+      const contentType = res.headers.get("content-type") ?? "";
+      if (!matchesKindContentType("html", contentType)) {
         throw new Error(`Expected text/html response, received '${contentType}'`);
       }
       const html = await res.text();
@@ -522,17 +703,26 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
         throw new Error("HTML document exceeded size ceiling");
       }
       const record = { url: finalUrl.href, html };
-      writeMemory(cacheKey, record, ttlMs);
-      await writeCacheStorage(
-        targetUrl.href,
-        new Response(html, {
-          status: 200,
-          headers: {
-            "content-type": "text/html; charset=utf-8",
-            "cache-control": res.headers.get("cache-control") ?? "public, max-age=60"
-          }
-        })
-      );
+      if (isCacheableHeader(res.headers)) {
+        const headerMaxAge = parseMaxAgeMs(res.headers);
+        const effectiveTtl = headerMaxAge === null ? ttlMs : Math.min(ttlMs, headerMaxAge);
+        if (effectiveTtl > 0) {
+          writeMemory(cacheKey, record, effectiveTtl);
+        }
+        await writeCacheStorage(
+          "html",
+          targetUrl.href,
+          new Response(html, {
+            status: 200,
+            headers: {
+              "content-type": contentType || "text/html; charset=utf-8",
+              "cache-control": res.headers.get("cache-control") ?? "public, max-age=60",
+              "x-vui-final-url": finalUrl.href
+            }
+          }),
+          ttlMs
+        );
+      }
       return record;
     });
   }
@@ -544,7 +734,7 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
     if (!assets.length || opts.signal?.aborted) return;
 
     for (const asset of assets) {
-      const parsed = validateAsset(asset, baseOrigin, options.allowedOrigins);
+      const parsed = validateAsset(asset, baseOrigin, allowedOrigins);
       if (doc && asset.preload !== false) {
         if (parsed.origin !== baseOrigin) {
           injectHeadLink(doc, "preconnect:" + parsed.origin, {
@@ -600,6 +790,7 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
 
     await preload(assets, { signal: opts.signal });
 
+    let raceSettled = false;
     const tasks: Promise<boolean>[] = [];
     const win = doc?.defaultView;
     const ImageCtor =
@@ -610,7 +801,7 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
           : null;
 
     for (const asset of assets) {
-      const parsed = validateAsset(asset, baseOrigin, options.allowedOrigins);
+      const parsed = validateAsset(asset, baseOrigin, allowedOrigins);
       if ((asset.kind === "image" || asset.kind === "icon") && asset.decodeBeforeSwap && ImageCtor) {
         const key = "img:" + parsed.href;
         if (readMemory(key)) {
@@ -636,7 +827,15 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
                   });
                 });
               }
-              writeMemory(key, img, defaultTtlMs);
+              if (!raceSettled && !opts.signal?.aborted) {
+                const estBytes = Math.max(
+                  4096,
+                  ((img as { naturalWidth?: number }).naturalWidth || 64) *
+                    ((img as { naturalHeight?: number }).naturalHeight || 64) *
+                    4
+                );
+                writeMemory(key, true, defaultTtlMs, estBytes);
+              }
               return true;
             })().catch(() => false)
           );
@@ -657,7 +856,9 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
             doc.fonts
               .load(descriptor)
               .then(() => {
-                writeMemory(key, true, defaultTtlMs);
+                if (!raceSettled && !opts.signal?.aborted) {
+                  writeMemory(key, true, defaultTtlMs);
+                }
                 return true;
               })
               .catch(() => false)
@@ -700,6 +901,7 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
     }
 
     const settled = await Promise.race(raceList).finally(() => {
+      raceSettled = true;
       if (timerId !== undefined) clearTimeout(timerId);
       if (abortHandler && opts.signal) {
         opts.signal.removeEventListener("abort", abortHandler);
@@ -741,7 +943,8 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
     if (useCacheStorage && typeof caches !== "undefined") {
       try {
         const box = await caches.open(cacheName);
-        await box.delete(target);
+        await box.delete(buildStorageKey("json", target));
+        await box.delete(buildStorageKey("html", target));
       } catch {
         // Ignore unavailable Cache Storage
       }
@@ -764,7 +967,7 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
   };
 }
 
-function safeJsonReviver(key: string, value: unknown): unknown {
+function reviveSafeJson(key: string, value: unknown): unknown {
   if (key === "__proto__" || key === "constructor" || key === "prototype") {
     return undefined;
   }
@@ -776,19 +979,42 @@ export function createPrefetchQueue(options: PrefetchOptions): PrefetchQueue {
   const dwellMs = Math.max(0, options.dwellMs ?? 65);
   const maxConcurrent = Math.max(1, options.maxConcurrent ?? 4);
   const doc = resolveDoc(options.doc);
-  const origin = baseOriginFromDoc(doc);
+  const origin = readBaseOrigin(doc);
+  const PREFETCH_TTL_MS = 30_000;
 
   let attached = false;
   let activeNavigation = false;
   let running = 0;
   let observer: IntersectionObserver | null = null;
   let dwellTimer: ReturnType<typeof setTimeout> | undefined;
+  let currentAnchor: Element | null = null;
 
-  const queued = new Map<string, { readonly href: string; readonly anchor: Element | null; readonly priority: number }>();
-  const completed = new Set<string>();
+  const queued = new Map<
+    string,
+    { readonly href: string; readonly anchor: Element | null; readonly priority: number }
+  >();
+  const completed = new Map<string, number>();
+  const activeControllers = new Set<AbortController>();
+  const observed = new WeakSet<Element>();
+
+  function getCurrentPageHref(): string {
+    const locHref = doc?.defaultView?.location?.href ?? doc?.location?.href;
+    return locHref || origin;
+  }
+
+  function hasFreshCompleted(href: string): boolean {
+    const ts = completed.get(href);
+    if (ts === undefined) return false;
+    if (Date.now() - ts >= PREFETCH_TTL_MS) {
+      completed.delete(href);
+      return false;
+    }
+    return true;
+  }
 
   function isDisabledByNetwork(): boolean {
-    const nav = doc?.defaultView?.navigator ?? (typeof navigator !== "undefined" ? navigator : undefined);
+    const nav =
+      doc?.defaultView?.navigator ?? (typeof navigator !== "undefined" ? navigator : undefined);
     const conn = (nav as { readonly connection?: NetworkInfo } | undefined)?.connection;
     if (!conn) return false;
     if (conn.saveData === true) return true;
@@ -809,14 +1035,22 @@ export function createPrefetchQueue(options: PrefetchOptions): PrefetchQueue {
       if (!bestKey) break;
       const task = queued.get(bestKey)!;
       queued.delete(bestKey);
-      if (completed.has(task.href)) continue;
-      completed.add(task.href);
+      if (hasFreshCompleted(task.href)) continue;
+      completed.set(task.href, Date.now());
+      const controller = new AbortController();
+      activeControllers.add(controller);
       running += 1;
-      Promise.resolve(options.onPrefetch(task.href, task.anchor))
+      Promise.resolve(options.onPrefetch(task.href, task.anchor, controller.signal))
+        .then(() => {
+          if (controller.signal.aborted) {
+            completed.delete(task.href);
+          }
+        })
         .catch(() => {
           completed.delete(task.href);
         })
         .finally(() => {
+          activeControllers.delete(controller);
           running -= 1;
           pump();
         });
@@ -829,8 +1063,8 @@ export function createPrefetchQueue(options: PrefetchOptions): PrefetchQueue {
     priority: "intent" | "viewport" = "intent"
   ): void {
     if (mode === "none" || isDisabledByNetwork()) return;
-    const safe = sanitizeRouteUrl(href, origin);
-    if (!safe || completed.has(safe)) return;
+    const safe = sanitizeRouteUrl(href, origin, getCurrentPageHref());
+    if (!safe || hasFreshCompleted(safe)) return;
     const weight = priority === "intent" ? 2 : 1;
     const existing = queued.get(safe);
     if (existing && existing.priority >= weight) return;
@@ -841,12 +1075,29 @@ export function createPrefetchQueue(options: PrefetchOptions): PrefetchQueue {
   function resolveLinkHref(anchor: Element): string | null {
     if (anchor.getAttribute("data-router") === "off") return null;
     if (anchor.hasAttribute("data-router-ignore") || anchor.hasAttribute("download")) return null;
+    const target = (anchor.getAttribute("target") ?? "").trim();
+    if (target && target.toLowerCase() !== "_self") return null;
+    const rel = anchor.getAttribute("rel") ?? "";
+    if (/\bexternal\b/i.test(rel)) return null;
     const linkMode = anchor.getAttribute("data-prefetch") as PrefetchMode | null;
     if (linkMode === "none") return null;
     const raw = anchor.getAttribute("href");
     if (!raw) return null;
-    const safe = sanitizeRouteUrl(raw, origin);
+    const currentHref = getCurrentPageHref();
+    const safe = sanitizeRouteUrl(raw, origin, currentHref);
     if (!safe) return null;
+    try {
+      const currentUrl = new URL(currentHref, origin);
+      const targetUrl = new URL(safe, origin);
+      if (
+        currentUrl.pathname + currentUrl.search === targetUrl.pathname + targetUrl.search &&
+        targetUrl.hash
+      ) {
+        return null;
+      }
+    } catch {
+      return null;
+    }
     if (options.shouldPrefetch && !options.shouldPrefetch(safe, anchor)) return null;
     return safe;
   }
@@ -860,6 +1111,7 @@ export function createPrefetchQueue(options: PrefetchOptions): PrefetchQueue {
     const safe = resolveLinkHref(anchor);
     if (!safe) return;
 
+    currentAnchor = anchor;
     if (dwellTimer !== undefined) clearTimeout(dwellTimer);
     if (dwellMs === 0) {
       enqueue(safe, anchor, "intent");
@@ -871,27 +1123,56 @@ export function createPrefetchQueue(options: PrefetchOptions): PrefetchQueue {
     }, dwellMs);
   }
 
-  function onIntentLeave(): void {
+  function onIntentLeave(event?: Event): void {
+    const related = (event as { readonly relatedTarget?: unknown } | undefined)?.relatedTarget;
+    if (
+      currentAnchor &&
+      related &&
+      typeof (currentAnchor as { contains?: (n: unknown) => boolean }).contains === "function" &&
+      (currentAnchor as { contains: (n: unknown) => boolean }).contains(related)
+    ) {
+      return;
+    }
+    const target = (event as { readonly target?: { closest?: (s: string) => Element | null } | null } | undefined)?.target;
+    const leftAnchor = target?.closest?.("a[href]") ?? null;
+    if (currentAnchor && leftAnchor && leftAnchor !== currentAnchor) {
+      return;
+    }
+    currentAnchor = null;
     if (dwellTimer !== undefined) {
       clearTimeout(dwellTimer);
       dwellTimer = undefined;
     }
   }
 
-  function observeViewportLinks(): void {
-    if (!doc || mode !== "viewport") return;
-    const IoCtor = doc.defaultView?.IntersectionObserver ?? (typeof IntersectionObserver === "function" ? IntersectionObserver : undefined);
-    if (!IoCtor) return;
-    observer = new IoCtor((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        const safe = resolveLinkHref(entry.target);
-        if (safe) enqueue(safe, entry.target, "viewport");
-        observer?.unobserve(entry.target);
+  function scanLinks(): void {
+    if (!attached || !doc || mode === "none") return;
+    if (mode === "viewport") {
+      if (!observer) {
+        const IoCtor =
+          doc.defaultView?.IntersectionObserver ??
+          (typeof IntersectionObserver === "function" ? IntersectionObserver : undefined);
+        if (!IoCtor) return;
+        observer = new IoCtor((entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const safe = resolveLinkHref(entry.target);
+            if (safe) enqueue(safe, entry.target, "viewport");
+            observer?.unobserve(entry.target);
+          }
+        });
       }
-    });
-    for (const el of doc.querySelectorAll("a[href]")) {
-      observer.observe(el);
+      for (const el of doc.querySelectorAll("a[href]")) {
+        if (!observed.has(el)) {
+          observed.add(el);
+          observer.observe(el);
+        }
+      }
+    } else if (mode === "render") {
+      for (const el of doc.querySelectorAll("a[href]")) {
+        const safe = resolveLinkHref(el);
+        if (safe) enqueue(safe, el, "viewport");
+      }
     }
   }
 
@@ -902,20 +1183,21 @@ export function createPrefetchQueue(options: PrefetchOptions): PrefetchQueue {
     doc.addEventListener("focusin", onIntentEnter, { capture: true, passive: true });
     doc.addEventListener("pointerleave", onIntentLeave, { capture: true, passive: true });
     doc.addEventListener("focusout", onIntentLeave, { capture: true, passive: true });
-    if (mode === "viewport") {
-      observeViewportLinks();
-    } else if (mode === "render") {
-      for (const el of doc.querySelectorAll("a[href]")) {
-        const safe = resolveLinkHref(el);
-        if (safe) enqueue(safe, el, "viewport");
-      }
-    }
+    scanLinks();
   }
 
   function detach(): void {
     if (!attached || !doc) return;
     attached = false;
-    onIntentLeave();
+    currentAnchor = null;
+    if (dwellTimer !== undefined) {
+      clearTimeout(dwellTimer);
+      dwellTimer = undefined;
+    }
+    for (const ctrl of [...activeControllers]) {
+      ctrl.abort("detached");
+    }
+    activeControllers.clear();
     doc.removeEventListener("pointerenter", onIntentEnter, { capture: true });
     doc.removeEventListener("focusin", onIntentEnter, { capture: true });
     doc.removeEventListener("pointerleave", onIntentLeave, { capture: true });
@@ -924,9 +1206,23 @@ export function createPrefetchQueue(options: PrefetchOptions): PrefetchQueue {
     observer = null;
   }
 
+  function rescan(): void {
+    scanLinks();
+  }
+
   function setActiveNavigation(active: boolean): void {
     activeNavigation = active;
-    if (!active) pump();
+    if (active) {
+      if (dwellTimer !== undefined) {
+        clearTimeout(dwellTimer);
+        dwellTimer = undefined;
+      }
+      for (const ctrl of [...activeControllers]) {
+        ctrl.abort("active-navigation");
+      }
+      return;
+    }
+    pump();
   }
 
   return {
@@ -934,6 +1230,7 @@ export function createPrefetchQueue(options: PrefetchOptions): PrefetchQueue {
     setActiveNavigation,
     attach,
     detach,
+    rescan,
     isDisabledByNetwork
   };
 }

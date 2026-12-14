@@ -31,10 +31,34 @@ type VtStartFn = (
   arg: (() => void) | { update: () => void; types?: readonly string[] }
 ) => NativeVtHandle;
 
+const VIEW_TRANSITION_OWNER = Symbol.for("@susanbdev/view-transition-owner");
+
+interface SharedOwnerRecord {
+  readonly owner: string;
+  readonly cancel: (reason: string) => void;
+}
+
 const activeByDoc = new WeakMap<
   Document,
-  { handle: NativeVtHandle; supersede: () => void }
+  { handle: NativeVtHandle; supersede: () => void; shared: SharedOwnerRecord }
 >();
+
+function readSharedOwner(doc: Document): SharedOwnerRecord | undefined {
+  return (doc as unknown as Record<symbol, SharedOwnerRecord | undefined>)[VIEW_TRANSITION_OWNER];
+}
+
+function writeSharedOwner(doc: Document, record: SharedOwnerRecord | undefined): void {
+  try {
+    const carrier = doc as unknown as Record<symbol, SharedOwnerRecord | undefined>;
+    if (record) {
+      carrier[VIEW_TRANSITION_OWNER] = record;
+    } else {
+      delete carrier[VIEW_TRANSITION_OWNER];
+    }
+  } catch {
+    // Non-extensible document mock fallback
+  }
+}
 
 function isReducedMotionPreferred(doc: Document): boolean {
   const win = doc.defaultView;
@@ -105,6 +129,14 @@ export async function runMotionLifecycle(
     existing.handle.skipTransition?.();
     activeByDoc.delete(doc);
   }
+  const externalOwner = readSharedOwner(doc);
+  if (externalOwner && externalOwner !== existing?.shared) {
+    try {
+      externalOwner.cancel("superseded");
+    } catch {
+      // Isolate prior owner cancellation errors
+    }
+  }
 
   let superseded = false;
   let skippedOrFailedReason: string | undefined;
@@ -136,13 +168,22 @@ export async function runMotionLifecycle(
     handle = startVt.call(doc, runSyncUpdate);
   }
 
+  const shared: SharedOwnerRecord = {
+    owner: "lifecycle",
+    cancel() {
+      superseded = true;
+      handle.skipTransition?.();
+    }
+  };
   const entry = {
     handle,
+    shared,
     supersede() {
       superseded = true;
     }
   };
   activeByDoc.set(doc, entry);
+  writeSharedOwner(doc, shared);
 
   if (skippedOrFailedReason) {
     handle.skipTransition?.();
@@ -198,6 +239,9 @@ export async function runMotionLifecycle(
   } finally {
     if (activeByDoc.get(doc) === entry) {
       activeByDoc.delete(doc);
+    }
+    if (readSharedOwner(doc) === shared) {
+      writeSharedOwner(doc, undefined);
     }
   }
 

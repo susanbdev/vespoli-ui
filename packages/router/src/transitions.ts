@@ -109,7 +109,7 @@ interface OwnerRecord {
 const VIEW_TRANSITION_OWNER = Symbol.for("@susanbdev/view-transition-owner");
 const fallbackDocOwners = new WeakMap<Document, OwnerRecord>();
 
-function nowMs(): number {
+function readNowMs(): number {
   if (typeof performance !== "undefined" && typeof performance.now === "function") {
     return performance.now();
   }
@@ -213,13 +213,64 @@ function clearTransitionAttrs(
   }
 }
 
-async function runHookGroup(
+function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | undefined> {
+  if (signal.aborted) {
+    promise.catch(() => undefined);
+    return Promise.resolve(undefined);
+  }
+  return new Promise<T | undefined>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      promise.catch(() => undefined);
+      resolve(undefined);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (val) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        resolve(val);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
+async function runStartHookGroup(
   name: TransitionHookName,
   registries: readonly TransitionHooks[],
+  startedMask: boolean[],
+  ctx: TransitionContext
+): Promise<void> {
+  for (let i = 0; i < registries.length; i += 1) {
+    if (ctx.signal.aborted) break;
+    startedMask[i] = true;
+    const entry = registries[i]!;
+    const fn = entry[name];
+    if (typeof fn !== "function") continue;
+    await fn(ctx);
+    if (ctx.signal.aborted) break;
+  }
+}
+
+async function runEndHookGroup(
+  name: TransitionHookName,
+  registries: readonly TransitionHooks[],
+  startedMask: readonly boolean[] | null,
   ctx: TransitionContext,
   options: { readonly isolateErrors: boolean }
 ): Promise<void> {
-  for (const entry of registries) {
+  for (let i = 0; i < registries.length; i += 1) {
+    if (startedMask && !startedMask[i]) continue;
+    const entry = registries[i]!;
     const fn = entry[name];
     if (typeof fn !== "function") continue;
     try {
@@ -233,15 +284,16 @@ async function runHookGroup(
 export async function runTransitionPipeline(
   input: PipelineInput
 ): Promise<TransitionResult> {
-  const startTime = nowMs();
+  const startTime = readNowMs();
   const { signal } = input.controller;
   let routeData: unknown = undefined;
   let outcome: TransitionOutcome | undefined;
-  let animationOutcome: AnimationOutcome = "unsupported";
+  let animationOutcome: AnimationOutcome = "skipped";
   let redirectTarget: RedirectDirective | undefined;
   let capturedError: unknown = undefined;
   let cancelled = false;
   let superseded = false;
+  let committed = false;
   let activeVtHandle: ViewTransitionHandle | null = null;
 
   let routeStartFired = false;
@@ -250,6 +302,9 @@ export async function runTransitionPipeline(
   let preAnimEndFired = false;
   let animStartFired = false;
   let animEndFired = false;
+  const startedRouteMask = input.hookRegistries.map(() => false);
+  const startedPreAnimMask = input.hookRegistries.map(() => false);
+  const startedAnimMask = input.hookRegistries.map(() => false);
   let loadingTimer: ReturnType<typeof setTimeout> | undefined;
 
   const ctx: TransitionContext = {
@@ -293,13 +348,15 @@ export async function runTransitionPipeline(
       return capturedError;
     },
     get durationMs() {
-      return Math.max(0, nowMs() - startTime);
+      return Math.max(0, readNowMs() - startTime);
     },
     redirect(url: string, opts?: { readonly replace?: boolean }) {
+      if (committed) return;
       redirectTarget = { url, replace: opts?.replace ?? true };
       input.controller.abort("redirect");
     },
     cancel() {
+      if (committed) return;
       cancelled = true;
       input.controller.abort("cancel");
     }
@@ -307,12 +364,14 @@ export async function runTransitionPipeline(
 
   function checkAbortedOutcome(): TransitionOutcome | null {
     if (redirectTarget) return "redirected";
-    if (cancelled) return "cancelled";
+    if (cancelled || signal.reason === "cancelled" || signal.reason === "cancel") {
+      return "cancelled";
+    }
     if (superseded || signal.aborted) return "superseded";
     return null;
   }
 
-  const releaseOwner = claimOwner(input.doc, {
+  const ownerRecord: OwnerRecord = {
     owner: "router",
     cancel: () => {
       superseded = true;
@@ -325,7 +384,8 @@ export async function runTransitionPipeline(
         // Ignore skipTransition errors from host DOM
       }
     }
-  });
+  };
+  const releaseOwner = claimOwner(input.doc, ownerRecord);
 
   async function ensureClosedPairs(
     finalOutcome: TransitionOutcome,
@@ -343,17 +403,27 @@ export async function runTransitionPipeline(
 
     if (preAnimStartFired && !preAnimEndFired) {
       preAnimEndFired = true;
-      await runHookGroup("onPreAnimationTransitionEnd", input.hookRegistries, ctx, {
-        isolateErrors: true
-      });
+      await runEndHookGroup(
+        "onPreAnimationTransitionEnd",
+        input.hookRegistries,
+        startedPreAnimMask,
+        ctx,
+        { isolateErrors: true }
+      );
     }
     if (animStartFired && !animEndFired) {
       animEndFired = true;
-      await runHookGroup("onTransitionAnimationEnd", input.hookRegistries, ctx, {
-        isolateErrors: true
-      });
+      await runEndHookGroup(
+        "onTransitionAnimationEnd",
+        input.hookRegistries,
+        startedAnimMask,
+        ctx,
+        { isolateErrors: true }
+      );
     }
-    clearTransitionAttrs(input.doc, input.root, input.trigger);
+    if (!input.doc || readOwner(input.doc) === ownerRecord) {
+      clearTransitionAttrs(input.doc, input.root, input.trigger);
+    }
     try {
       input.finalizeVisuals?.(ctx);
     } catch {
@@ -361,9 +431,13 @@ export async function runTransitionPipeline(
     }
     if (routeStartFired && !routeEndFired) {
       routeEndFired = true;
-      await runHookGroup("onRouteTransitionEnd", input.hookRegistries, ctx, {
-        isolateErrors: true
-      });
+      await runEndHookGroup(
+        "onRouteTransitionEnd",
+        input.hookRegistries,
+        startedRouteMask,
+        ctx,
+        { isolateErrors: true }
+      );
     }
     releaseOwner();
     input.onPhaseChange("idle");
@@ -373,7 +447,7 @@ export async function runTransitionPipeline(
       redirect: redirectTarget,
       error: capturedError,
       data: routeData,
-      durationMs: Math.max(0, nowMs() - startTime)
+      durationMs: Math.max(0, readNowMs() - startTime)
     };
   }
 
@@ -381,9 +455,7 @@ export async function runTransitionPipeline(
     // Phase 1: onRouteTransitionStart + async loader + asset preload
     input.onPhaseChange("loading");
     routeStartFired = true;
-    await runHookGroup("onRouteTransitionStart", input.hookRegistries, ctx, {
-      isolateErrors: false
-    });
+    await runStartHookGroup("onRouteTransitionStart", input.hookRegistries, startedRouteMask, ctx);
 
     const early1 = checkAbortedOutcome();
     if (early1) {
@@ -403,8 +475,11 @@ export async function runTransitionPipeline(
         ? input.assetCache.preload(input.assets, { signal }).catch(() => undefined)
         : Promise.resolve();
 
-    const [loaded] = await Promise.all([input.loadRoute(signal), preloadPromise]);
-    routeData = loaded;
+    const loadedPair = await raceWithAbort(
+      Promise.all([input.loadRoute(signal), preloadPromise]),
+      signal
+    );
+    routeData = loadedPair?.[0];
 
     if (loadingTimer !== undefined) {
       clearTimeout(loadingTimer);
@@ -421,9 +496,12 @@ export async function runTransitionPipeline(
     // Always settles strictly BEFORE document.startViewTransition().
     input.onPhaseChange("pre-animating");
     preAnimStartFired = true;
-    await runHookGroup("onPreAnimationTransitionStart", input.hookRegistries, ctx, {
-      isolateErrors: false
-    });
+    await runStartHookGroup(
+      "onPreAnimationTransitionStart",
+      input.hookRegistries,
+      startedPreAnimMask,
+      ctx
+    );
 
     const early3 = checkAbortedOutcome();
     if (early3) {
@@ -451,9 +529,13 @@ export async function runTransitionPipeline(
     }
 
     preAnimEndFired = true;
-    await runHookGroup("onPreAnimationTransitionEnd", input.hookRegistries, ctx, {
-      isolateErrors: false
-    });
+    await runEndHookGroup(
+      "onPreAnimationTransitionEnd",
+      input.hookRegistries,
+      startedPreAnimMask,
+      ctx,
+      { isolateErrors: false }
+    );
 
     const early4 = checkAbortedOutcome();
     if (early4) {
@@ -486,6 +568,7 @@ export async function runTransitionPipeline(
             ? "unsupported"
             : "reduced-motion";
       input.commitSync(routeData, ctx);
+      committed = true;
       return await ensureClosedPairs("completed", animStatus);
     }
 
@@ -496,17 +579,22 @@ export async function runTransitionPipeline(
         : input.direction;
     const vtTypes = [vtToken];
 
+    let updateEntered = false;
     let vtHandle: ViewTransitionHandle;
     try {
       vtHandle = startVt.call(doc, {
         update: () => {
+          updateEntered = true;
           input.commitSync(routeData, ctx);
+          committed = true;
         },
         types: vtTypes
       });
-    } catch {
+    } catch (err) {
+      if (updateEntered) throw err;
       vtHandle = startVt.call(doc, () => {
         input.commitSync(routeData, ctx);
+        committed = true;
       });
     }
     activeVtHandle = vtHandle;
@@ -515,11 +603,12 @@ export async function runTransitionPipeline(
     vtHandle.ready?.catch(() => undefined);
     vtHandle.finished?.catch(() => undefined);
 
+    let readyOk = true;
     if (vtHandle.ready) {
       try {
         await vtHandle.ready;
       } catch {
-        // Ready rejects when skipped/superseded
+        readyOk = false;
       }
     }
 
@@ -527,11 +616,18 @@ export async function runTransitionPipeline(
     if (abortDuringReady) {
       return await ensureClosedPairs(abortDuringReady, "superseded");
     }
+    if (!readyOk) {
+      return await ensureClosedPairs("completed", "skipped");
+    }
 
+    animationOutcome = "completed";
     animStartFired = true;
-    await runHookGroup("onTransitionAnimationStart", input.hookRegistries, ctx, {
-      isolateErrors: true
-    });
+    await runStartHookGroup(
+      "onTransitionAnimationStart",
+      input.hookRegistries,
+      startedAnimMask,
+      ctx
+    );
 
     if (vtHandle.finished) {
       try {
@@ -550,9 +646,13 @@ export async function runTransitionPipeline(
     animationOutcome = finalAnim;
 
     animEndFired = true;
-    await runHookGroup("onTransitionAnimationEnd", input.hookRegistries, ctx, {
-      isolateErrors: true
-    });
+    await runEndHookGroup(
+      "onTransitionAnimationEnd",
+      input.hookRegistries,
+      startedAnimMask,
+      ctx,
+      { isolateErrors: true }
+    );
 
     return await ensureClosedPairs(finalOut, finalAnim);
   } catch (err) {

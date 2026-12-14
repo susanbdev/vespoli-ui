@@ -192,6 +192,11 @@ export function compileTrie(routes: readonly RouteRecord[]): RouteTrie {
         continue;
       }
 
+      if (cursor.route !== null) {
+        throw new Error(
+          `Colliding route '${route.path}' conflicts with existing route '${cursor.route.path}'`
+        );
+      }
       if (cursor.optionalCatchAllChild) {
         if (cursor.optionalCatchAllParam !== seg.name) {
           throw new Error(
@@ -209,6 +214,11 @@ export function compileTrie(routes: readonly RouteRecord[]): RouteTrie {
 
     if (cursor.route !== null) {
       throw new Error(`Duplicate route definition for pattern '${route.path}'`);
+    }
+    if (cursor.optionalCatchAllChild?.route !== null && cursor.optionalCatchAllChild?.route !== undefined) {
+      throw new Error(
+        `Colliding route '${route.path}' conflicts with optional catch-all '${cursor.optionalCatchAllChild.route.path}'`
+      );
     }
     cursor.route = route;
   }

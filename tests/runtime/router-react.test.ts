@@ -126,9 +126,73 @@ describe("@susanbdev/router/react -- fail-closed SSR, RouterScope, RouterOutlet,
     });
     const errRes = await rError.push("/fail");
     assert.equal(errRes.outcome, "error");
+    assert.equal(rError.getSnapshot().match?.route.path, "/");
+    assert.equal(rError.getSnapshot().errorLocation?.pathname, "/fail");
+    assert.equal(rError.getSnapshot().errorMatch?.route.path, "/fail");
     const errHtml = renderToString(
       createElement(RouterScope, { router: rError }, createElement(RouterOutlet))
     );
+    assert.match(errHtml, /data-router-outlet="true"/);
     assert.match(errHtml, /LoadRejected/);
+
+    // Built-in default error UI redacts raw internal error text and preserves parent layouts
+    const rDefaultErr = createRouter({
+      initialUrl: "/ok",
+      routes: [
+        { path: "/ok", layouts: [ShellLayout], component: () => createElement("p", null, "OK") },
+        {
+          path: "/secret-fail",
+          layouts: [ShellLayout],
+          load: () => {
+            throw new Error("SensitiveDatabaseToken");
+          }
+        }
+      ]
+    });
+    const defErrRes = await rDefaultErr.push("/secret-fail");
+    assert.equal(defErrRes.outcome, "error");
+    assert.equal(rDefaultErr.getSnapshot().match?.route.path, "/ok");
+    const defErrHtml = renderToString(
+      createElement(RouterScope, { router: rDefaultErr }, createElement(RouterOutlet))
+    );
+    assert.match(defErrHtml, /data-layout="shell"/);
+    assert.match(defErrHtml, /data-vui-router-error="true"/);
+    assert.match(defErrHtml, /Route failed to load\./);
+    assert.equal(defErrHtml.includes("SensitiveDatabaseToken"), false);
+
+    // Date comparison stability via useQuery and addCommitHandler fan-out
+    const DateSchema = { day: q.date().default(new Date("2026-12-01T00:00:00.000Z")) };
+    const rDate = createRouter({
+      initialUrl: "/dates?day=2026-12-01",
+      routes: [
+        {
+          path: "/dates",
+          component: () => {
+            const [vals] = useQuery(DateSchema);
+            return createElement("time", null, vals.day.toISOString().slice(0, 10));
+          }
+        }
+      ]
+    });
+    const dateHtml = renderToString(
+      createElement(RouterScope, { router: rDate }, createElement(RouterOutlet))
+    );
+    assert.match(dateHtml, /2026-12-01/);
+
+    let h1Calls = 0;
+    let h2Calls = 0;
+    const unsub1 = rDate.addCommitHandler(({ commit }) => {
+      h1Calls += 1;
+      commit();
+    });
+    const unsub2 = rDate.addCommitHandler(({ commit }) => {
+      h2Calls += 1;
+      commit();
+    });
+    await rDate.push("/dates?day=2026-12-02");
+    assert.equal(h1Calls, 1);
+    assert.equal(h2Calls, 1);
+    unsub1();
+    unsub2();
   });
 });

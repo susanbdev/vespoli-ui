@@ -50,19 +50,15 @@ function escapeRegExp(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function inferLoader(filePath: string): RouterEsbuildLoader {
-  const lower = filePath.toLowerCase();
-  if (lower.endsWith(".tsx")) return "tsx";
-  if (lower.endsWith(".jsx")) return "jsx";
-  if (lower.endsWith(".ts") || lower.endsWith(".mts")) return "ts";
-  return "js";
+function isNodeModulePath(filePath: string): boolean {
+  return /(?:^|[\\/])node_modules(?:[\\/]|$)/.test(filePath);
 }
 
 export function createRouterEsbuildPlugin(
   options: RouterEsbuildOptions
 ): RouterEsbuildPlugin {
   const virtualId = options.virtualId ?? DEFAULT_VIRTUAL_ID;
-  const diagnostics: HrefDiagnostic[] = [];
+  const diagnosticsByFile = new Map<string, readonly HrefDiagnostic[]>();
   let cachedTree: CompiledTree | null = null;
 
   function ensureTree(): CompiledTree {
@@ -89,29 +85,32 @@ export function createRouterEsbuildPlugin(
         };
       });
 
-      build.onLoad({ filter: /\.(?:tsx|jsx|ts|js)$/ }, (args) => {
+      build.onLoad({ filter: /\.(?:tsx|jsx|ts|js|mts|mjs)$/i, namespace: "file" }, (args) => {
+        if (isNodeModulePath(args.path)) return undefined;
         if (!fs.existsSync(args.path)) return undefined;
         const code = fs.readFileSync(args.path, "utf8");
-        if (!code.includes("href")) return undefined;
+        if (!code.includes("href")) {
+          diagnosticsByFile.delete(args.path);
+          return undefined;
+        }
         const tree = ensureTree();
         const found = auditStaticHrefs(code, tree, {
           basePath: options.basePath,
           strict: options.strictHrefs !== false
         });
         if (found.length > 0) {
-          diagnostics.push(...found);
+          diagnosticsByFile.set(args.path, found);
           const firstError = found.find((d) => d.severity === "error");
           if (firstError && options.strictHrefs !== false) {
             throw new Error(`${args.path}:${firstError.line}: ${firstError.message}`);
           }
+        } else {
+          diagnosticsByFile.delete(args.path);
         }
-        return {
-          contents: code,
-          loader: inferLoader(args.path)
-        };
+        return undefined;
       });
     },
     getTree: ensureTree,
-    getDiagnostics: () => [...diagnostics]
+    getDiagnostics: () => [...diagnosticsByFile.values()].flat()
   };
 }

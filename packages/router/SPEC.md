@@ -61,10 +61,10 @@
 
 Every navigation executes with a monotonic `navigationId` and an `AbortController` across three strictly ordered phases:
 
-1. `onRouteTransitionStart(ctx)`: Synchronous `block()` and sync `onRouteTransitionStart` guards execute **before** `NavigateEvent.intercept()` so cancellations call `event.preventDefault()` with zero URL flicker. Async guards/loaders and route asset preloads run bound to `ctx.signal`; slow transitions stamp `data-vui-nav-state="loading"` on the origin trigger/root (no `<Spinner />`).
+1. `onRouteTransitionStart(ctx)`: Synchronous `history.block()` guards execute **before** `NavigateEvent.intercept()` so cancellations call `event.preventDefault()` with zero URL flicker; `onRouteTransitionStart` hooks, async guards/loaders, and route asset preloads run inside the intercepted transition bound to `ctx.signal` with automatic history rollback on cancel, error, or redirect; slow transitions stamp `data-vui-nav-state="loading"` on the origin trigger/root (no `<Spinner />`).
 2. `onPreAnimationTransitionStart(ctx)`: Async pre-snapshot preparation capped by `preAnimationTimeoutMs` (default `150ms`) -- decodes hero images (`img.decode()`), awaits bounded `document.fonts.load()`, awaits newly injected stylesheets, and applies static `data-vui-transition` direction/morph attributes (zero inline `style`).
 3. `onPreAnimationTransitionEnd(ctx)`: Fires **strictly before** `document.startViewTransition()`.
-4. **Synchronous DOM Commit**: Executes inside `document.startViewTransition({ update, types })` (coordinated via shared `Symbol.for("@susanbdev/view-transition-owner")` with `@susanbdev/ui` and `@susanbdev/lifecycle`). `vt.ready`, `vt.updateCallbackDone`, and `vt.finished` always attach rejection handlers.
+4. **Synchronous DOM Commit**: Executes inside `document.startViewTransition({ update, types })` (coordinated via shared `Symbol.for("@susanbdev/view-transition-owner")` between `@susanbdev/router` and `@susanbdev/lifecycle`). `vt.ready`, `vt.updateCallbackDone`, and `vt.finished` always attach rejection handlers.
 5. `onTransitionAnimationStart(ctx)` / `onTransitionAnimationEnd(ctx)`: Fire on `vt.ready` and `vt.finished` (or skip/supersede). Under `prefers-reduced-motion: reduce`, `transition: "none"`, or unsupported View Transitions, both animation hooks are skipped (`0` starts = `0` ends) while `onRouteTransitionEnd` reports `animationOutcome: "reduced-motion" | "skipped" | "unsupported"`.
 6. `onRouteTransitionEnd(ctx)`: Always fires once `onRouteTransitionStart` has fired, reporting `outcome` (`"completed" | "cancelled" | "redirected" | "superseded" | "error"`) and `animationOutcome`, restoring WCAG focus, applying scroll restoration, and emitting route announcements.
 
@@ -74,7 +74,7 @@ Every navigation executes with a monotonic `navigationId` and an `AbortControlle
 
 ## 5. Static Remote Asset Optimization & Security
 
-- **Asset Validation**: `validateAsset()` enforces same-origin or `https:` URLs (plus optional `allowedOrigins`), rejects unsafe schemes (`javascript:`, `data:`, `blob:`), and rejects vector assets under Law 5.
+- **Asset Validation**: `validateAsset()` enforces same-origin by default unless `allowedOrigins` explicitly allowlists HTTPS remote CDN origins, rejects unsafe schemes (`javascript:`, `data:`, `blob:`), and rejects vector assets under Law 5.
 - **Two-Tier `AssetCache`**:
   - **L1 (In-Memory)**: Single-flight `Map<string, Promise<unknown>>` + bounded LRU (`maxEntries`, `maxBytes`) of decoded image readiness, font readiness, and route JSON/HTML payloads.
   - **L2 (`Cache Storage API`)**: Strictly opt-in for CORS-verified, non-opaque (`res.type !== "opaque"`) fetch-consumed JSON route payloads and HTML-swap fragments; honors `Cache-Control: no-store`/`private`; versioned per `buildId` with soft fallback on `SecurityError`/`QuotaExceededError`. Zero `blob:` URL minting for images, fonts, or styles.

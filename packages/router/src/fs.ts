@@ -27,6 +27,7 @@ export interface CompiledTree {
   readonly rootDir: string;
   readonly routes: readonly RouteEntry[];
   readonly trie: RouteTrie;
+  readonly rootNotFoundFile?: string;
 }
 
 export interface FsScanOptions {
@@ -77,7 +78,7 @@ function isGroupDir(segment: string): boolean {
   return segment.startsWith("(") && segment.endsWith(")") && segment.length > 2;
 }
 
-function segmentRank(seg: string): number {
+function getSegmentRank(seg: string): number {
   if (seg.startsWith("[[...") && seg.endsWith("]]")) return 3;
   if (seg.startsWith("[...") && seg.endsWith("]")) return 2;
   if (seg.startsWith("[") && seg.endsWith("]")) return 1;
@@ -91,10 +92,9 @@ function comparePatterns(a: string, b: string): number {
   for (let i = 0; i < len; i += 1) {
     const segA = partsA[i]!;
     const segB = partsB[i]!;
-    const rankDiff = segmentRank(segA) - segmentRank(segB);
+    const rankDiff = getSegmentRank(segA) - getSegmentRank(segB);
     if (rankDiff !== 0) return rankDiff;
-    const lex = segA.localeCompare(segB);
-    if (lex !== 0) return lex;
+    if (segA !== segB) return segA < segB ? -1 : 1;
   }
   return partsA.length - partsB.length;
 }
@@ -151,10 +151,10 @@ function scanSpecialFiles(
   };
 }
 
-export function scanRouteDirectory(
+function scanRouteTree(
   rootDir: string,
   options: FsScanOptions = {}
-): readonly RouteEntry[] {
+): { readonly routes: readonly RouteEntry[]; readonly rootNotFoundFile?: string } {
   if (!fs.existsSync(rootDir) || !fs.statSync(rootDir).isDirectory()) {
     throw new Error(`Route directory does not exist: ${rootDir}`);
   }
@@ -162,6 +162,7 @@ export function scanRouteDirectory(
   const allowedExts = new Set(options.extensions ?? DEFAULT_EXTS);
   const entries: RouteEntry[] = [];
   const seenPatterns = new Map<string, string>();
+  let rootNotFoundFile: string | undefined;
 
   function walk(
     dirPath: string,
@@ -177,6 +178,9 @@ export function scanRouteDirectory(
     }
 
     const { page, boundary } = scanSpecialFiles(dirPath, allowedExts);
+    if (urlSegments.length === 0 && boundary.notFound && rootNotFoundFile === undefined) {
+      rootNotFoundFile = boundary.notFound;
+    }
     const nextLayouts = boundary.layout ? [...layouts, boundary.layout] : layouts;
     const nextTemplates = boundary.template ? [...templates, boundary.template] : templates;
     const nextLoading = boundary.loading ?? nearestLoading;
@@ -212,7 +216,7 @@ export function scanRouteDirectory(
           item.isDirectory() && !isIgnoredEntry(item.name, options.ignorePatterns)
       )
       .sort((a: { readonly name: string }, b: { readonly name: string }) =>
-        a.name.localeCompare(b.name)
+        a.name === b.name ? 0 : a.name < b.name ? -1 : 1
       );
 
     for (const child of children) {
@@ -234,14 +238,21 @@ export function scanRouteDirectory(
 
   walk(realRoot, [], [], [], undefined, undefined, undefined);
   entries.sort((a, b) => comparePatterns(a.pattern, b.pattern));
-  return entries;
+  return { routes: entries, rootNotFoundFile };
+}
+
+export function scanRouteDirectory(
+  rootDir: string,
+  options: FsScanOptions = {}
+): readonly RouteEntry[] {
+  return scanRouteTree(rootDir, options).routes;
 }
 
 export function compileRouteTree(
   rootDir: string,
   options: FsScanOptions = {}
 ): CompiledTree {
-  const routes = scanRouteDirectory(rootDir, options);
+  const { routes, rootNotFoundFile } = scanRouteTree(rootDir, options);
   const records: RouteRecord[] = routes.map((entry) => ({
     id: entry.id,
     path: entry.pattern
@@ -250,11 +261,12 @@ export function compileRouteTree(
   return {
     rootDir: fs.realpathSync(rootDir),
     routes,
-    trie
+    trie,
+    ...(rootNotFoundFile ? { rootNotFoundFile } : {})
   };
 }
 
-function toPosixImport(fromDir: string, filePath: string): string {
+function formatPosixImport(fromDir: string, filePath: string): string {
   const rel = path.relative(fromDir, filePath).split(path.sep).join("/");
   return rel.startsWith(".") ? rel : "./" + rel;
 }
@@ -273,10 +285,14 @@ export function emitRouteModule(
     const ident = `${prefix}_${specMap.size}`;
     specMap.set(filePath, ident);
     imports.push(
-      `import * as ${ident} from ${JSON.stringify(toPosixImport(importBase, filePath))};`
+      `import * as ${ident} from ${JSON.stringify(formatPosixImport(importBase, filePath))};`
     );
     return ident;
   }
+
+  const rootNfMod = tree.rootNotFoundFile
+    ? registerModule(tree.rootNotFoundFile, "nfroot")
+    : null;
 
   const routeDefs = tree.routes.map((entry) => {
     const pageMod = registerModule(entry.pageFile, "page");
@@ -310,6 +326,13 @@ export function emitRouteModule(
   });
 
   const routerPkg = "@susanbdev/router";
+  const defaultProps = [
+    options.basePath ? `basePath: ${JSON.stringify(options.basePath)}` : null,
+    rootNfMod ? `notFoundComponent: ${rootNfMod}.default` : null
+  ]
+    .filter(Boolean)
+    .join(", ");
+
   return [
     `import { createRouter } from ${JSON.stringify(routerPkg)};`,
     ...imports,
@@ -319,7 +342,7 @@ export function emitRouteModule(
     "];",
     "",
     "export function createAppRouter(options = {}) {",
-    `  return createRouter({ ${options.basePath ? `basePath: ${JSON.stringify(options.basePath)}, ` : ""}...options, routes });`,
+    `  return createRouter({ ${defaultProps ? `${defaultProps}, ` : ""}...options, routes });`,
     "}",
     ""
   ].join("\n");
@@ -357,7 +380,7 @@ export function emitRouteTypes(tree: CompiledTree): string {
   ].join("\n");
 }
 
-function lineOfOffset(source: string, index: number): number {
+function computeLineNumber(source: string, index: number): number {
   let line = 1;
   for (let i = 0; i < index; i += 1) {
     if (source.charCodeAt(i) === 10) line += 1;
@@ -379,17 +402,46 @@ export function auditStaticHrefs(
   let match: RegExpExecArray | null;
   while ((match = HREF_ATTR_RE.exec(source)) !== null) {
     const raw = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? "").trim();
-    const line = lineOfOffset(source, match.index);
+    const line = computeLineNumber(source, match.index);
     if (!raw || raw.startsWith("#") || raw.startsWith("?")) continue;
 
-    const lower = raw.replace(/\s+/g, "").toLowerCase();
-    if (
-      lower.startsWith("https:") ||
-      lower.startsWith("http:") ||
-      lower.startsWith("mailto:")
-    ) {
+    if (/^https?:\/\//i.test(raw)) {
+      let validExternal = false;
+      try {
+        const ext = new URL(raw);
+        validExternal = ext.protocol === "http:" || ext.protocol === "https:";
+      } catch {
+        validExternal = false;
+      }
+      if (validExternal) continue;
+      diagnostics.push({
+        href: raw,
+        line,
+        severity: "error",
+        message: `Malformed external href '${raw}'`
+      });
       continue;
     }
+
+    if (/^mailto:/i.test(raw)) {
+      let validMail = false;
+      try {
+        const mail = new URL(raw);
+        validMail = mail.protocol === "mailto:" && mail.pathname.length > 0;
+      } catch {
+        validMail = false;
+      }
+      if (validMail) continue;
+      diagnostics.push({
+        href: raw,
+        line,
+        severity: "error",
+        message: `Malformed mailto href '${raw}'`
+      });
+      continue;
+    }
+
+    const lower = raw.replace(/\s+/g, "").toLowerCase();
     if (
       lower.startsWith("javascript:") ||
       lower.startsWith("data:") ||

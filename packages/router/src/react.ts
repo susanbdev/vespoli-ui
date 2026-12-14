@@ -69,6 +69,8 @@ export interface RouterHandle {
   readonly pendingLocation: RouteLocation | null;
   readonly data: unknown;
   readonly error: unknown;
+  readonly errorLocation: RouteLocation | null;
+  readonly errorMatch: RouteMatch | null;
   readonly notFound: boolean;
   readonly router: RouterEngine;
   navigate(to: string, options?: NavigateOptions): Promise<NavigationResult>;
@@ -154,7 +156,7 @@ function resolveRouterContext(
   return { router: resolved, flushSync: ctx?.flushSync };
 }
 
-function toRouterHandle(router: RouterEngine, snap: RouterSnapshot): RouterHandle {
+function createRouterHandle(router: RouterEngine, snap: RouterSnapshot): RouterHandle {
   const cached = routerHandleCache.get(snap);
   if (cached && cached.router === router) {
     return cached;
@@ -166,6 +168,8 @@ function toRouterHandle(router: RouterEngine, snap: RouterSnapshot): RouterHandl
     pendingLocation: snap.pendingLocation,
     data: snap.data,
     error: snap.error,
+    errorLocation: snap.errorLocation,
+    errorMatch: snap.errorMatch,
     notFound: snap.notFound,
     router,
     navigate: router.navigate,
@@ -182,7 +186,7 @@ function toRouterHandle(router: RouterEngine, snap: RouterSnapshot): RouterHandl
   return handle;
 }
 
-function toHistoryHandle(
+function createHistoryHandle(
   router: RouterEngine,
   snap: HistorySnapshot
 ): HistoryViewHandle {
@@ -268,6 +272,9 @@ function isPlainRecord(val: unknown): boolean {
 
 function compareShallow(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
+  if (a instanceof Date && b instanceof Date) {
+    return Object.is(a.getTime(), b.getTime());
+  }
   if (!isPlainRecord(a) || !isPlainRecord(b)) return false;
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
@@ -318,7 +325,7 @@ export function useRouter<T = RouterHandle>(
     if (prev && prev.snap === snap && prev.selector === sel) {
       return prev.value;
     }
-    const base = toRouterHandle(router, snap);
+    const base = createRouterHandle(router, snap);
     const next = sel ? sel(base) : base;
     if (prev && compareShallow(prev.value, next)) {
       cacheRef.current = { snap, selector: sel, value: prev.value };
@@ -395,7 +402,7 @@ export function useHistory<T = HistoryViewHandle>(
     if (prev && prev.snap === snap && prev.selector === sel) {
       return prev.value;
     }
-    const base = toHistoryHandle(router, snap);
+    const base = createHistoryHandle(router, snap);
     const next = sel ? sel(base) : base;
     if (prev && compareShallow(prev.value, next)) {
       cacheRef.current = { snap, selector: sel, value: prev.value };
@@ -552,6 +559,11 @@ export function RouterOutlet(props: RouterOutletProps): ReactNode {
 
   useEffect(() => {
     if (!flushSync) return;
+    if (typeof router.addCommitHandler === "function") {
+      return router.addCommitHandler(({ commit }) => {
+        flushSync(commit);
+      });
+    }
     router.setCommitHandler(({ commit }) => {
       flushSync(commit);
     });
@@ -561,35 +573,81 @@ export function RouterOutlet(props: RouterOutletProps): ReactNode {
   }, [router, flushSync]);
 
   if (handle.error !== null && handle.error !== undefined) {
-    const routeErr = handle.match?.route.error;
+    const activeMatch = handle.errorMatch ?? handle.match;
+    const routeErr = activeMatch?.route.error;
+    const errLocation = handle.errorLocation ?? handle.location;
     const reset = () => {
-      void handle.reload();
+      if (handle.errorLocation) {
+        void handle.navigate(handle.errorLocation.href, { replace: true });
+      } else {
+        void handle.reload();
+      }
     };
+    let errorContent: ReactNode;
     if (typeof routeErr === "function") {
-      return createElement(routeErr as ComponentType<RouteErrorProps>, {
+      errorContent = createElement(routeErr as ComponentType<RouteErrorProps>, {
         error: handle.error,
         reset
       });
+    } else if (props.errorFallback) {
+      errorContent = props.errorFallback({ error: handle.error, reset });
+    } else {
+      errorContent = createElement(
+        "section",
+        { role: "alert", "data-vui-router-error": "true" },
+        createElement("p", null, "Route failed to load."),
+        createElement("button", { type: "button", onClick: reset }, "Retry")
+      );
     }
-    if (props.errorFallback) {
-      return props.errorFallback({ error: handle.error, reset });
+
+    const parentMatch = handle.match ?? handle.errorMatch;
+    const layouts = parentMatch?.layouts ?? [];
+    for (let i = layouts.length - 1; i >= 0; i -= 1) {
+      const Layout = layouts[i];
+      if (!Layout) continue;
+      errorContent = createElement(
+        Layout as ComponentType<RouteLayoutProps>,
+        {
+          params: parentMatch?.params ?? EMPTY_PARAMS,
+          location: errLocation
+        },
+        errorContent
+      );
     }
-    const message =
-      handle.error instanceof Error ? handle.error.message : String(handle.error);
+
     return createElement(
-      "section",
-      { role: "alert", "data-vui-router-error": "true" },
-      createElement("p", null, message),
-      createElement("button", { type: "button", onClick: reset }, "Retry")
+      "div",
+      {
+        "data-router-outlet": "true",
+        "data-nav-status": handle.status
+      },
+      errorContent
     );
   }
 
   let content: ReactNode = null;
   const match = handle.match;
+  const boundaryResetKey = `${handle.location.key}:${handle.location.pathname}:${handle.location.search}`;
+  const boundaryFallback =
+    (match?.route.error as ComponentType<RouteErrorProps> | undefined) ??
+    props.errorFallback;
 
   if (handle.notFound || !match) {
     const nf = match?.route.notFound ?? router.notFoundComponent;
-    content = nf ? renderComponentNode(nf, { location: handle.location }) : (props.notFound ?? null);
+    const nfNode = nf
+      ? renderComponentNode(nf, { location: handle.location })
+      : (props.notFound ?? null);
+    content = createElement(
+      OutletBoundary,
+      {
+        resetKey: boundaryResetKey,
+        fallback: boundaryFallback,
+        onReset: () => {
+          void handle.reload();
+        }
+      },
+      nfNode
+    );
   } else {
     content = renderComponentNode(match.route.component, {
       params: match.params,
@@ -619,6 +677,18 @@ export function RouterOutlet(props: RouterOutletProps): ReactNode {
       );
     }
 
+    content = createElement(
+      OutletBoundary,
+      {
+        resetKey: boundaryResetKey,
+        fallback: boundaryFallback,
+        onReset: () => {
+          void handle.reload();
+        }
+      },
+      content
+    );
+
     const layouts = match.layouts;
     for (let i = layouts.length - 1; i >= 0; i -= 1) {
       const Layout = layouts[i];
@@ -634,27 +704,13 @@ export function RouterOutlet(props: RouterOutletProps): ReactNode {
     }
   }
 
-  const wrapped = createElement(
-    OutletBoundary,
-    {
-      resetKey: `${handle.location.pathname}:${handle.location.search}`,
-      fallback:
-        (match?.route.error as ComponentType<RouteErrorProps> | undefined) ??
-        props.errorFallback,
-      onReset: () => {
-        void handle.reload();
-      }
-    },
-    content
-  );
-
   return createElement(
     "div",
     {
       "data-router-outlet": "true",
       "data-nav-status": handle.status
     },
-    wrapped
+    content
   );
 }
 

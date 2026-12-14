@@ -37,6 +37,11 @@ describe("@susanbdev/router/assets -- asset validation, L1/L2 cache, pre-decode,
       /not allowlisted/
     );
 
+    assert.throws(
+      () => validateAsset({ url: "https://cdn.example/hero.webp", kind: "image" }),
+      /not allowlisted/
+    );
+
     const ok = validateAsset(
       { url: "https://cdn.example/hero.webp", kind: "image" },
       "https://app.local",
@@ -53,6 +58,7 @@ describe("@susanbdev/router/assets -- asset validation, L1/L2 cache, pre-decode,
     });
 
     const cache = createAssetCache({
+      allowedOrigins: ["https://cdn.example"],
       fetchFn: (async () => {
         fetchCount += 1;
         await gate;
@@ -115,6 +121,7 @@ describe("@susanbdev/router/assets -- asset validation, L1/L2 cache, pre-decode,
       const cache = createAssetCache({
         useCacheStorage: true,
         version: "v1",
+        allowedOrigins: ["https://cdn.example"],
         fetchFn: (async (input: RequestInfo | URL) => {
           const url = String(input);
           if (url.endsWith("/no-store.json")) {
@@ -140,7 +147,9 @@ describe("@susanbdev/router/assets -- asset validation, L1/L2 cache, pre-decode,
       await cache.fetchJson("https://cdn.example/no-store.json");
       await new Promise((r) => setTimeout(r, 10));
 
-      assert.deepEqual(cachePutUrls, ["https://cdn.example/home.json"]);
+      assert.equal(cachePutUrls.length, 1);
+      assert.ok(cachePutUrls[0]!.includes("/__vui_cache__/json/"));
+      assert.ok(cachePutUrls[0]!.includes(encodeURIComponent("https://cdn.example/home.json")));
       assert.ok(deletedBuckets.includes("vui-router-assets-v0"));
 
       // Simulate SecurityError when Cache Storage is locked down
@@ -202,7 +211,10 @@ describe("@susanbdev/router/assets -- asset validation, L1/L2 cache, pre-decode,
       }
     } as unknown as Document;
 
-    const cache = createAssetCache({ doc: fakeDoc });
+    const cache = createAssetCache({
+      doc: fakeDoc,
+      allowedOrigins: ["https://cdn.example"]
+    });
     const startedAt = Date.now();
     const prep = await cache.prepare(
       [
@@ -236,5 +248,136 @@ describe("@susanbdev/router/assets -- asset validation, L1/L2 cache, pre-decode,
     assert.equal(queue.isDisabledByNetwork(), true);
     queue.enqueue("/deployments");
     assert.equal(prefetched, 0);
+  });
+
+  it("blocks control chars, unsafe imageSrcset schemes, bad JSON redirects/CT, and clears aborted prefetches", async () => {
+    assert.throws(
+      () => validateAsset({ url: "/hero\n.png", kind: "image" }),
+      /Control characters/
+    );
+    assert.throws(
+      () =>
+        validateAsset({
+          url: "/hero.png",
+          kind: "image",
+          imageSrcset: "/ok.png 1x, javascript:alert(1) 2x"
+        }),
+      /Unsafe scheme/
+    );
+    assert.throws(
+      () =>
+        validateAsset({
+          url: "/hero.png",
+          kind: "image",
+          imageSrcset: "/ok.png 1x, https://unlisted.example/evil.png 2x"
+        }),
+      /not allowlisted/
+    );
+
+    const badCtCache = createAssetCache({
+      fetchFn: (async () =>
+        new Response("<html>not json</html>", {
+          status: 200,
+          headers: { "content-type": "text/html" }
+        })) as typeof fetch
+    });
+    await assert.rejects(() => badCtCache.fetchJson("/api/data.json"), /Expected JSON/);
+
+    const badRedirectCache = createAssetCache({
+      fetchFn: (async () => ({
+        ok: true,
+        status: 200,
+        type: "basic",
+        redirected: true,
+        url: "https://evil.example/leak.json",
+        headers: new Headers({ "content-type": "application/json" }),
+        text: async () => "{}"
+      }) as unknown as Response) as typeof fetch
+    });
+    await assert.rejects(() => badRedirectCache.fetchJson("/api/data.json"), /not allowlisted/);
+
+    const storedMap = new Map<string, Response>();
+    const origCaches = (globalThis as { caches?: unknown }).caches;
+    (globalThis as { caches?: unknown }).caches = {
+      async keys() {
+        return ["vui-router-assets-v1"];
+      },
+      async delete() {
+        return true;
+      },
+      async open() {
+        return {
+          async match(k: string) {
+            return storedMap.get(k);
+          },
+          async put(k: string, r: Response) {
+            storedMap.set(k, r);
+          },
+          async delete(k: string) {
+            return storedMap.delete(k);
+          }
+        };
+      }
+    };
+    try {
+      let jsonHits = 0;
+      let htmlHits = 0;
+      const dualCache = createAssetCache({
+        useCacheStorage: true,
+        defaultTtlMs: 25,
+        fetchFn: (async (_url: RequestInfo | URL, init?: RequestInit) => {
+          const accept = (init?.headers as Record<string, string> | undefined)?.accept ?? "";
+          if (accept === "application/json") {
+            jsonHits += 1;
+            return new Response(JSON.stringify({ kind: "json", jsonHits }), {
+              status: 200,
+              headers: { "content-type": "application/json", "cache-control": "max-age=60" }
+            });
+          }
+          htmlHits += 1;
+          return new Response("<main>html</main>", {
+            status: 200,
+            headers: { "content-type": "text/html", "cache-control": "max-age=60" }
+          });
+        }) as typeof fetch
+      });
+      const j = await dualCache.fetchJson("/same");
+      const h = await dualCache.fetchHtml("/same");
+      assert.deepEqual(j, { kind: "json", jsonHits: 1 });
+      assert.equal(h.html, "<main>html</main>");
+      assert.equal(htmlHits, 1);
+
+      await new Promise((r) => setTimeout(r, 35));
+      const j2 = await dualCache.fetchJson("/same");
+      assert.deepEqual(j2, { kind: "json", jsonHits: 2 });
+    } finally {
+      (globalThis as { caches?: unknown }).caches = origCaches;
+    }
+
+    let abortedCalls = 0;
+    let ranCount = 0;
+    let resolvePending!: () => void;
+    const gate = new Promise<void>((r) => {
+      resolvePending = r;
+    });
+    const queue = createPrefetchQueue({
+      mode: "intent",
+      dwellMs: 0,
+      onPrefetch(_href, _el, signal) {
+        ranCount += 1;
+        signal.addEventListener("abort", () => {
+          abortedCalls += 1;
+          resolvePending();
+        });
+        return ranCount === 1 ? gate : Promise.resolve();
+      }
+    });
+    queue.enqueue("/next");
+    queue.setActiveNavigation(true);
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(abortedCalls, 1);
+    queue.setActiveNavigation(false);
+    queue.enqueue("/next");
+    assert.equal(ranCount, 2);
   });
 });
