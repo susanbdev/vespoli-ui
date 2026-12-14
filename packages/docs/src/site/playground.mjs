@@ -3,12 +3,20 @@
 // Strictly CSP-safe: zero eval, zero new Function, zero inline styles, linear O(n) parser.
 import { createStore } from "../../../state/src/store.ts";
 import { tokenizeCode } from "./tokenize.mjs";
+import { attachCodeEditor } from "./editor.mjs";
 
 const DEBOUNCE_MS = 1300;
 const MAX_SOURCE_CHARS = 65536;
 const VALID_VARIANTS = new Set(["primary", "secondary", "quiet", "danger"]);
 
 const editor = document.querySelector("#cookbook-editor");
+const editorHighlightPre = document.querySelector("#cookbook-editor-highlight");
+const editorHighlightCode = document.querySelector("#cookbook-editor-code");
+const editorGutter = document.querySelector("#cookbook-editor-gutter");
+const editorAutocomplete = document.querySelector("#cookbook-autocomplete");
+const editorAutocompleteList = document.querySelector("#cookbook-autocomplete-list");
+const editorCursor = document.querySelector("#cookbook-editor-cursor");
+const editorHint = document.querySelector("#cookbook-editor-hint");
 const preview = document.querySelector("#cookbook-preview");
 const syncStatus = document.querySelector("#editor-sync-status");
 const resetBtn = document.querySelector("#editor-reset-btn");
@@ -238,7 +246,10 @@ function reflectControlIntoEditor(key, value) {
       return stripped.replace(/^([ \t]*)<Button\b/, (_, indent) => `${indent}<Button ${key}`);
     });
   }
-  if (code !== editor.value) editor.value = code;
+  if (code !== editor.value) {
+    editor.value = code;
+    codeEditor.sync();
+  }
 }
 
 function recompileFromEditor() {
@@ -277,10 +288,32 @@ function recompileFromEditor() {
 
 let debounceTimer = 0;
 
+function scheduleRecompile() {
+  setSyncState("syncing");
+  window.clearTimeout(debounceTimer);
+  debounceTimer = window.setTimeout(recompileFromEditor, DEBOUNCE_MS);
+}
+
+const codeEditor = attachCodeEditor({
+  textarea: editor,
+  highlightCodeEl: editorHighlightCode,
+  highlightPreEl: editorHighlightPre,
+  gutterEl: editorGutter,
+  autocompleteEl: editorAutocomplete,
+  autocompleteListEl: editorAutocompleteList,
+  cursorEl: editorCursor,
+  hintEl: editorHint,
+  onChange: scheduleRecompile
+});
+
 function resetPlaygroundSnapshot(originLabel) {
   window.clearTimeout(debounceTimer);
   clearRouterTimers();
-  if (editor) editor.value = initialSource;
+  if (editor) {
+    editor.value = initialSource;
+    codeEditor.sync();
+    codeEditor.resetHistory();
+  }
   store.$reset();
   applyPreviewProps(store.$state);
   syncControlsFromStore(store.$state);
@@ -298,12 +331,6 @@ function resetPlaygroundSnapshot(originLabel) {
   setSyncState("live");
   appendLog(stateLog, `${originLabel} -> $reset() restored initial recipe snapshot`);
 }
-
-editor?.addEventListener("input", () => {
-  setSyncState("syncing");
-  window.clearTimeout(debounceTimer);
-  debounceTimer = window.setTimeout(recompileFromEditor, DEBOUNCE_MS);
-});
 
 resetBtn?.addEventListener("click", () => {
   if (!editor) return;

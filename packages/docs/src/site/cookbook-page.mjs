@@ -5,6 +5,7 @@ import {
 } from "../../../ui/dist/esm/index.js";
 import { renderLocalLink as link } from "./page.mjs";
 import { COOKBOOK_GROUPS, slugifyHeading } from "./navigation.mjs";
+import { highlightCode } from "./highlight.mjs";
 
 const ROUTER_HOOK_NAMES = [
   "onNavigateStart",
@@ -14,6 +15,13 @@ const ROUTER_HOOK_NAMES = [
   "onTransitionEnd",
   "onNavigateEnd"
 ];
+
+function buildInitialLineNumbers(source) {
+  const count = String(source ?? "").split("\n").length;
+  const lines = [];
+  for (let i = 1; i <= count; i += 1) lines.push(String(i));
+  return lines.join("\n") + "\n";
+}
 
 export function buildCookbookIndex(examples) {
   const byId = new Map(examples.map((ex) => [ex.id, ex]));
@@ -49,11 +57,10 @@ export function buildCookbookIndex(examples) {
 
 export function buildCookbookRecipePage(example) {
   const group = COOKBOOK_GROUPS.find((g) => g.ids.includes(example.id)) ?? COOKBOOK_GROUPS[0];
-  const toc = [
-    { id: "split-pane-editor", label: "Split-pane live editor", level: 2 },
-    { id: "live-controls", label: "Bidirectional controls", level: 2 },
-    { id: "ecosystem-telemetry", label: "Live state & router log", level: 2 }
-  ];
+  // Omit the 200px right TOC rail on split-pane recipe pages so the code editor
+  // and live preview get full workspace width without horizontal compression.
+  const toc = [];
+  const initialLineNumbers = buildInitialLineNumbers(example.source);
 
   const children = [
     h("div", { className: "docs-ref-meta" },
@@ -65,7 +72,7 @@ export function buildCookbookRecipePage(example) {
     // Side-by-side Split Pane: Left Editable TSX/SCSS Editor | Right Live Rendered Output
     h(Heading, { level: 2, id: "split-pane-editor" }, "Split-pane live editor"),
     h("div", { className: "docs-split-editor" },
-      h("section", { className: "docs-pane", "aria-label": "Editable TSX and SCSS code editor" },
+      h("section", { className: "docs-pane docs-pane--editor", "aria-label": "Editable TSX and SCSS code editor" },
         h("div", { className: "docs-pane-head" },
           h("span", { className: "docs-pane-title" }, `${example.id}.tsx`),
           h("div", { className: "docs-action-group" },
@@ -82,15 +89,54 @@ export function buildCookbookRecipePage(example) {
             }, "Reset")
           )
         ),
-        h("div", null,
-          h("label", { htmlFor: "cookbook-editor", className: "docs-sr-only" }, "Editable TSX and SCSS recipe source"),
-          h("textarea", {
-            id: "cookbook-editor",
-            className: "docs-code-editor",
-            spellCheck: false,
-            defaultValue: example.source,
-            "data-initial-source": example.source
-          })
+        h("div", { className: "docs-editor-shell" },
+          h("div", { className: "docs-editor-surface" },
+            h("div", {
+              id: "cookbook-editor-gutter",
+              className: "docs-editor-gutter",
+              "aria-hidden": "true"
+            }, initialLineNumbers),
+            h("div", { className: "docs-editor-code-wrap" },
+              h("pre", {
+                id: "cookbook-editor-highlight",
+                className: "docs-editor-highlight",
+                "aria-hidden": "true"
+              }, h("code", { id: "cookbook-editor-code" }, ...highlightCode(example.source, "tsx"), "\n")),
+              h("label", { htmlFor: "cookbook-editor", className: "docs-sr-only" }, "Editable TSX and SCSS recipe source"),
+              h("textarea", {
+                id: "cookbook-editor",
+                className: "docs-code-editor",
+                wrap: "off",
+                spellCheck: false,
+                autoCapitalize: "off",
+                autoComplete: "off",
+                autoCorrect: "off",
+                "aria-describedby": "cookbook-editor-hint",
+                defaultValue: example.source,
+                "data-initial-source": example.source
+              })
+            )
+          ),
+          h("div", {
+            id: "cookbook-autocomplete",
+            className: "docs-editor-ac",
+            hidden: true
+          },
+            h("div", { className: "docs-editor-ac-head" },
+              h("span", { className: "docs-editor-ac-title" }, "Autocomplete"),
+              h("span", { className: "docs-editor-ac-hint" }, "Tab / Enter accept | Up/Down move | Esc close")
+            ),
+            h("ul", {
+              id: "cookbook-autocomplete-list",
+              className: "docs-editor-ac-list",
+              role: "listbox",
+              "aria-label": "Code autocomplete suggestions"
+            })
+          ),
+          h("div", { className: "docs-editor-bar" },
+            h("span", { id: "cookbook-editor-cursor", className: "docs-editor-bar-meta" }, "Ln 1, Col 1 | Spaces: 4 | TSX"),
+            h("span", { id: "cookbook-editor-hint", className: "docs-editor-bar-hint", "aria-live": "polite" }, "Tab: 4 spaces / accept | Ctrl+Space: complete | Esc then Tab: exit")
+          )
         )
       ),
       h("div", { className: "docs-pane" },
