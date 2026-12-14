@@ -158,18 +158,53 @@ function clearRaceSession() {
   lanesHost?.replaceChildren();
 }
 
-function closeRaceArena(restoreFocus = false) {
+let activeMetricId = "";
+let activeRaceOpen = false;
+const validTabs = new Set(tabButtons.map((btn) => btn.dataset.benchTab || "ui"));
+
+function writeBenchUrl(mode = "replace") {
+  const params = new URLSearchParams(window.location.search);
+  if (activeTab && activeTab !== "ui") params.set("tab", activeTab);
+  else params.delete("tab");
+  if (expandedAll) params.set("all", "1");
+  else params.delete("all");
+  if (activeRaceOpen && targetSelect && scaleSelect) {
+    const target = LANE_PROFILES.has(targetSelect.value) ? targetSelect.value : "button";
+    params.set("race", target);
+    params.set("scale", String(scaleSelect.value || "1000"));
+    if (activeMetricId) params.set("metric", activeMetricId);
+    else params.delete("metric");
+  } else {
+    params.delete("race");
+    params.delete("scale");
+    params.delete("metric");
+  }
+  const qs = params.toString();
+  const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+  if (nextUrl === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
+  try {
+    if (mode === "push") window.history.pushState(null, "", nextUrl);
+    else window.history.replaceState(null, "", nextUrl);
+  } catch {
+    // Ignore history restrictions on non-standard schemes.
+  }
+}
+
+function closeRaceArena(restoreFocus = false, urlMode = "push") {
   if (!arena) return;
   clearRaceSession();
+  activeRaceOpen = false;
+  activeMetricId = "";
   arena.hidden = true;
   const sectionCard = document.querySelector("#submodule-benchmarks");
   sectionCard?.append(arena);
+  if (urlMode) writeBenchUrl(urlMode);
   if (restoreFocus && lastArenaTrigger && lastArenaTrigger.isConnected) {
     lastArenaTrigger.focus();
   }
 }
 
-function syncTabs(announce = false) {
+function syncTabs(announce = false, urlMode = null) {
   for (const btn of tabButtons) {
     const isCurrent = btn.dataset.benchTab === activeTab;
     btn.setAttribute("aria-selected", String(isCurrent));
@@ -189,16 +224,17 @@ function syncTabs(announce = false) {
   if (arena && !arena.hidden) {
     const hostPanel = arena.closest(".bench-panel");
     if (hostPanel && hostPanel.hidden) {
-      closeRaceArena(false);
+      closeRaceArena(false, null);
     }
   }
+  if (urlMode) writeBenchUrl(urlMode);
 }
 
 for (const btn of tabButtons) {
   btn.addEventListener("click", () => {
     expandedAll = false;
     activeTab = btn.dataset.benchTab || "ui";
-    syncTabs(true);
+    syncTabs(true, "push");
   });
   btn.addEventListener("keydown", (event) => {
     const idx = tabButtons.indexOf(btn);
@@ -211,14 +247,14 @@ for (const btn of tabButtons) {
     event.preventDefault();
     expandedAll = false;
     activeTab = tabButtons[nextIdx].dataset.benchTab || "ui";
-    syncTabs(true);
+    syncTabs(true, "push");
     tabButtons[nextIdx].focus();
   });
 }
 
 expandAllBtn?.addEventListener("click", () => {
   expandedAll = !expandedAll;
-  syncTabs(true);
+  syncTabs(true, "push");
 });
 
 function selectOptionIfPresent(selectEl, value) {
@@ -436,12 +472,23 @@ function launchRace(labelText) {
   }, 10000);
 }
 
-function mountArenaForButton(btn) {
+function mountArenaInPanel(sub) {
+  const hostPanel = document.querySelector(`.bench-panel[data-bench-panel="${CSS.escape(sub || activeTab)}"]`);
+  if (hostPanel) {
+    hostPanel.append(arena);
+  } else {
+    document.querySelector("#submodule-benchmarks")?.append(arena);
+  }
+}
+
+function mountArenaForButton(btn, urlMode = "push") {
   if (!arena || !targetSelect || !scaleSelect) return;
   lastArenaTrigger = btn;
   const target = btn.dataset.raceTarget || "button";
   const scale = btn.dataset.raceScale || "1000";
   const label = btn.dataset.raceLabel || `${btn.dataset.runSection || "ecosystem"} submodule race`;
+  activeMetricId = btn.dataset.testLive || "";
+  activeRaceOpen = true;
   selectOptionIfPresent(targetSelect, target);
   selectOptionIfPresent(scaleSelect, scale);
 
@@ -455,9 +502,40 @@ function mountArenaForButton(btn) {
   } else {
     document.querySelector("#submodule-benchmarks")?.append(arena);
   }
+  if (urlMode) writeBenchUrl(urlMode);
   launchRace(label);
   arena.scrollIntoView({ behavior: "auto", block: "start" });
   arenaTitle?.focus({ preventScroll: true });
+}
+
+function restoreBenchFromUrl(shouldScroll = false) {
+  const params = new URLSearchParams(window.location.search);
+  const rawTab = params.get("tab") || "ui";
+  activeTab = validTabs.has(rawTab) ? rawTab : "ui";
+  expandedAll = params.get("all") === "1";
+  syncTabs(false, null);
+
+  const raceParam = params.get("race");
+  if (raceParam && LANE_PROFILES.has(raceParam) && arena && targetSelect && scaleSelect) {
+    const scaleParam = params.get("scale") || "1000";
+    const metricParam = params.get("metric") || "";
+    const metricBtn = metricParam
+      ? document.querySelector(`button[data-test-live="${CSS.escape(metricParam)}"]`)
+      : null;
+    activeMetricId = metricBtn ? metricParam : "";
+    activeRaceOpen = true;
+    selectOptionIfPresent(targetSelect, raceParam);
+    selectOptionIfPresent(scaleSelect, scaleParam);
+    const sub = metricBtn?.dataset.raceSubmodule || activeTab;
+    mountArenaInPanel(sub);
+    const label = metricBtn?.dataset.raceLabel || targetSelect.selectedOptions?.[0]?.textContent || raceParam;
+    launchRace(label);
+    if (shouldScroll) {
+      arena.scrollIntoView({ behavior: "auto", block: "start" });
+    }
+  } else if (arena && !arena.hidden) {
+    closeRaceArena(false, null);
+  }
 }
 
 document.addEventListener("click", (event) => {
@@ -466,12 +544,23 @@ document.addEventListener("click", (event) => {
   const sub = trigger.dataset.raceSubmodule || trigger.dataset.runSection;
   if (sub && !expandedAll && trigger.closest("#bench-hero")) {
     activeTab = sub;
-    syncTabs(false);
+    syncTabs(false, null);
   }
-  mountArenaForButton(trigger);
+  mountArenaForButton(trigger, "push");
+});
+
+targetSelect?.addEventListener("change", () => {
+  activeMetricId = "";
+  if (activeRaceOpen) writeBenchUrl("replace");
+});
+
+scaleSelect?.addEventListener("change", () => {
+  if (activeRaceOpen) writeBenchUrl("replace");
 });
 
 runBtn?.addEventListener("click", () => {
+  activeRaceOpen = true;
+  writeBenchUrl("replace");
   launchRace();
   if (arena) {
     const rect = arena.getBoundingClientRect();
@@ -480,4 +569,10 @@ runBtn?.addEventListener("click", () => {
     }
   }
 });
-closeBtn?.addEventListener("click", () => closeRaceArena(true));
+closeBtn?.addEventListener("click", () => closeRaceArena(true, "push"));
+
+window.addEventListener("popstate", () => restoreBenchFromUrl(false));
+if (window.location.search) {
+  restoreBenchFromUrl(true);
+}
+
