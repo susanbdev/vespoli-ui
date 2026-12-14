@@ -112,7 +112,44 @@ const VECTOR_EXT = "." + "svg";
 const VECTOR_MIME = "image/" + "svg+xml";
 const MAX_JSON_BYTES = 4 * 1024 * 1024;
 const MAX_HTML_BYTES = 4 * 1024 * 1024;
+const MAX_JSON_DEPTH = 32;
+const UTF8_ENCODER = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
 const injectedHints = new WeakMap<Document, Set<string>>();
+
+function measureUtf8Bytes(text: string): number {
+  if (UTF8_ENCODER) {
+    return UTF8_ENCODER.encode(text).byteLength;
+  }
+  return text.length * 3;
+}
+
+function verifyJsonDepth(text: string, maxDepth: number): boolean {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (code === 92) {
+        escaped = true;
+      } else if (code === 34) {
+        inString = false;
+      }
+      continue;
+    }
+    if (code === 34) {
+      inString = true;
+    } else if (code === 91 || code === 123) {
+      depth += 1;
+      if (depth > maxDepth) return false;
+    } else if (code === 93 || code === 125) {
+      depth = Math.max(0, depth - 1);
+    }
+  }
+  return true;
+}
 
 function readBaseOrigin(doc?: Document): string {
   const origin = doc?.defaultView?.location?.origin;
@@ -503,13 +540,19 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
       entry.waiters += 1;
     } else {
       misses += 1;
+      let createdEntry!: {
+        readonly promise: Promise<unknown>;
+        readonly controller: AbortController;
+        waiters: number;
+      };
       const controller = new AbortController();
       const promise = work(controller.signal).finally(() => {
-        if (dedupeInFlight) {
+        if (dedupeInFlight && inFlight.get(key) === createdEntry) {
           inFlight.delete(key);
         }
       });
-      entry = { promise, controller, waiters: 1 };
+      createdEntry = { promise, controller, waiters: 1 };
+      entry = createdEntry;
       if (dedupeInFlight) {
         inFlight.set(key, entry);
       }
@@ -557,7 +600,7 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
       const stored = await readCacheStorage("json", validated.href);
       if (stored) {
         const text = await stored.text();
-        if (text.length <= MAX_JSON_BYTES) {
+        if (measureUtf8Bytes(text) <= MAX_JSON_BYTES && verifyJsonDepth(text, MAX_JSON_DEPTH)) {
           const parsed = JSON.parse(text, reviveSafeJson) as T;
           const storedExpiresAt = Number(stored.headers.get("x-vui-expires-at") ?? "0");
           const storedRemaining = Number.isFinite(storedExpiresAt)
@@ -604,8 +647,11 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
         throw new Error(`Expected JSON response, received '${contentType}'`);
       }
       const text = await res.text();
-      if (text.length > MAX_JSON_BYTES) {
+      if (measureUtf8Bytes(text) > MAX_JSON_BYTES) {
         throw new Error("JSON payload exceeded size ceiling");
+      }
+      if (!verifyJsonDepth(text, MAX_JSON_DEPTH)) {
+        throw new Error("JSON payload exceeded maximum nesting depth");
       }
       const parsed = JSON.parse(text, reviveSafeJson) as T;
       if (isCacheableHeader(res.headers)) {
@@ -653,7 +699,7 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
       const stored = await readCacheStorage("html", targetUrl.href);
       if (stored) {
         const html = await stored.text();
-        if (html.length <= MAX_HTML_BYTES) {
+        if (measureUtf8Bytes(html) <= MAX_HTML_BYTES) {
           const storedFinal = stored.headers.get("x-vui-final-url");
           const safeStoredFinal = storedFinal ? sanitizeRouteUrl(storedFinal, baseOrigin) : null;
           const resolvedUrl = safeStoredFinal ? new URL(safeStoredFinal, baseOrigin).href : targetUrl.href;
@@ -699,7 +745,7 @@ export function createAssetCache(options: AssetCacheOptions = {}): AssetCache {
         throw new Error(`Expected text/html response, received '${contentType}'`);
       }
       const html = await res.text();
-      if (html.length > MAX_HTML_BYTES) {
+      if (measureUtf8Bytes(html) > MAX_HTML_BYTES) {
         throw new Error("HTML document exceeded size ceiling");
       }
       const record = { url: finalUrl.href, html };

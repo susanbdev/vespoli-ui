@@ -379,5 +379,77 @@ describe("@susanbdev/router/assets -- asset validation, L1/L2 cache, pre-decode,
     queue.setActiveNavigation(false);
     queue.enqueue("/next");
     assert.equal(ranCount, 2);
+
+    // Single-flight late abort cleanup must not evict an overlapping newer request
+    let overlapCalls = 0;
+    let rejectFirst!: (err: Error) => void;
+    let resolveSecond!: (val: Response) => void;
+    let markFetch1Entered!: () => void;
+    let markFetch2Entered!: () => void;
+    const fetch1Entered = new Promise<void>((r) => {
+      markFetch1Entered = r;
+    });
+    const fetch2Entered = new Promise<void>((r) => {
+      markFetch2Entered = r;
+    });
+    const overlapCache = createAssetCache({
+      fetchFn: (async () => {
+        overlapCalls += 1;
+        const call = overlapCalls;
+        if (call === 1) {
+          markFetch1Entered();
+          return new Promise<Response>((_res, rej) => {
+            rejectFirst = rej;
+          });
+        }
+        markFetch2Entered();
+        return new Promise<Response>((res) => {
+          resolveSecond = res;
+        });
+      }) as typeof fetch
+    });
+    const acFirst = new AbortController();
+    const pOne = overlapCache.fetchJson("/overlap.json", { signal: acFirst.signal });
+    const pOneCheck = assert.rejects(() => pOne, /aborted/i);
+    await fetch1Entered;
+    acFirst.abort();
+    const pTwo = overlapCache.fetchJson("/overlap.json");
+    await fetch2Entered;
+    rejectFirst(new Error("late-abort"));
+    await new Promise((r) => setTimeout(r, 5));
+    const pThree = overlapCache.fetchJson("/overlap.json");
+    resolveSecond(
+      new Response(JSON.stringify({ v: 2 }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      })
+    );
+    await pOneCheck;
+    assert.deepEqual(await pTwo, { v: 2 });
+    assert.deepEqual(await pThree, { v: 2 });
+    assert.equal(overlapCalls, 2);
+
+    // fetchJson rejects deeply nested payloads before V8 JSON parser recursion overflow
+    const deepJson = "[".repeat(15_000) + "1" + "]".repeat(15_000);
+    const deepCache = createAssetCache({
+      fetchFn: (async () =>
+        new Response(deepJson, {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        })) as typeof fetch
+    });
+    await assert.rejects(() => deepCache.fetchJson("/deep.json"), /nesting depth/);
+
+    // fetchJson enforces UTF-8 byte ceiling (3-byte chars < MAX_JSON_BYTES in UTF-16 length)
+    const multiByteBody = JSON.stringify({ s: "\u20ac".repeat(1_400_000) });
+    assert.ok(multiByteBody.length < 4 * 1024 * 1024);
+    const bigUtf8Cache = createAssetCache({
+      fetchFn: (async () =>
+        new Response(multiByteBody, {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        })) as typeof fetch
+    });
+    await assert.rejects(() => bigUtf8Cache.fetchJson("/utf8.json"), /size ceiling/);
   });
 });

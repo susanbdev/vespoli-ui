@@ -585,5 +585,36 @@ describe("@susanbdev/router core -- URL, trie, single-router history, and 6 tran
     gRouter.history.go(0);
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(gRouter.getSnapshot().location.href, "/console/home?tab=2");
+
+    // router.cancel() after commitSync while VT finished is pending is a no-op
+    let finishVt!: () => void;
+    let postCommitCancelRouter!: ReturnType<typeof createRouter>;
+    const postCancelDoc = {
+      documentElement: { setAttribute() {}, removeAttribute() {} },
+      defaultView: { matchMedia: () => ({ matches: false }) },
+      startViewTransition(arg: { update: () => void }) {
+        arg.update();
+        return {
+          ready: Promise.resolve(),
+          finished: new Promise<void>((r) => {
+            finishVt = r;
+          }),
+          skipTransition() {}
+        };
+      }
+    } as unknown as Document;
+    postCommitCancelRouter = createRouter({
+      initialUrl: "/",
+      doc: postCancelDoc,
+      routes: [{ path: "/" }, { path: "/after" }]
+    });
+    const postCancelNav = postCommitCancelRouter.push("/after");
+    await new Promise((r) => setTimeout(r, 5));
+    postCommitCancelRouter.cancel();
+    finishVt();
+    const postCancelRes = await postCancelNav;
+    assert.equal(postCancelRes.outcome, "completed");
+    assert.equal(postCancelRes.animationOutcome, "completed");
+    assert.equal(postCommitCancelRouter.getSnapshot().location.pathname, "/after");
   });
 });

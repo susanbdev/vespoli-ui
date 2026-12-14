@@ -150,6 +150,41 @@ function escapeHtmlAttr(value: string): string {
     .replaceAll(">", "&gt;");
 }
 
+function measureUtf8Bytes(text: string): number {
+  if (typeof TextEncoder !== "undefined") {
+    return new TextEncoder().encode(text).byteLength;
+  }
+  return text.length * 3;
+}
+
+function verifyJsonDepth(text: string, maxDepth: number): boolean {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (code === 92) {
+        escaped = true;
+      } else if (code === 34) {
+        inString = false;
+      }
+      continue;
+    }
+    if (code === 34) {
+      inString = true;
+    } else if (code === 91 || code === 123) {
+      depth += 1;
+      if (depth > maxDepth) return false;
+    } else if (code === 93 || code === 125) {
+      depth = Math.max(0, depth - 1);
+    }
+  }
+  return true;
+}
+
 function measureDepth(value: unknown, maxDepth: number): boolean {
   const stack: Array<{ readonly node: unknown; readonly depth: number }> = [
     { node: value, depth: 0 }
@@ -185,8 +220,11 @@ export function parseRoutePayload<T = unknown>(
 ): T {
   const maxBytes = options.maxBytes ?? 262_144;
   const maxDepth = options.maxDepth ?? 32;
-  if (typeof serialized !== "string" || serialized.length > maxBytes) {
+  if (typeof serialized !== "string" || measureUtf8Bytes(serialized) > maxBytes) {
     throw new Error("Hydration payload missing or exceeds byte limit");
+  }
+  if (!verifyJsonDepth(serialized, maxDepth + 1)) {
+    throw new Error("Hydration payload exceeds maximum depth");
   }
   const parsed = JSON.parse(serialized, (key, value: unknown) => {
     if (BANNED_KEYS.has(key)) return undefined;

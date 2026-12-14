@@ -281,6 +281,7 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
   let legacyCommitHandler: ((commit: RouterCommit) => void) | null = null;
   const commitHandlers = new Set<(commit: RouterCommit) => void>();
   let activeNavController: AbortController | null = null;
+  let activeNavCommitted = false;
   let navSeq = 0;
   let savedScrollRestoration: "auto" | "manual" | null = null;
 
@@ -605,10 +606,12 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
 
     if (activeNavController) {
       activeNavController.abort("superseded");
+      activeNavCommitted = false;
     }
 
     if (redirectDepth > MAX_REDIRECTS) {
       activeNavController = null;
+      activeNavCommitted = false;
       prefetchQueue.setActiveNavigation(false);
       const err = new Error("Exceeded maximum redirect depth");
       if (isCurrent()) {
@@ -634,6 +637,7 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
 
     const controller = new AbortController();
     activeNavController = controller;
+    activeNavCommitted = false;
 
     let externalAbortCleanup: (() => void) | undefined;
     if (intent.signal) {
@@ -651,6 +655,7 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
       externalAbortCleanup = undefined;
       if (activeNavController === controller) {
         activeNavController = null;
+        activeNavCommitted = false;
         prefetchQueue.setActiveNavigation(false);
       }
     };
@@ -779,6 +784,7 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
         commitSync(loadedData, ctx) {
           if (!isCurrent()) return;
           didCommit = true;
+          activeNavCommitted = true;
           let committedEntry = intent.previousEntry;
           if (!intent.urlCommitted) {
             committedEntry = historyDriver.commitUrl({
@@ -952,6 +958,7 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
       if (activeNavController) {
         activeNavController.abort("superseded");
         activeNavController = null;
+        activeNavCommitted = false;
         prefetchQueue.setActiveNavigation(false);
       }
 
@@ -1144,6 +1151,7 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
     navSeq += 1;
     activeNavController?.abort("stopped");
     activeNavController = null;
+    activeNavCommitted = false;
     prefetchQueue.detach();
     historyDriver.stop();
     if (
@@ -1213,6 +1221,7 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
     },
     prefetch,
     cancel() {
+      if (activeNavCommitted) return;
       activeNavController?.abort("cancelled");
     },
     resolve,

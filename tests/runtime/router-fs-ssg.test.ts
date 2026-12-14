@@ -515,5 +515,14 @@ describe("@susanbdev/router FS compiler, bundler plugins, SSG, and HTML-swap", (
     await p1;
     assert.equal(sharedSheet.removed, false);
     assert.equal(nextTag, "A,SPAN");
+
+    // parseRoutePayload enforces UTF-8 byte cap and pre-parse nesting depth cap
+    const multiByteHydration = JSON.stringify({ k: "\u{1F680}".repeat(5) });
+    assert.throws(
+      () => parseRoutePayload(multiByteHydration, { maxBytes: 24 }),
+      /exceeds byte limit/
+    );
+    const deepPayload = "[".repeat(15_000) + "1" + "]".repeat(15_000);
+    assert.throws(() => parseRoutePayload(deepPayload), /maximum depth/);
   });
 });
