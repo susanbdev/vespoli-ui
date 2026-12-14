@@ -223,15 +223,23 @@ const ifaceValue: 42 = ifaceStore.value;
 const useMultiSpread = defineStore("multi-spread", () => {
   const a = state({ x: 1 });
   const b = state({ y: "hi" });
-  return { ...a, ...b };
+  return { ...a, ...b, config: { nested: { retries: 3 } } };
 });
 const multiSpread = useMultiSpread.getStore();
 const msX: number = multiSpread.x;
 const msY: string = multiSpread.y;
+const msRetries: number = multiSpread.config.nested.retries;
 // @ts-expect-error Multi-spread grouped state() must not leak phantom .value property.
 void multiSpread.value;
+// @ts-expect-error Exported setup-store object constants are deeply read-only.
+multiSpread.config.nested.retries = 5;
+// @ts-expect-error Options-store getStore() nested values are read-only outside actions/$patch.
+useCounter.getStore().nested.count++;
+// @ts-expect-error Options-store getStore() nested Maps are read-only outside actions/$patch.
+useCounter.getStore().lookup.set("x", 1);
 void msX;
 void msY;
+void msRetries;
 void ifaceCount;
 void ifaceName;
 void ifaceValue;

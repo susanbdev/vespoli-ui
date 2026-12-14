@@ -54,7 +54,7 @@ export function buildSubmoduleBenchmarks(model) {
   assert.ok(qVui && qMui && qAnt && qRaw && tVui && tMui && tAnt && tRaw, "Missing qualification evidence rows.");
   assert.ok(cVui && cMui && cAnt && cBoot && cRaw, "Missing competitive evidence rows.");
 
-  const stateCoreGzip = stateBundles?.core?.gzipBytes ?? 13092;
+  const stateCoreGzip = stateBundles?.core?.gzipBytes ?? 13659;
   const stateRecGzip = stateBundles?.records?.gzipBytes ?? 1143;
   const selectGzip = selectAsset?.totalGzipBytes ?? 614;
   const selectCssGzip = selectAsset?.cssGzipBytes ?? 359;

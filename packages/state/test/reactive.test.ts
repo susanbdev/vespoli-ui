@@ -316,8 +316,9 @@ test("hardens Buffer, Set.forEach, Symbol keys, subarray, Map/Set unwrapDeep, fr
       selected.value = { name: "Ada" };
       byId.value.get("a")!.score = 42;
       byId.value.set("b", { score: 7 });
-      byObj.value.get(k1)!.label = "ONE";
-      byObj.value.get(k2)!.label = "TWO";
+      const [mk1, mk2] = Array.from(byObj.value.keys());
+      byObj.value.get(mk1!)!.label = "ONE";
+      byObj.value.get(mk2!)!.label = "TWO";
       tags.value.add("v2");
       tags.value.forEach((v, _v2, s) => { if (v === "v1") s.delete(v); });
       updated.value.setUTCFullYear(2027);
@@ -891,5 +892,168 @@ test("Round 3 regressions: cyclic read-only & identity, Buffer *Write/parent, Se
   assert.equal(ib.dv.getUint8(0), 55);
   ib.$reset();
   assert.equal(ib.dv.getUint8(0), 9);
+});
+
+test("PR #28 Copilot regressions: caller payload isolation in list(), CoW live Map keys & Set elements, cloned initial Map keys, frozen setup constants, and strict options-store isolation & read-only boundary", () => {
+  // 1. list.upsert / list.set / list(initial) never freeze caller-owned payloads in place
+  const initialPayload = { id: "m0", name: "Init", tags: new Set(["t0"]) };
+  const upsertPayload = { id: "m1", name: "Ada", meta: { role: "admin" }, tags: new Set(["t1"]) };
+  const setPayload = { id: "m2", name: "Lin", meta: { role: "eng" }, tags: new Set(["t2"]) };
+  const useIsolatedList = defineStore("isolated-list-cp", () => {
+    const members = list<{ id: string; name: string; meta?: { role: string }; tags: Set<string> }>([initialPayload]);
+    return {
+      members,
+      save: (m: typeof upsertPayload) => members.upsert(m),
+      replaceAll: (arr: (typeof upsertPayload)[]) => members.set(arr)
+    };
+  });
+  const il = useIsolatedList.getStore();
+  assert.equal(Object.isFrozen(initialPayload), false);
+  initialPayload.name = "CallerMutatedInit";
+  initialPayload.tags.add("ext");
+  assert.equal(il.members.byId("m0")?.name, "Init");
+  assert.equal(il.members.byId("m0")?.tags.has("ext"), false);
+
+  il.save(upsertPayload);
+  assert.equal(Object.isFrozen(upsertPayload), false);
+  assert.equal(Object.isFrozen(upsertPayload.meta), false);
+  upsertPayload.name = "CallerMutatedUpsert";
+  upsertPayload.meta.role = "guest";
+  upsertPayload.tags.add("ext");
+  assert.equal(il.members.byId("m1")?.name, "Ada");
+  assert.equal(il.members.byId("m1")?.meta?.role, "admin");
+  assert.equal(il.members.byId("m1")?.tags.has("ext"), false);
+
+  il.replaceAll([setPayload]);
+  assert.equal(Object.isFrozen(setPayload), false);
+  setPayload.meta.role = "mutated";
+  assert.equal(il.members.byId("m2")?.meta?.role, "eng");
+
+  // 2 & 3 & 4. Initial Map key isolation + cyclic Map key/value sharing + CoW live Map key & Set element iteration
+  const extKey = { id: 1, tag: "orig" };
+  const extDateKey = new Date(1000);
+  const useCollections = defineStore("collections-cp", () => {
+    const shared = { id: 99, tag: "shared" };
+    const byObj = state(new Map([[extKey, { score: 1 }], [shared, { score: 2, keyRef: shared }]]));
+    const byDate = state(new Map([[extDateKey, "v0"]]));
+    const itemSet = state(new Set([{ count: 1, label: "a" }, { count: 10, label: "b" }]));
+
+    function mutateMapKeysAndValues() {
+      for (const [k, v] of byObj.value) {
+        k.tag = `${k.tag}-next`;
+        v.score += 100;
+      }
+      byObj.value.forEach((v, k) => {
+        k.tag = `${k.tag}!`;
+        v.score += 1;
+      });
+    }
+
+    function mutateSetElements() {
+      for (const item of itemSet.value) {
+        item.count += 1;
+      }
+      itemSet.value.forEach((item) => {
+        item.label = item.label.toUpperCase();
+      });
+    }
+
+    return { byObj, byDate, itemSet, mutateMapKeysAndValues, mutateSetElements };
+  });
+
+  const col = useCollections.getStore();
+  // Finding #4: external mutation of extKey & extDateKey does NOT mutate store Map keys
+  assert.equal(Object.isFrozen(extKey), false);
+  extKey.tag = "EXTERNAL_MUTATION";
+  extDateKey.setTime(999999);
+  const snapCol0 = col.$state;
+  const initEntries0 = Array.from(snapCol0.byObj.entries());
+  assert.equal(initEntries0[0]![0].tag, "orig");
+  assert.equal(initEntries0[1]![0], initEntries0[1]![1].keyRef, "cyclic/shared Map key-value identity preserved in clone");
+  assert.equal(Array.from(snapCol0.byDate.keys())[0]!.getTime(), 1000);
+
+  // Finding #2 & #3: live Map key & Set element mutations CoW-clone, notify, and keep prior snapshots immutable
+  let colNotifs = 0;
+  col.$subscribe(() => { colNotifs += 1; });
+  col.mutateMapKeysAndValues();
+  col.mutateSetElements();
+  assert.equal(colNotifs, 2);
+  assert.equal(Array.from(snapCol0.byObj.entries())[0]![0].tag, "orig");
+  assert.equal(Array.from(snapCol0.byObj.entries())[0]![1].score, 1);
+  assert.equal(Array.from(col.byObj.entries())[0]![0].tag, "orig-next!");
+  assert.equal(Array.from(col.byObj.entries())[0]![1].score, 102);
+
+  assert.deepEqual(Array.from(snapCol0.itemSet), [{ count: 1, label: "a" }, { count: 10, label: "b" }]);
+  assert.deepEqual(Array.from(col.itemSet), [{ count: 2, label: "A" }, { count: 11, label: "B" }]);
+
+  // 5. Exported setup-store constants are cloned, deeply frozen, and read-only wrapped
+  const rawConfig = { nested: { retries: 3 }, flags: new Set(["beta"]) };
+  const useWithConfig = defineStore("const-config-cp", () => {
+    const count = state(0);
+    return { count, config: rawConfig };
+  });
+  const wc = useWithConfig.getStore();
+  assert.equal(Object.isFrozen(rawConfig), false);
+  rawConfig.nested.retries = 999;
+  rawConfig.flags.add("external");
+  assert.equal(wc.config.nested.retries, 3);
+  assert.equal(wc.config.flags.has("external"), false);
+  assert.throws(() => { (wc.config.nested as { retries: number }).retries = 5; }, TypeError);
+  assert.throws(() => { (wc.config.flags as unknown as Set<string>).add("hack"); }, TypeError);
+
+  // 6, 7, 8. Options-store initial isolation, deeply read-only snapshots/$state/getters, and read-only public getStore()
+  const extNested = { count: 1 };
+  const extMap = new Map([["a", { n: 1 }]]);
+  const extBuf = new Uint8Array([5, 6]);
+  const useOpts = defineStore("opts-strict-cp", {
+    state: () => ({ count: 0, nested: extNested, lookup: extMap, bytes: extBuf }),
+    getters: {
+      entriesCopy: (s) => [s.nested.count, s.bytes[0]!]
+    },
+    actions: {
+      bumpInAction() {
+        this.nested.count += 1;
+        this.lookup.set("b", { n: 2 });
+        this.bytes[0] = 9;
+        return this.entriesCopy;
+      }
+    }
+  });
+  const opts = useOpts.getStore();
+  // Finding #6: mutating caller aliases after init cannot mutate store state
+  extNested.count = 999;
+  extMap.set("a", { n: 999 });
+  extBuf[0] = 99;
+  assert.equal(opts.nested.count, 1);
+  assert.equal(opts.lookup.get("a")?.n, 1);
+  assert.equal(opts.bytes[0], 5);
+
+  // Finding #7 & #8: public getStore(), $state, useStore() snapshots, and getters are deeply read-only outside actions/$patch
+  assert.throws(() => { (opts.nested as { count: number }).count = 42; }, TypeError);
+  assert.throws(() => { (opts.lookup as unknown as Map<string, unknown>).set("x", {}); }, TypeError);
+  assert.throws(() => { (opts.bytes as unknown as Uint8Array)[0] = 42; }, TypeError);
+  assert.throws(() => { (opts.$state.nested as { count: number }).count = 42; }, TypeError);
+  assert.throws(() => { (opts.$state.lookup as unknown as Map<string, unknown>).set("x", {}); }, TypeError);
+  assert.throws(() => { (opts.entriesCopy as unknown as number[]).push(99); }, TypeError);
+
+  // Inside actions and $patch(fn), direct nested CoW mutations work cleanly and preserve prior snapshots
+  const optSnap0 = opts.$state;
+  const draftGetterVal = opts.bumpInAction();
+  assert.deepEqual(draftGetterVal, [2, 9]);
+  assert.throws(() => { (draftGetterVal as unknown as number[]).push(100); }, TypeError);
+  assert.equal(optSnap0.nested.count, 1);
+  assert.equal(optSnap0.lookup.has("b"), false);
+  assert.equal(optSnap0.bytes[0], 5);
+  assert.equal(opts.nested.count, 2);
+  assert.equal(opts.lookup.get("b")?.n, 2);
+  assert.equal(opts.bytes[0], 9);
+
+  opts.$patch((draft) => {
+    draft.nested.count += 10;
+    draft.bytes[1] = 88;
+  });
+  assert.equal(opts.nested.count, 12);
+  assert.equal(opts.bytes[1], 88);
+  assert.equal(optSnap0.nested.count, 1);
 });
 

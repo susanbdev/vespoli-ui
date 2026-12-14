@@ -10,7 +10,7 @@ import {
   type InternalListRef, type ListChannel, type ListDeltaNode, type ListEngine, type ListKey, type ListRef, type ListView
 } from "./list.js";
 import {
-  cloneValue, freezeDeep, isPlainObject, isTypedArray, ReactiveCache, toRaw, unwrapDeep, wrapReadOnly,
+  cloneIncoming, cloneValue, freezeDeep, isPlainObject, ReactiveCache, toRaw, unwrapDeep, wrapReadOnly,
   type ReactiveHost
 } from "./reactive.js";
 import { createReactor, requireSynchronous } from "./reactor.js";
@@ -191,7 +191,8 @@ type UnwrapSetupMember<V> =
   V extends StateRef<infer T> ? Immutable<T> :
   V extends ListRef<infer T, infer K> ? ListView<T, K> :
   V extends DerivedRef<infer T> ? Immutable<T> :
-  V;
+  V extends (...args: never[]) => unknown ? V :
+  Immutable<V>;
 
 type SetupMembers<R> = {
   readonly [K in keyof CleanSetupReturn<R>]: UnwrapSetupMember<CleanSetupReturn<R>[K]>;
@@ -210,64 +211,6 @@ export type SetupStoreMethods<R> = {
 };
 
 export type SetupStore<R extends Record<string, unknown>> = SetupMembers<R> & SetupStoreMethods<R>;
-
-function cloneInitialValue<T>(value: T, seen = new WeakMap<object, unknown>()): T {
-  if (value === null || typeof value !== "object") return value;
-  const obj = value as object;
-  if (seen.has(obj)) return seen.get(obj) as T;
-  if (Array.isArray(value)) {
-    const copy: unknown[] = [];
-    seen.set(obj, copy);
-    for (let i = 0; i < value.length; i++) copy[i] = cloneInitialValue(value[i], seen);
-    return copy as T;
-  }
-  if (value instanceof Map) {
-    const copy = new Map();
-    seen.set(obj, copy);
-    for (const [k, v] of value.entries()) copy.set(k, cloneInitialValue(v, seen));
-    return copy as T;
-  }
-  if (value instanceof Set) {
-    const copy = new Set();
-    seen.set(obj, copy);
-    for (const v of value.values()) copy.add(cloneInitialValue(v, seen));
-    return copy as T;
-  }
-  if (value instanceof Date) return new Date(value.getTime()) as T;
-  if (
-    isTypedArray(value)
-    || value instanceof DataView
-    || value instanceof ArrayBuffer
-    || (typeof SharedArrayBuffer !== "undefined" && value instanceof SharedArrayBuffer)
-  ) {
-    return cloneValue(value);
-  }
-  if (isPlainObject(value)) {
-    const copy = Object.create(Object.getPrototypeOf(value)) as Record<PropertyKey, unknown>;
-    seen.set(obj, copy);
-    const descs = Object.getOwnPropertyDescriptors(value);
-    for (const key of Reflect.ownKeys(descs)) {
-      const desc = descs[key as keyof typeof descs] as PropertyDescriptor;
-      if ("value" in desc) {
-        Object.defineProperty(copy, key, {
-          value: cloneInitialValue(desc.value, seen),
-          enumerable: Boolean(desc.enumerable),
-          writable: true,
-          configurable: true
-        });
-      } else {
-        Object.defineProperty(copy, key, {
-          get: desc.get,
-          set: desc.set,
-          enumerable: Boolean(desc.enumerable),
-          configurable: true
-        });
-      }
-    }
-    return copy as T;
-  }
-  return value;
-}
 
 function freezeFieldValue<T>(value: T): T {
   return freezeDeep(unwrapDeep(value));
@@ -319,7 +262,7 @@ export function createSetupStore<R extends Record<string, unknown>>(
         if (!map) spreadParents.set(member.parent, map = new Map());
         map.set(member.fieldKey, key);
       }
-      initialEntries.set(key, cloneInitialValue(unwrapDeep(member.read())));
+      initialEntries.set(key, cloneIncoming(member.read()));
     } else if (isListRef(member)) {
       if (listRefToKey.has(member)) {
         throw new TypeError(`[${id}] List ref cannot be exported under multiple keys (${key})`);
@@ -332,7 +275,7 @@ export function createSetupStore<R extends Record<string, unknown>>(
     } else if (typeof member === "function") {
       actionsByKey.set(key, member as (...args: never[]) => unknown);
     } else {
-      constantsByKey.set(key, member);
+      constantsByKey.set(key, wrapReadOnly(freezeDeep(cloneIncoming(member))));
     }
   }
 
@@ -350,7 +293,7 @@ export function createSetupStore<R extends Record<string, unknown>>(
     const privKey = Symbol(`${id}.private.${privateSeq++}`);
     allRootKeys.push(privKey);
     refToKey.set(ref, privKey);
-    initialEntries.set(privKey, cloneInitialValue(unwrapDeep(ref.read())));
+    initialEntries.set(privKey, cloneIncoming(ref.read()));
   }
   for (const listRef of collector.lists) {
     if (listRefToKey.has(listRef)) continue;
@@ -370,7 +313,7 @@ export function createSetupStore<R extends Record<string, unknown>>(
       const childRef = parentRef.groupChildren?.get(fieldKey);
       if (childRef) refToKey.set(childRef, privKey);
       fieldToRootKey.set(fieldKey, privKey);
-      initialEntries.set(privKey, cloneInitialValue(unwrapDeep(parentVal[fieldKey])));
+      initialEntries.set(privKey, cloneIncoming(parentVal[fieldKey]));
     }
   }
 
@@ -417,7 +360,7 @@ export function createSetupStore<R extends Record<string, unknown>>(
       if (listEng) {
         root[key] = listEng.readSnapshot();
       } else {
-        root[key] = freezeFieldValue(cloneInitialValue(initialEntries.get(key)));
+        root[key] = freezeFieldValue(cloneIncoming(initialEntries.get(key)));
       }
     }
     return root;
@@ -506,7 +449,10 @@ export function createSetupStore<R extends Record<string, unknown>>(
   }
 
   function writeStateSlot(key: string | symbol, value: unknown): void {
-    reactor.writeKey(key, freezeFieldValue(value));
+    const raw = toRaw(value);
+    const cur = (reactor.readDraft() ?? reactor.readState())[key];
+    if (Object.is(cur, raw)) return;
+    reactor.writeKey(key, freezeDeep(cloneIncoming(value)));
   }
 
   // Bind state() refs: inside derived() they read deeply read-only snapshots; inside mutations they return writable CoW proxies.

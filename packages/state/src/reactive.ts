@@ -3,7 +3,7 @@
 // along the modified path (structural sharing) and freeze immutable snapshots.
 // Outside store mutation functions, consumers receive deeply read-only snapshots.
 
-export type PathStep = string | number | symbol | { readonly mapKey: unknown };
+export type PathStep = string | number | symbol | { readonly mapKey: unknown } | { readonly readMapKey: () => unknown };
 
 export type ReactiveHost = {
   readRoot(): Record<string | symbol, unknown>;
@@ -280,6 +280,84 @@ export function unwrapDeep<T>(value: T): T {
   if (deeplyFrozen.has(obj) && !containsMutableBuiltin.has(obj)) return raw;
   if (!hasProxyDeep(raw, new WeakSet<object>())) return raw;
   return unwrapDeepClone(raw, new WeakMap<object, object>());
+}
+
+function cloneIncomingWalk<T>(value: T, seen: WeakMap<object, unknown>): T {
+  if (value === null || typeof value !== "object") return value;
+  const raw = toRaw(value);
+  const obj = raw as object;
+  if ((obj as Record<symbol, unknown>)[PRESERVE_READONLY_SYMBOL]) return raw;
+  if (deeplyFrozen.has(obj) && !containsMutableBuiltin.has(obj)) return raw;
+  if (seen.has(obj)) return seen.get(obj) as T;
+
+  if (Array.isArray(raw)) {
+    const copy = new Array(raw.length);
+    seen.set(obj, copy);
+    for (let i = 0; i < raw.length; i++) {
+      copy[i] = cloneIncomingWalk(raw[i], seen);
+    }
+    return copy as T;
+  }
+
+  if (raw instanceof Map) {
+    const copy = new Map();
+    seen.set(obj, copy);
+    for (const [k, v] of raw.entries()) {
+      copy.set(cloneIncomingWalk(k, seen), cloneIncomingWalk(v, seen));
+    }
+    return copy as T;
+  }
+
+  if (raw instanceof Set) {
+    const copy = new Set();
+    seen.set(obj, copy);
+    for (const v of raw.values()) {
+      copy.add(cloneIncomingWalk(v, seen));
+    }
+    return copy as T;
+  }
+
+  if (raw instanceof Date || isTypedArray(raw) || raw instanceof DataView || isArrayBufferLike(raw)) {
+    const copy = cloneValue(raw);
+    seen.set(obj, copy as object);
+    return copy;
+  }
+
+  if (isPlainObject(raw)) {
+    const copy = Object.create(Object.getPrototypeOf(raw)) as Record<PropertyKey, unknown>;
+    seen.set(obj, copy);
+    const descs = Object.getOwnPropertyDescriptors(raw);
+    for (const key of Reflect.ownKeys(descs)) {
+      const desc = descs[key as keyof typeof descs] as PropertyDescriptor;
+      if ("value" in desc) {
+        Object.defineProperty(copy, key, {
+          value: cloneIncomingWalk(desc.value, seen),
+          enumerable: Boolean(desc.enumerable),
+          writable: true,
+          configurable: true
+        });
+      } else {
+        Object.defineProperty(copy, key, {
+          get: desc.get,
+          set: desc.set,
+          enumerable: Boolean(desc.enumerable),
+          configurable: true
+        });
+      }
+    }
+    return copy as T;
+  }
+
+  return raw;
+}
+
+export function cloneIncoming<T>(value: T): T {
+  if (value === null || typeof value !== "object") return value;
+  const raw = toRaw(value);
+  const obj = raw as object;
+  if ((obj as Record<symbol, unknown>)[PRESERVE_READONLY_SYMBOL]) return raw;
+  if (deeplyFrozen.has(obj) && !containsMutableBuiltin.has(obj)) return raw;
+  return cloneIncomingWalk(raw, new WeakMap<object, unknown>());
 }
 
 const deeplyFrozen = new WeakSet<object>();
@@ -563,22 +641,7 @@ export function wrapReadOnly<T>(value: T): T {
           return function* () { for (const v of target.values()) { const ro = wrapReadOnly(v); yield [ro, ro]; } };
         }
         if (typeof prop === "string" && SET_ALGEBRA_METHODS.has(prop) && typeof Reflect.get(target, prop, target) === "function") {
-          return (other: unknown) => {
-            const roSet = new Set<unknown>();
-            for (const v of target.values()) roSet.add(wrapReadOnly(v));
-            const fn = Reflect.get(roSet, prop, roSet) as (o: unknown) => unknown;
-            const rawOther = toRaw(other);
-            if (rawOther instanceof Set) {
-              const otherIsProxy = other !== rawOther;
-              const adapted = new Set<unknown>();
-              for (const v of rawOther.values()) {
-                const rv = toRaw(v);
-                adapted.add(otherIsProxy || target.has(rv) ? wrapReadOnly(rv) : v);
-              }
-              return fn.call(roSet, adapted);
-            }
-            return fn.call(roSet, other);
-          };
+          return (other: unknown) => runSetAlgebra(target, prop, other);
         }
         const member = Reflect.get(target, prop, target);
         return typeof member === "function" ? member.bind(target) : member;
@@ -637,8 +700,29 @@ export function wrapReadOnly<T>(value: T): T {
   return proxy as T;
 }
 
+function runSetAlgebra(target: Set<unknown>, prop: string, other: unknown): unknown {
+  const roSet = new Set<unknown>();
+  for (const v of target.values()) roSet.add(wrapReadOnly(v));
+  const fn = Reflect.get(roSet, prop, roSet) as (o: unknown) => unknown;
+  const rawOther = toRaw(other);
+  if (rawOther instanceof Set) {
+    const otherIsProxy = other !== rawOther;
+    const adapted = new Set<unknown>();
+    for (const v of rawOther.values()) {
+      const rv = toRaw(v);
+      adapted.add(otherIsProxy || target.has(rv) ? wrapReadOnly(rv) : v);
+    }
+    return fn.call(roSet, adapted);
+  }
+  return fn.call(roSet, other);
+}
+
 function isMapKeyStep(step: PathStep): step is { readonly mapKey: unknown } {
   return typeof step === "object" && step !== null && "mapKey" in step;
+}
+
+function isDynamicMapKeyStep(step: PathStep): step is { readonly readMapKey: () => unknown } {
+  return typeof step === "object" && step !== null && "readMapKey" in step;
 }
 
 function readStep(node: unknown, step: PathStep): unknown {
@@ -646,12 +730,19 @@ function readStep(node: unknown, step: PathStep): unknown {
   if (isMapKeyStep(step)) {
     return node instanceof Map ? node.get(step.mapKey) : undefined;
   }
+  if (isDynamicMapKeyStep(step)) {
+    return node instanceof Map ? node.get(step.readMapKey()) : undefined;
+  }
   return (node as Record<string | number | symbol, unknown>)[step];
 }
 
 function writeStep(clone: object, step: PathStep, value: unknown): void {
   if (isMapKeyStep(step)) {
     if (clone instanceof Map) clone.set(step.mapKey, value);
+    return;
+  }
+  if (isDynamicMapKeyStep(step)) {
+    if (clone instanceof Map) clone.set(step.readMapKey(), value);
     return;
   }
   (clone as Record<string | number | symbol, unknown>)[step] = value;
@@ -730,6 +821,8 @@ function formatPathKey(path: readonly PathStep[]): string {
     let token: string;
     if (isMapKeyStep(step)) {
       token = `m:${identifyKey(step.mapKey)}`;
+    } else if (isDynamicMapKeyStep(step)) {
+      token = `d:${identifyKey(step.readMapKey)}`;
     } else if (typeof step === "symbol") {
       token = identifyKey(step);
     } else {
@@ -738,6 +831,64 @@ function formatPathKey(path: readonly PathStep[]): string {
     out += `${token.length}:${token};`;
   }
   return out;
+}
+
+function wrapLiveMapKey(host: ReactiveHost, mapPath: readonly PathStep[], keyObj: unknown): unknown {
+  if (!isReactiveValue(keyObj)) return keyObj;
+  let activeKey: object = keyObj;
+  const keyHost: ReactiveHost = {
+    readRoot: () => {
+      const liveMap = readAtPath(host.readRoot(), mapPath);
+      return { item: liveMap instanceof Map && liveMap.has(activeKey) ? activeKey : undefined };
+    },
+    commitRoot: (next) => {
+      const nextKey = next.item as object | undefined;
+      if (nextKey === undefined || nextKey === activeKey) return;
+      const prevKey = activeKey;
+      const committed = mutateAtPath(host, mapPath, (clone) => {
+        const m = clone as Map<unknown, unknown>;
+        if (!m.has(prevKey)) return false;
+        const entries = Array.from(m.entries());
+        m.clear();
+        for (const [ek, ev] of entries) {
+          m.set(Object.is(ek, prevKey) ? nextKey : ek, ev);
+        }
+        return true;
+      });
+      if (committed) activeKey = nextKey;
+    },
+    batch: (fn) => host.batch(fn)
+  };
+  return new ReactiveCache().wrapLive(keyHost, ["item"]);
+}
+
+function wrapLiveSetElement(host: ReactiveHost, setPath: readonly PathStep[], elemObj: unknown): unknown {
+  if (!isReactiveValue(elemObj)) return elemObj;
+  let activeEl: object = elemObj;
+  const elHost: ReactiveHost = {
+    readRoot: () => {
+      const liveSet = readAtPath(host.readRoot(), setPath);
+      return { item: liveSet instanceof Set && liveSet.has(activeEl) ? activeEl : undefined };
+    },
+    commitRoot: (next) => {
+      const nextEl = next.item as object | undefined;
+      if (nextEl === undefined || nextEl === activeEl) return;
+      const prevEl = activeEl;
+      const committed = mutateAtPath(host, setPath, (clone) => {
+        const s = clone as Set<unknown>;
+        if (!s.has(prevEl)) return false;
+        const items = Array.from(s.values());
+        s.clear();
+        for (const entry of items) {
+          s.add(Object.is(entry, prevEl) ? nextEl : entry);
+        }
+        return true;
+      });
+      if (committed) activeEl = nextEl;
+    },
+    batch: (fn) => host.batch(fn)
+  };
+  return new ReactiveCache().wrapLive(elHost, ["item"]);
 }
 
 export class ReactiveCache {
@@ -795,11 +946,11 @@ export class ReactiveCache {
           if (prop === "set") {
             return (key: unknown, value: unknown) => {
               const rawKey = toRaw(key);
-              const rawVal = unwrapDeep(value);
+              const rawVal = toRaw(value);
               mutateAtPath(host, path, (clone) => {
                 const m = clone as Map<unknown, unknown>;
                 if (m.has(rawKey) && Object.is(m.get(rawKey), rawVal)) return false;
-                m.set(rawKey, rawVal);
+                m.set(rawKey, cloneIncoming(value));
                 return true;
               });
               return receiver;
@@ -831,8 +982,17 @@ export class ReactiveCache {
           if (prop === "forEach") {
             return (cb: (val: unknown, key: unknown, map: unknown) => void, thisArg?: unknown) => {
               node.forEach((val, key) => {
-                cb.call(thisArg, wrapChild(val, { mapKey: key }), key, receiver);
+                const wrappedKey = wrapLiveMapKey(host, path, key);
+                const valStep: PathStep = isReactiveValue(key)
+                  ? { readMapKey: () => toRaw(wrappedKey) }
+                  : { mapKey: key };
+                cb.call(thisArg, wrapChild(val, valStep), wrappedKey, receiver);
               });
+            };
+          }
+          if (prop === "keys") {
+            return function* () {
+              for (const k of node.keys()) yield wrapLiveMapKey(host, path, k);
             };
           }
           if (prop === "values") {
@@ -842,7 +1002,13 @@ export class ReactiveCache {
           }
           if (prop === "entries" || prop === Symbol.iterator) {
             return function* () {
-              for (const [k, v] of node.entries()) yield [k, wrapChild(v, { mapKey: k })];
+              for (const [k, v] of node.entries()) {
+                const wrappedKey = wrapLiveMapKey(host, path, k);
+                const valStep: PathStep = isReactiveValue(k)
+                  ? { readMapKey: () => toRaw(wrappedKey) }
+                  : { mapKey: k };
+                yield [wrappedKey, wrapChild(v, valStep)];
+              }
             };
           }
           const mapMember = Reflect.get(node, prop, node);
@@ -854,11 +1020,11 @@ export class ReactiveCache {
           if (prop === "has") return (value: unknown) => node.has(toRaw(value));
           if (prop === "add") {
             return (value: unknown) => {
-              const rawVal = unwrapDeep(value);
+              const rawVal = toRaw(value);
               mutateAtPath(host, path, (clone) => {
                 const s = clone as Set<unknown>;
                 if (s.has(rawVal)) return false;
-                s.add(rawVal);
+                s.add(cloneIncoming(value));
                 return true;
               });
               return receiver;
@@ -890,9 +1056,26 @@ export class ReactiveCache {
           if (prop === "forEach") {
             return (cb: (val: unknown, val2: unknown, set: unknown) => void, thisArg?: unknown) => {
               node.forEach((val) => {
-                cb.call(thisArg, val, val, receiver);
+                const wrappedEl = wrapLiveSetElement(host, path, val);
+                cb.call(thisArg, wrappedEl, wrappedEl, receiver);
               });
             };
+          }
+          if (prop === "values" || prop === "keys" || prop === Symbol.iterator) {
+            return function* () {
+              for (const v of node.values()) yield wrapLiveSetElement(host, path, v);
+            };
+          }
+          if (prop === "entries") {
+            return function* () {
+              for (const v of node.values()) {
+                const wrappedEl = wrapLiveSetElement(host, path, v);
+                yield [wrappedEl, wrappedEl];
+              }
+            };
+          }
+          if (typeof prop === "string" && SET_ALGEBRA_METHODS.has(prop) && typeof Reflect.get(node, prop, node) === "function") {
+            return (other: unknown) => runSetAlgebra(node, prop, other);
           }
           const setMember = Reflect.get(node, prop, node);
           return typeof setMember === "function" ? setMember.bind(node) : setMember;
@@ -999,7 +1182,7 @@ export class ReactiveCache {
         if (Array.isArray(node) && typeof prop === "string") {
           if (ARRAY_MUTATORS.has(prop)) {
             return (...args: unknown[]) => {
-              const cleanArgs = args.map((arg) => unwrapDeep(arg));
+              const cleanArgs = args.map((arg) => cloneIncoming(arg));
               let result: unknown;
               const didChange = mutateAtPath(host, path, (clone) => {
                 const arr = clone as unknown[];
@@ -1054,18 +1237,18 @@ export class ReactiveCache {
 
       set: (_t, prop, value) => {
         if (BLOCKED_KEYS.has(prop)) return false;
-        const cleanVal = unwrapDeep(value);
+        const rawVal = toRaw(value);
         mutateAtPath(host, path, (clone) => {
           const rec = clone as Record<string | symbol, unknown>;
           if (isTypedArray(clone)) {
             const hadOwn = Object.hasOwn(rec, prop);
             if (!hadOwn) return false;
             const prevVal = rec[prop];
-            rec[prop] = cleanVal;
+            rec[prop] = rawVal;
             return !Object.is(prevVal, rec[prop]);
           }
-          if (Object.is(rec[prop], cleanVal) && Object.hasOwn(rec, prop)) return false;
-          rec[prop] = cleanVal;
+          if (Object.is(rec[prop], rawVal) && Object.hasOwn(rec, prop)) return false;
+          rec[prop] = cloneIncoming(value);
           return true;
         });
         return true;
@@ -1086,7 +1269,7 @@ export class ReactiveCache {
         if (BLOCKED_KEYS.has(prop)) return false;
         if (descriptor.configurable === false) return false;
         const cleanDesc = "value" in descriptor
-          ? { ...descriptor, value: unwrapDeep(descriptor.value) }
+          ? { ...descriptor, value: cloneIncoming(descriptor.value) }
           : descriptor;
         mutateAtPath(host, path, (clone) => {
           Object.defineProperty(clone, prop, cleanDesc);

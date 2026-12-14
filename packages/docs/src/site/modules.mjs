@@ -57,7 +57,7 @@ function formatBytes(n) {
 }
 
 export function buildOverviewPage({ componentCount, buttonImports, stateBundles }) {
-  const coreGzip = stateBundles?.core?.gzipBytes ?? 13092;
+  const coreGzip = stateBundles?.core?.gzipBytes ?? 13659;
   const coreKiB = (coreGzip / 1024).toFixed(1);
   const children = [
     renderHeading("Four-submodule architecture"),
@@ -132,8 +132,8 @@ export function buildOverviewPage({ componentCount, buttonImports, stateBundles 
 }
 
 export function buildStatePages({ stateBundles } = {}) {
-  const coreRaw = stateBundles?.core?.rawBytes ?? 42223;
-  const coreGzip = stateBundles?.core?.gzipBytes ?? 13092;
+  const coreRaw = stateBundles?.core?.rawBytes ?? 44608;
+  const coreGzip = stateBundles?.core?.gzipBytes ?? 13659;
   const recRaw = stateBundles?.records?.rawBytes ?? 2563;
   const recGzip = stateBundles?.records?.gzipBytes ?? 1143;
 

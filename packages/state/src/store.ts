@@ -1,11 +1,15 @@
 import type { Immutable } from "./immutable.js";
 import type { ListChannel, ListKey } from "./list.js";
-import { ReactiveCache, toRaw, unwrapDeep } from "./reactive.js";
+import {
+  cloneIncoming, freezeDeep, ReactiveCache, toRaw, unwrapDeep, wrapReadOnly,
+  type ReactiveHost
+} from "./reactive.js";
 import { createReactor } from "./reactor.js";
 
-export type StateFields<S> = { -readonly [K in keyof S]: S[K] };
+export type StateFields<S> = { -readonly [K in keyof S]: Immutable<S[K]> };
+export type MutableStateFields<S> = { -readonly [K in keyof S]: S[K] };
 export type ReadonlyState<S> = Readonly<{ [K in keyof S]: Immutable<S[K]> }>;
-type Patch<S, T> = Partial<StateFields<S>> | ((state: StateFields<S>) => T);
+type Patch<S, T> = Partial<StateFields<S>> | ((state: MutableStateFields<S>) => T);
 export type Synchronous<T> = T & (Extract<T, PromiseLike<unknown>> extends never ? unknown : never);
 export type Getters<S> = Record<string, (state: ReadonlyState<S>) => unknown>;
 export type Actions = Record<string, (...args: never[]) => unknown>;
@@ -15,7 +19,7 @@ type BoundActions<A> = { readonly [K in keyof A]: OmitThisParameter<A[K]> };
 export type StoreMethods<S> = {
   readonly $id: string;
   readonly $state: ReadonlyState<S>;
-  $patch<T>(update: (state: StateFields<S>) => T): T;
+  $patch<T>(update: (state: MutableStateFields<S>) => T): T;
   $patch(update: Partial<StateFields<S>>): void;
   $patch<T>(update: Patch<S, T>): T | void;
   $reset(): void;
@@ -23,12 +27,13 @@ export type StoreMethods<S> = {
 };
 
 export type Store<S, G, A> = StateFields<S> & GetterValues<G> & BoundActions<A> & StoreMethods<S>;
+export type ActionStore<S, G, A> = MutableStateFields<S> & GetterValues<G> & BoundActions<A> & StoreMethods<S>;
 export type StoreSnapshot<S, G, A> = ReadonlyState<S> & GetterValues<G> & BoundActions<A> & StoreMethods<S>;
 
 export type StoreOptions<S, G extends Getters<S>, A extends Actions> = {
   state: () => S;
   getters?: G & Getters<S> & ThisType<ReadonlyState<S> & GetterValues<G>>;
-  actions?: A & ThisType<Store<S, G, A>>;
+  actions?: A & ThisType<ActionStore<S, G, A>>;
 };
 
 export type StoreInstance<Snap, RawStore> = {
@@ -54,12 +59,35 @@ export function createStore<S extends object, G extends Getters<S>, A extends Ac
         Reflect.ownKeys(value).length !== Object.keys(value).length) {
       throw new TypeError(`[${id}] State must be a plain object with enumerable string keys`);
     }
-    return unwrapDeep({ ...value }) as Record<string | symbol, unknown>;
+    const cloned = cloneIncoming(value) as Record<string | symbol, unknown>;
+    return freezeDeep(cloned);
   }
 
   const initial = readState();
   const keys = Object.keys(initial) as (keyof S & string)[];
-  const reactor = createReactor<ReadonlyState<S>>(id, initial, keys, (root) => root as ReadonlyState<S>);
+
+  function freezeStateRoot(next: Record<string | symbol, unknown>): Record<string | symbol, unknown> {
+    for (const key of keys) {
+      next[key] = freezeDeep(unwrapDeep(next[key]));
+    }
+    return next;
+  }
+
+  function extractPublicState(root: Record<string | symbol, unknown>): ReadonlyState<S> {
+    const pub: Record<string, unknown> = {};
+    for (const key of keys) {
+      pub[key] = wrapReadOnly(freezeDeep(unwrapDeep(root[key])));
+    }
+    return Object.freeze(pub) as ReadonlyState<S>;
+  }
+
+  const reactor = createReactor<ReadonlyState<S>>(id, initial, keys, extractPublicState);
+  const reactiveHost: ReactiveHost = {
+    readRoot: reactor.host.readRoot,
+    commitRoot: (next) => reactor.host.commitRoot(freezeStateRoot(next)),
+    batch: reactor.host.batch
+  };
+
   let hydrationState = typeof window === "undefined" ? undefined : reactor.readPublic();
   let viewedState: ReadonlyState<S> | undefined;
   let view: StoreSnapshot<S, G, A>;
@@ -67,15 +95,22 @@ export function createStore<S extends object, G extends Getters<S>, A extends Ac
   const getterValues = new WeakMap<object, Map<string, unknown>>();
   const reactive = new ReactiveCache();
 
+  function writeStateSlot(key: keyof S & string, value: unknown): void {
+    const raw = toRaw(value);
+    const cur = (reactor.readDraft() ?? reactor.readState())[key];
+    if (Object.is(cur, raw)) return;
+    reactor.writeKey(key, freezeDeep(cloneIncoming(value)));
+  }
+
   function patch<T>(update: Patch<S, T>): T | void {
-    if (typeof update === "function") return reactor.batch(() => update(store));
+    if (typeof update === "function") return reactor.batch(() => update(actionStore));
     const updates = Object.keys(update) as (keyof S & string)[];
     const currentState = reactor.readState();
     for (const key of updates) {
       if (!Object.hasOwn(currentState, key)) throw new TypeError(`[${id}] Unknown state key: ${String(key)}`);
     }
     reactor.batch(() => {
-      for (const key of updates) reactor.writeKey(key, toRaw(update[key]));
+      for (const key of updates) writeStateSlot(key, update[key]);
     });
   }
 
@@ -84,7 +119,9 @@ export function createStore<S extends object, G extends Getters<S>, A extends Ac
     if (keys.length !== Object.keys(next).length || keys.some((key) => !Object.hasOwn(next, key))) {
       throw new TypeError(`[${id}] The state factory must return the same keys on reset`);
     }
-    patch(next as Partial<StateFields<S>>);
+    reactor.batch(() => {
+      for (const key of keys) reactor.writeKey(key, next[key]);
+    });
   }
 
   const methods = { $id: id, $patch: patch, $reset: reset, $subscribe: reactor.subscribe };
@@ -99,14 +136,20 @@ export function createStore<S extends object, G extends Getters<S>, A extends Ac
     trackedKeys.add(key);
     Object.defineProperty(methods, key, {
       get(this: StoreSnapshot<S, G, A>) {
-        if (this === store) {
+        if (this === (store as unknown) || this === (actionStore as unknown)) {
           const draft = reactor.readDraft();
-          if (draft) return getter.call(store as unknown as ReadonlyState<S> & GetterValues<G>, draft as ReadonlyState<S>);
+          if (draft) {
+            const draftSnap = createSnapshot(extractPublicState(draft));
+            return Reflect.get(draftSnap, key);
+          }
           return Reflect.get(getSnapshot(), key);
         }
         let cache = getterValues.get(this);
         if (!cache) getterValues.set(this, cache = new Map());
-        if (!cache.has(key)) cache.set(key, getter.call(this as unknown as ReadonlyState<S> & GetterValues<G>, this.$state));
+        if (!cache.has(key)) {
+          const computed = getter.call(this as unknown as ReadonlyState<S> & GetterValues<G>, this.$state);
+          cache.set(key, wrapReadOnly(freezeDeep(unwrapDeep(computed))));
+        }
         return cache.get(key);
       }
     });
@@ -116,24 +159,46 @@ export function createStore<S extends object, G extends Getters<S>, A extends Ac
   for (const [key, action] of Object.entries(actions)) {
     checkMember(key);
     Object.defineProperty(methods, key, {
-      value: (...args: never[]) => reactor.batch(() => action.apply(store, args))
+      value: (...args: never[]) => reactor.batch(() => action.apply(actionStore, args))
     });
   }
   Object.freeze(methods);
 
-  const store = Object.create(methods) as Store<S, G, A>;
-  Object.defineProperty(store, "$state", {
+  // Internal writable view bound ONLY as `this` inside actions and as the draft argument in `$patch(fn)`.
+  const actionStore = Object.create(methods) as ActionStore<S, G, A>;
+  Object.defineProperty(actionStore, "$state", {
     get: () => {
       const draft = reactor.readDraft();
-      return draft ? Object.freeze({ ...draft }) : reactor.readPublic();
+      return draft ? extractPublicState(draft) : reactor.readPublic();
     }
   });
   for (const key of keys) {
     checkMember(key);
+    Object.defineProperty(actionStore, key, {
+      enumerable: true,
+      get: () => reactive.wrapLive(reactiveHost, [key]),
+      set: (value: MutableStateFields<S>[typeof key]) => writeStateSlot(key, value)
+    });
+  }
+  Object.seal(actionStore);
+
+  // Public store returned by `getStore()`: exposes deeply read-only values on read while
+  // keeping top-level setter compatibility (`store.count = 3`).
+  const store = Object.create(methods) as Store<S, G, A>;
+  Object.defineProperty(store, "$state", {
+    get: () => {
+      const draft = reactor.readDraft();
+      return draft ? extractPublicState(draft) : reactor.readPublic();
+    }
+  });
+  for (const key of keys) {
     Object.defineProperty(store, key, {
       enumerable: true,
-      get: () => reactive.wrapLive(reactor.host, [key]),
-      set: (value: StateFields<S>[typeof key]) => reactor.writeKey(key, value)
+      get: () => {
+        const draft = reactor.readDraft();
+        return draft ? extractPublicState(draft)[key] : reactor.readPublic()[key];
+      },
+      set: (value: StateFields<S>[typeof key]) => writeStateSlot(key, value)
     });
   }
   Object.seal(store);

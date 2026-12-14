@@ -7,7 +7,7 @@
 
 import type { Immutable } from "./immutable.js";
 import {
-  applyDraftMutation, freezeDeep, isPlainObject, PRESERVE_READONLY_SYMBOL, ReactiveCache, toRaw, unwrapDeep, wrapReadOnly,
+  applyDraftMutation, cloneIncoming, freezeDeep, isPlainObject, PRESERVE_READONLY_SYMBOL, ReactiveCache, toRaw, unwrapDeep, wrapReadOnly,
   type ReactiveHost
 } from "./reactive.js";
 
@@ -176,7 +176,7 @@ export function createListEngine<T extends object, K extends ListKey>(
     if (item === null || typeof item !== "object") {
       throw new TypeError("List items must be objects");
     }
-    const clean = unwrapDeep(item);
+    const clean = cloneIncoming(item);
     return freezeDeep(clean) as Immutable<T>;
   }
 
@@ -185,6 +185,8 @@ export function createListEngine<T extends object, K extends ListKey>(
       indexById.set(mutableIds[i]!, i);
     }
   }
+
+  const seededInitial: Immutable<T>[] = initialItems.map((item) => freezeItem(item));
 
   function populateInitial(items: Iterable<T>): void {
     records = new Map();
@@ -208,7 +210,7 @@ export function createListEngine<T extends object, K extends ListKey>(
     currentNode = { ids: frozenIds, observed: false, chainDepth: 0 };
   }
 
-  populateInitial(initialItems);
+  populateInitial(seededInitial as unknown as T[]);
 
   function readFromNode(node: ListDeltaNode<T, K>, id: K): Immutable<T> | undefined {
     const key = normalizeLookupKey(id);
@@ -462,7 +464,7 @@ export function createListEngine<T extends object, K extends ListKey>(
   }
 
   function resetItems(): void {
-    setItems(initialItems);
+    setItems(seededInitial as unknown as T[]);
   }
 
   const channel: ListChannel = {
