@@ -8,12 +8,12 @@ import { COOKBOOK_GROUPS, slugifyHeading } from "./navigation.mjs";
 import { highlightCode } from "./highlight.mjs";
 
 const ROUTER_HOOK_NAMES = [
-  "onNavigateStart",
-  "onTransitionStart",
-  "onAnimationStart",
-  "onAnimationEnd",
-  "onTransitionEnd",
-  "onNavigateEnd"
+  "onRouteTransitionStart",
+  "onPreAnimationTransitionStart",
+  "onPreAnimationTransitionEnd",
+  "onTransitionAnimationStart",
+  "onTransitionAnimationEnd",
+  "onRouteTransitionEnd"
 ];
 
 function buildInitialLineNumbers(source) {

@@ -509,7 +509,7 @@ export function RoutePrefetchDemo() {
         </Toolbar>
         <Heading level={3} size="md">File-system route prefetch queue</Heading>
         <Paragraph>
-          Hovering or focusing a route warms both the JSON loader and coalesced CSS/JS bundle with zero duplicate in-flight fetches.
+          Hovering or focusing a native &lt;a href&gt; warms route data and remote asset hints with zero duplicate in-flight fetches.
         </Paragraph>
         <Table aria-label="Prefetched FS routes">
           <TableHead>
@@ -521,12 +521,12 @@ export function RoutePrefetchDemo() {
           </TableHead>
           <TableBody>
             <TableRow selected>
-              <HeaderCell scope="row">routes/deployments/[id].tsx</HeaderCell>
+              <HeaderCell scope="row">app/deployments/[id]/page.tsx</HeaderCell>
               <TableCell>/deployments/rel-409</TableCell>
               <TableCell>HIT (1 req)</TableCell>
             </TableRow>
             <TableRow>
-              <HeaderCell scope="row">routes/(ops)/audit.tsx</HeaderCell>
+              <HeaderCell scope="row">app/(ops)/audit/page.tsx</HeaderCell>
               <TableCell>/audit</TableCell>
               <TableCell>WARM (intent)</TableCell>
             </TableRow>
@@ -546,21 +546,21 @@ export function TransitionHooksDemo() {
     <Card>
       <Stack gap={3}>
         <Toolbar>
-          <Badge tone="success">onNavigateStart</Badge>
-          <Badge tone="accent">onTransitionStart</Badge>
-          <Badge tone="warn">onAnimationStart</Badge>
+          <Badge tone="success">onRouteTransitionStart</Badge>
+          <Badge tone="accent">onPreAnimationTransitionStart</Badge>
+          <Badge tone="warn">onTransitionAnimationStart</Badge>
         </Toolbar>
         <Heading level={3} size="md">Deterministic view transition pipeline</Heading>
         <Paragraph>
-          Navigation coordinates View Transitions and CSS animation hooks without spinner flashes, bypassing motion synchronously when prefers-reduced-motion is active.
+          One createRouter() coordinates pre-animation asset decoding, synchronous View Transition DOM commits, and reduced-motion bypass without spinner flashes.
         </Paragraph>
         <List ordered divided>
-          <ListItem selected>onNavigateStart -- validate guard &amp; mark start</ListItem>
-          <ListItem>onTransitionStart -- capture origin trigger aperture</ListItem>
-          <ListItem>onAnimationStart -- enter target route frame</ListItem>
-          <ListItem>onAnimationEnd -- release transient motion attributes</ListItem>
-          <ListItem>onTransitionEnd -- finalize top-layer paint</ListItem>
-          <ListItem>onNavigateEnd -- focus main landmark &amp; record metric</ListItem>
+          <ListItem selected>onRouteTransitionStart -- validate guard &amp; warm loader</ListItem>
+          <ListItem>onPreAnimationTransitionStart -- decode hero images &amp; fonts</ListItem>
+          <ListItem>onPreAnimationTransitionEnd -- settle before View Transition</ListItem>
+          <ListItem>onTransitionAnimationStart -- compositor ready frame</ListItem>
+          <ListItem>onTransitionAnimationEnd -- clear transient transition attrs</ListItem>
+          <ListItem>onRouteTransitionEnd -- restore focus &amp; record metric</ListItem>
         </List>
         <Toolbar>
           <Button type="button" variant="primary" compact>Trigger route transition</Button>

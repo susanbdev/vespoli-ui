@@ -19,7 +19,7 @@ const archives = [];
 const entries = [];
 const core = process.argv[2] === "--core";
 const components = core ? [] : read("dist/manifest.json").components.map((c) => c.name);
-const names = [...read("package.json").workspaces, "packages/state"];
+const names = [...read("package.json").workspaces, "packages/state", "packages/router"];
 const [selected, artifact, ...rest] = process.argv.slice(2);
 assert.ok(core ? artifact && rest.length === 1 : !rest.length && (selected === undefined || (artifact && names.includes(selected))));
 let testedArtifact = false;
@@ -102,7 +102,7 @@ try {
     archives.push({ name, version, file: "../" + pack.filename, integrity: pack.integrity, peers: manifest.peerDependencies });
     console.log(name, version, pack.files.length, pack.size, digest(readFileSync(archive)));
   }
-  assert.equal(archives.length, core ? 2 : 7);
+  assert.equal(archives.length, core ? 2 : 8);
   if (!core && selected !== undefined) assert.ok(testedArtifact, "Release package was not tested");
   for (const react of [18, 19]) {
     const cwd = path.join(scratch, String(react));
@@ -231,6 +231,7 @@ assert.match(compileScssInline(".demo { color: red; }", process.cwd()), /color:r
       ["@susanbdev/data", "shouldRetryRequest", /\/(?:query|ssr)\.js$/],
       ["@susanbdev/styled", "t", /\/globals\.js$/],
       ["@susanbdev/styled-compiler", "computeSha256", /\/(?:vite|esbuild|css-builder)\.js$/],
+      ["@susanbdev/router", "createRouter", /\/(?:query|react|fs|ssg|vite|esbuild)\.js$/],
       ["@susanbdev/state", "defineStore", /\/records\.js$/]
     ]) {
       if (core && name !== "@susanbdev/state") continue;
