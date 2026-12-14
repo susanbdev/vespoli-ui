@@ -256,7 +256,18 @@ async function bundleBrowserApp(): Promise<string> {
     tsconfigRaw: {},
     define: {
       "process.env.NODE_ENV": '"production"'
-    }
+    },
+    plugins: [
+      {
+        name: "local-router-dist",
+        setup(build) {
+          build.onResolve({ filter: /^@susanbdev\/router(?:\/(query|assets|react))?$/ }, (args) => {
+            const sub = args.path === "@susanbdev/router" ? "index" : args.path.slice("@susanbdev/router/".length);
+            return { path: path.join(REPO_ROOT, "packages", "router", "dist", `${sub}.js`) };
+          });
+        }
+      }
+    ]
   });
   return res.outputFiles[0]!.text;
 }

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import { createRouter, type RouteRecord } from "@susanbdev/router";
-import { q } from "@susanbdev/router/query";
+import { createRouter, type RouteRecord } from "../../packages/router/src/index.ts";
+import { q } from "../../packages/router/src/query.ts";
 import {
   RouterOutlet,
   RouterScope,
@@ -13,7 +13,7 @@ import {
   useQueryParam,
   useRouter,
   useRouteTransition
-} from "@susanbdev/router/react";
+} from "../../packages/router/src/react.ts";
 
 describe("@susanbdev/router/react -- fail-closed SSR, RouterScope, RouterOutlet, selectors, and query hooks", () => {
   it("fails closed when hooks render on SSR without RouterScope", () => {

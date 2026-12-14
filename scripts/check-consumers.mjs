@@ -19,7 +19,7 @@ const archives = [];
 const entries = [];
 const core = process.argv[2] === "--core";
 const components = core ? [] : read("dist/manifest.json").components.map((c) => c.name);
-const names = [...read("package.json").workspaces, "packages/state"];
+const names = [...read("package.json").workspaces, "packages/state", "packages/router"];
 const [selected, artifact, ...rest] = process.argv.slice(2);
 assert.ok(core ? artifact && rest.length === 1 : !rest.length && (selected === undefined || (artifact && names.includes(selected))));
 let testedArtifact = false;

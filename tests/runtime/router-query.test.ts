@@ -6,7 +6,7 @@ import {
   mergeQuery,
   parseQuery,
   q
-} from "@susanbdev/router/query";
+} from "../../packages/router/src/query.ts";
 
 describe("@susanbdev/router/query -- typed query codecs and microtask batching", () => {
   const FilterSchema = {

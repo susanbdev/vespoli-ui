@@ -8,7 +8,7 @@ import {
   parseLocation,
   sanitizeRouteUrl,
   type TransitionContext
-} from "@susanbdev/router";
+} from "../../packages/router/src/index.ts";
 import { runMotionLifecycle } from "@susanbdev/lifecycle/motion";
 
 describe("@susanbdev/router core -- URL, trie, single-router history, and 6 transition hooks", () => {

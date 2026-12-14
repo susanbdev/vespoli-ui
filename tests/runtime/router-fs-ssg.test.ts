@@ -7,9 +7,9 @@ import {
   compileRouteTree,
   emitRouteModule,
   emitRouteTypes
-} from "@susanbdev/router/fs";
-import { createRouterVitePlugin } from "@susanbdev/router/vite";
-import { createRouterEsbuildPlugin } from "@susanbdev/router/esbuild";
+} from "../../packages/router/src/fs.ts";
+import { createRouterVitePlugin } from "../../packages/router/src/vite.ts";
+import { createRouterEsbuildPlugin } from "../../packages/router/src/esbuild.ts";
 import {
   createHtmlSwapAdapter,
   parseRoutePayload,
@@ -17,8 +17,8 @@ import {
   renderSpeculationRules,
   renderStaticSite,
   serializeRoutePayload
-} from "@susanbdev/router/ssg";
-import { createRouter } from "@susanbdev/router";
+} from "../../packages/router/src/ssg.ts";
+import { createRouter } from "../../packages/router/src/index.ts";
 
 function makeFixtureDir(name: string): string {
   const dir = path.join(process.cwd(), "target", "test-fs-" + name + "-" + process.pid);

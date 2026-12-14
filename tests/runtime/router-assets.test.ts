@@ -4,7 +4,7 @@ import {
   createAssetCache,
   createPrefetchQueue,
   validateAsset
-} from "@susanbdev/router/assets";
+} from "../../packages/router/src/assets.ts";
 
 describe("@susanbdev/router/assets -- asset validation, L1/L2 cache, pre-decode, and adaptive prefetch", () => {
   it("enforces HTTPS/same-origin allowlist and Law-5 zero-vector rejection", () => {
