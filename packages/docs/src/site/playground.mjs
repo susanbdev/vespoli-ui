@@ -98,12 +98,12 @@ const instance = createStore("cookbookPlayground", {
     routePath: `/cookbook/${recipeId}`,
     batchScale: 100,
     routerHooks: [
-      "onNavigateStart",
-      "onTransitionStart",
-      "onAnimationStart",
-      "onAnimationEnd",
-      "onTransitionEnd",
-      "onNavigateEnd"
+      "onRouteTransitionStart",
+      "onPreAnimationTransitionStart",
+      "onPreAnimationTransitionEnd",
+      "onTransitionAnimationStart",
+      "onTransitionAnimationEnd",
+      "onRouteTransitionEnd"
     ],
     sourceOrigin: "init"
   }),

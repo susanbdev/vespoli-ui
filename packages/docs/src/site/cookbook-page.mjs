@@ -7,12 +7,12 @@ import { renderLocalLink as link } from "./page.mjs";
 import { COOKBOOK_GROUPS, slugifyHeading } from "./navigation.mjs";
 
 const ROUTER_HOOK_NAMES = [
-  "onNavigateStart",
-  "onTransitionStart",
-  "onAnimationStart",
-  "onAnimationEnd",
-  "onTransitionEnd",
-  "onNavigateEnd"
+  "onRouteTransitionStart",
+  "onPreAnimationTransitionStart",
+  "onPreAnimationTransitionEnd",
+  "onTransitionAnimationStart",
+  "onTransitionAnimationEnd",
+  "onRouteTransitionEnd"
 ];
 
 export function buildCookbookIndex(examples) {

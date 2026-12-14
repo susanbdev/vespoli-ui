@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  createQueryBatcher,
+  formatQuery,
+  mergeQuery,
+  parseQuery,
+  q
+} from "@susanbdev/router/query";
+
+describe("@susanbdev/router/query -- typed query codecs and microtask batching", () => {
+  const FilterSchema = {
+    page: q.integer().min(1).default(1),
+    ratio: q.number().min(0).max(1).optional(),
+    sort: q.enum(["newest", "oldest"] as const).default("newest"),
+    tags: q.array(q.string(), { format: "comma" }).default([]),
+    dense: q.boolean().default(false),
+    since: q.date().optional(),
+    meta: q
+      .json<{ readonly ok: boolean }>(
+        (v): v is { readonly ok: boolean } =>
+          Boolean(v && typeof v === "object" && "ok" in v),
+        { maxBytes: 256, maxDepth: 4 }
+      )
+      .optional()
+  };
+
+  it("parses valid query params and rejects NaN, Infinity, whitespace, and malformed dates", () => {
+    const parsed = parseQuery(
+      "?page=3&ratio=0.5&sort=oldest&tags=alpha,beta&dense=1&since=2026-12-01T00:00:00.000Z&meta=%7B%22ok%22%3Atrue%7D",
+      FilterSchema
+    );
+    assert.equal(parsed.page, 3);
+    assert.equal(parsed.ratio, 0.5);
+    assert.equal(parsed.sort, "oldest");
+    assert.deepEqual(parsed.tags, ["alpha", "beta"]);
+    assert.equal(parsed.dense, true);
+    assert.equal(parsed.since?.toISOString(), "2026-12-01T00:00:00.000Z");
+    assert.deepEqual(parsed.meta, { ok: true });
+
+    const fallback = parseQuery(
+      "?page=&ratio=NaN&ratio=Infinity&since=12345&sort=hacked&dense=maybe",
+      FilterSchema
+    );
+    assert.equal(fallback.page, 1);
+    assert.equal(fallback.ratio, undefined);
+    assert.equal(fallback.since, undefined);
+    assert.equal(fallback.sort, "newest");
+    assert.equal(fallback.dense, false);
+  });
+
+  it("blocks prototype pollution, enforces JSON byte/depth caps, and preserves unmanaged params", () => {
+    const evilPayload = encodeURIComponent(
+      '{"__proto__":{"polluted":true},"constructor":{"x":1},"ok":true}'
+    );
+    const parsed = parseQuery(`?meta=${evilPayload}`, FilterSchema);
+    assert.equal(({} as Record<string, unknown>).polluted, undefined);
+    assert.equal(Object.hasOwn(parsed.meta ?? {}, "__proto__"), false);
+    assert.equal(Object.hasOwn(parsed.meta ?? {}, "constructor"), false);
+    assert.equal(parsed.meta?.ok, true);
+
+    const tooDeep = encodeURIComponent('{"a":{"b":{"c":{"d":{"e":{"ok":true}}}}},"ok":true}');
+    assert.equal(parseQuery(`?meta=${tooDeep}`, FilterSchema).meta, undefined);
+
+    const tooBig = encodeURIComponent(`{"ok":true,"pad":"${"x".repeat(300)}"}`);
+    assert.equal(parseQuery(`?meta=${tooBig}`, FilterSchema).meta, undefined);
+
+    const formatted = formatQuery(
+      { page: 1, sort: "oldest", dense: true },
+      FilterSchema,
+      { omitDefaults: true }
+    );
+    assert.equal(formatted, "?dense=true&sort=oldest");
+
+    const merged = mergeQuery(
+      "?utm_source=github&page=2&sort=newest",
+      { page: 1, dense: true },
+      FilterSchema
+    );
+    assert.equal(merged.changed, true);
+    assert.equal(merged.search, "?dense=true&utm_source=github");
+
+    const noop = mergeQuery("?dense=true&utm_source=github", { dense: true }, FilterSchema);
+    assert.equal(noop.changed, false);
+  });
+
+  it("batches synchronous updates in one microtask defaulting to replace and scroll false", async () => {
+    const commits: Array<{
+      readonly patch: Record<string, unknown>;
+      readonly history: string;
+      readonly scroll: boolean;
+    }> = [];
+
+    const batcher = createQueryBatcher<typeof FilterSchema>((patch, opts) => {
+      commits.push({
+        patch: { ...patch },
+        history: opts.history,
+        scroll: opts.scroll
+      });
+    });
+
+    const p1 = batcher.enqueue({ page: 4 });
+    const p2 = batcher.enqueue({ sort: "oldest" });
+    const p3 = batcher.enqueue({ dense: true });
+    await Promise.all([p1, p2, p3]);
+
+    assert.equal(commits.length, 1);
+    assert.deepEqual(commits[0], {
+      patch: { page: 4, sort: "oldest", dense: true },
+      history: "replace",
+      scroll: false
+    });
+  });
+});

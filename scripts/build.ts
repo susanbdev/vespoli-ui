@@ -40,7 +40,7 @@ const ROOT_DIST = path.join(REPO_ROOT, "dist");
 const PKG_DIST = path.join(REPO_ROOT, "packages", "ui", "dist");
 const requireFont = createRequire(import.meta.url);
 
-function readPackageVersion(id: "ui" | "lifecycle" | "contracts" | "data"): string {
+function readPackageVersion(id: "ui" | "lifecycle" | "contracts" | "data" | "router"): string {
   const metadata = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "packages", id, "package.json"), "utf8"));
   if (metadata.name !== "@susanbdev/" + id || typeof metadata.version !== "string") {
     throw new Error("Invalid package identity for " + id);
@@ -471,6 +471,7 @@ export function buildAll(): {
   buildLifecycleDist();
   buildContractsDist();
   buildDataDist();
+  buildRouterDist();
   for (const name of ["styled", "styled-compiler"]) {
     fs.rmSync(path.join(REPO_ROOT, "packages", name, "dist"), { recursive: true, force: true });
   }
@@ -687,6 +688,56 @@ function buildDataDist(): void {
   fs.writeFileSync(
     path.join(dtDist, "manifest.json"),
     JSON.stringify(dtManifest, null, 2) + "\n",
+    "utf8"
+  );
+}
+
+function buildRouterDist(): void {
+  const rtSrc = path.join(REPO_ROOT, "packages", "router", "src");
+  const rtDist = path.join(REPO_ROOT, "packages", "router", "dist");
+  if (!fs.existsSync(rtSrc)) return;
+  stripTsPackageDir(rtSrc, rtDist);
+
+  const rtManifest = {
+    schemaVersion: 1,
+    package: "@susanbdev/router",
+    version: readPackageVersion("router"),
+    ssrSafe: true,
+    coreCoupling: "zero",
+    telemetry: false,
+    browserSafeEntrypoints: [
+      "@susanbdev/router",
+      "@susanbdev/router/query",
+      "@susanbdev/router/assets",
+      "@susanbdev/router/react"
+    ],
+    buildTimeEntrypoints: [
+      "@susanbdev/router/fs",
+      "@susanbdev/router/ssg",
+      "@susanbdev/router/vite",
+      "@susanbdev/router/esbuild"
+    ],
+    hooks: [
+      "onRouteTransitionStart",
+      "onPreAnimationTransitionStart",
+      "onPreAnimationTransitionEnd",
+      "onTransitionAnimationStart",
+      "onTransitionAnimationEnd",
+      "onRouteTransitionEnd"
+    ],
+    capabilities: [
+      "Unified single-router createRouter() with Navigation API, History API fallback, and headless SSR/SSG stack",
+      "Native <a href> and @susanbdev/ui <Link href> interception without href rewrites",
+      "Six deterministic View Transition and pre-animation lifecycle hooks",
+      "Static remote asset optimizer with L1 LRU, L2 JSON/HTML Cache Storage, bounded decode, and network-aware prefetch",
+      "Standalone prototype-safe typed query parameter codecs with microtask batching",
+      "Provider-free React bindings with fail-closed SSR RouterScope, useRouter, and useHistory escape hatches",
+      "Optional Next.js App Router FS compiler, dual-mode SSG, hardened zero-React HTML-swap, and Vite/esbuild plugins"
+    ]
+  };
+  fs.writeFileSync(
+    path.join(rtDist, "manifest.json"),
+    JSON.stringify(rtManifest, null, 2) + "\n",
     "utf8"
   );
 }

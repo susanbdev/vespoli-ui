@@ -5,7 +5,7 @@ import ts from "typescript";
 // Emit declarations against the authored APIs. Never overwrite the statically
 // extracted UI JavaScript with a transpilation of the styled templates.
 export function emitPackages(root: string, esm: string, components: ReadonlyMap<string, string>): void {
-  const names = ["styled", "styled-compiler", "contracts", "lifecycle", "data", "ui"];
+  const names = ["styled", "styled-compiler", "contracts", "lifecycle", "data", "router", "ui"];
   const packages = path.join(root, "packages");
   const output = (name: string) => name === "ui" ? esm : path.join(packages, name, "dist");
   const inputs = names.flatMap((name) => {

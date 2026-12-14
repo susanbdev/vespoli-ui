@@ -74,8 +74,8 @@ export function buildOverviewPage({ componentCount, buttonImports, stateBundles 
         link("state/", "Read State documentation")),
       h("article", { className: "docs-pillar-card" },
         h("span", { className: "docs-pillar-pkg" }, "@susanbdev/router"),
-        h("p", { className: "docs-pillar-title" }, "FS Router & Deterministic Hooks"),
-        h("p", { className: "docs-pillar-desc" }, "Next.js-style file-system routing with built-in asset fetch caching, hover prefetching, and navigation, view transition, and animation lifecycle hooks."),
+        h("p", { className: "docs-pillar-title" }, "Single Router & 6 Lifecycle Hooks"),
+        h("p", { className: "docs-pillar-desc" }, "Unified createRouter() with native <a href> interception, remote asset pre-decoding, typed query codecs, optional App Router FS routing, and dual-mode SSG."),
         link("router/", "Read Router documentation")),
       h("article", { className: "docs-pillar-card" },
         h("span", { className: "docs-pillar-pkg" }, "@susanbdev/compiler"),
@@ -442,69 +442,74 @@ export function buildRouterPages() {
   return [
     {
       route: "router/",
-      title: "File-System Router (@susanbdev/router)",
+      title: "Single-Router Architecture (@susanbdev/router)",
       eyebrow: "Submodule 3 of 4 -- @susanbdev/router",
-      lead: "Next.js-style file-system routing architecture combining built-in asset fetch caching, predictive prefetching, and six deterministic navigation, transition, and animation lifecycle hooks.",
+      lead: "One unified createRouter() API combining native <a href> interception, remote asset pre-decoding, typed query codecs, optional Next.js App Router FS routing, dual-mode SSG, and six deterministic lifecycle hooks.",
       children: [
         renderHeading("Router architecture"),
-        h(Paragraph, null, "@susanbdev/router compiles your routes/ directory into a flat static match trie at build time, pairing every route node with its precomputed static CSS/JS chunk manifest from @susanbdev/compiler."),
+        h(Paragraph, null, "@susanbdev/router ships one single router: createRouter(). Internally it binds the native Navigation API when present, falls back seamlessly to delegated <a href> click + popstate + window.history on older browsers, and runs an in-memory stack during SSR/SSG -- with zero toHref rewrites and native @susanbdev/ui <Link href> compatibility."),
         renderHeading("Six deterministic hooks"),
         renderDataGrid("Deterministic @susanbdev/router lifecycle hooks", ["Hook", "Phase", "Primary Responsibility"], [
-          ["onNavigateStart", "Navigation", "Validate route guard, record mark, prime coalesced chunk fetch"],
-          ["onTransitionStart", "View Transition", "Start native document.startViewTransition() aperture from origin trigger"],
-          ["onAnimationStart", "Animation", "Bind CSS keyframe or @starting-style motion phase without JS timers"],
-          ["onAnimationEnd", "Animation", "Release transient transition classes and commit final geometry"],
-          ["onTransitionEnd", "View Transition", "Finalize top-layer / view-transition pseudo-element cleanup"],
-          ["onNavigateEnd", "Navigation", "Restore focus target, emit paint/INP telemetry, commit history"]
+          ["onRouteTransitionStart", "Navigation", "Run sync/async route guards, abortable loader, and asset preloads; stamp data-vui-nav-state=\"loading\""],
+          ["onPreAnimationTransitionStart", "Pre-Animation", "Decode hero images (img.decode()), bound document.fonts.load(), await stylesheets, set data-vui-transition"],
+          ["onPreAnimationTransitionEnd", "Pre-Animation", "Finalize pre-snapshot preparation strictly before synchronous document.startViewTransition() commit"],
+          ["onTransitionAnimationStart", "Animation", "Run when vt.ready resolves (skipped at 0ms when prefers-reduced-motion: reduce)"],
+          ["onTransitionAnimationEnd", "Animation", "Release transient data-vui-* transition attributes and obsolete stylesheets on vt.finished"],
+          ["onRouteTransitionEnd", "Navigation", "Restore WCAG focus and scroll position; guaranteed paired completion on abort or supersede"]
         ]),
-        renderHeading("Stack integration"),
-        h(Alert, { severity: "info" }, "Runtime motion observation hooks integrate directly with @susanbdev/lifecycle (useMotion, usePaint, useOperation). Try the interactive Router Transition recipe in the Cookbook."),
+        renderHeading("Escape hatches & stack integration"),
+        h(Paragraph, null, "React components consume useRouter(selector?) and useHistory(selector?) inside provider-free client apps or fail-closed SSR <RouterScope> trees, while useRouteTransition({...}) subscribes cleanly to any subset of the six hooks."),
+        h(Alert, { severity: "info" }, "Document View Transitions coordinate with @susanbdev/lifecycle and @susanbdev/ui via a shared transition-owner symbol so rapid clicks never leak transition state."),
         h(Paragraph, null, link("../cookbook/router-transition-hooks/", "Try the Animated Route Transitions cookbook recipe"))
       ]
     },
     {
       route: "router/fs-routing/",
       title: "FS Routing Conventions",
-      eyebrow: "@susanbdev/router -- File System",
-      lead: "Map file paths directly to URL patterns, nested layouts, dynamic segments, and static error boundaries.",
+      eyebrow: "@susanbdev/router/fs -- File System",
+      lead: "Optional Next.js App Router directory compiler mapping page.tsx leaves directly to URL patterns, nested layouts, templates, loading shimmers, error boundaries, and static types.",
       children: [
         renderHeading("Directory conventions"),
         renderDataGrid("File-system route mapping", ["File Path", "Matched URL", "Behavior"], [
-          ["routes/index.tsx", "/", "Root static/SSR route"],
-          ["routes/deployments/index.tsx", "/deployments", "Index segment inside layout"],
-          ["routes/deployments/[id].tsx", "/deployments/:id", "Dynamic param segment"],
-          ["routes/docs/[...slug].tsx", "/docs/*", "Catch-all documentation tree"],
-          ["routes/(ops)/layout.tsx", "(group layout)", "Shared chrome without URL segment"]
+          ["app/page.tsx", "/", "Root static/SSG route"],
+          ["app/deployments/page.tsx", "/deployments", "Nested route leaf (index.tsx is ignored for safe colocation)"],
+          ["app/deployments/[id]/page.tsx", "/deployments/:id", "Dynamic param segment"],
+          ["app/docs/[...slug]/page.tsx", "/docs/*", "Required catch-all segment"],
+          ["app/docs/[[...slug]]/page.tsx", "/docs/*?", "Optional catch-all segment"],
+          ["app/(ops)/layout.tsx", "(group layout)", "Persistent shared chrome without URL segment"]
         ]),
-        renderHeading("Typed route params"),
-        renderCodePanel("routes/deployments/[id].tsx", [
-          'import type { RouteLoaderArgs } from "@susanbdev/router";',
+        renderHeading("Typed route params & loaders"),
+        renderCodePanel("app/deployments/[id]/page.tsx", [
+          'import type { RouteLoadArgs } from "@susanbdev/router";',
+          'import { buildHref } from "@susanbdev/router";',
           "",
-          "export async function load({ params, cache }: RouteLoaderArgs<{ id: string }>) {",
-          "  return cache.fetchJson(`/api/deployments/${params.id}`, { ttlMs: 15_000 });",
+          "export async function load({ params, fetchJson }: RouteLoadArgs) {",
+          "  const href = buildHref(\"/api/deployments/[id]\", { id: params.id });",
+          "  return fetchJson(href);",
           "}"
         ].join("\n"), "tsx")
       ]
     },
     {
       route: "router/asset-cache/",
-      title: "Asset Fetch Caching & Prefetch",
-      eyebrow: "@susanbdev/router -- Zero-Waterfall Delivery",
-      lead: "Eliminate duplicate fetches with in-memory + Cache API single-flight deduplication and hover/viewport chunk preloading.",
+      title: "Remote Asset Optimization & Prefetch",
+      eyebrow: "@susanbdev/router/assets -- Zero-Waterfall Delivery",
+      lead: "Eliminate duplicate fetches and View Transition image/font flash with L1 single-flight LRU, L2 JSON/HTML Cache Storage, bounded pre-animation decoding, and network-aware prefetching.",
       children: [
         renderHeading("Prefetch triggers"),
         h(List, null,
-          h(ListItem, null, "intent (default): prefetches route data + coalesced super-bundle on pointerenter or keyboard focus."),
-          h(ListItem, null, "viewport: uses IntersectionObserver to warm above-the-fold links when idle."),
-          h(ListItem, null, "none: defers loading until click while still deduplicating concurrent requests.")
+          h(ListItem, null, "intent (default): prefetches route data, remote asset hints, and modules on hover/focus after a 65ms dwell debounce."),
+          h(ListItem, null, "viewport: uses IntersectionObserver to warm visible <a href> targets when idle."),
+          h(ListItem, null, "none: defers loading until click while honoring Save-Data and 2g throttling.")
         ),
-        renderHeading("Single-flight asset cache"),
-        renderCodePanel("Prefetch & cache policy", [
+        renderHeading("Single-flight asset cache & pre-decode"),
+        renderCodePanel("Asset cache & router setup", [
           'import { createRouter } from "@susanbdev/router";',
           "",
           "export const router = createRouter({",
           '  prefetch: "intent",',
-          "  assetCache: { maxEntries: 64, coalesceStream: true, dedupeInFlight: true }",
+          "  preAnimationTimeoutMs: 150,",
+          "  assetCache: { maxEntries: 64, useCacheStorage: true, dedupeInFlight: true }",
           "});"
         ].join("\n"), "tsx"),
         h(Paragraph, null, link("../../cookbook/router-fs-prefetch/", "Try the FS Route Preloading & Asset Cache recipe"))
@@ -512,49 +517,54 @@ export function buildRouterPages() {
     },
     {
       route: "router/navigation-hooks/",
-      title: "Navigation Hooks (onNavigateStart / End)",
-      eyebrow: "@susanbdev/router -- Navigation Lifecycle",
-      lead: "Intercept route changes deterministically before DOM swaps and finalize focus and telemetry cleanly afterward.",
+      title: "Navigation Hooks & Escape Hatches",
+      eyebrow: "@susanbdev/router -- Navigation & Query State",
+      lead: "Intercept route changes deterministically with onRouteTransitionStart / onRouteTransitionEnd, typed q.* query codecs, useRouter, and useHistory.",
       children: [
         renderHeading("Execution order"),
-        h(Paragraph, null, "Every navigation fires onNavigateStart(ctx) before any transition or DOM commit, guaranteeing a single cancellable checkpoint for auth guards, unsaved-form checks, and performance marks."),
-        renderHeading("Guarded navigation example"),
-        renderCodePanel("onNavigateStart / onNavigateEnd", [
-          "router.onNavigateStart((ctx) => {",
-          "  performance.mark(`nav-start:${ctx.to}`);",
-          '  if (ctx.to.startsWith("/admin") && !ctx.session.verified) return ctx.redirect("/login");',
+        h(Paragraph, null, "Synchronous blockers and onRouteTransitionStart guards execute before NavigateEvent.intercept() so cancellations cause zero URL flicker. Every fired Start hook is guaranteed its matching End hook across abort, redirect, and supersede paths."),
+        renderHeading("Guarded navigation & query codecs"),
+        renderCodePanel("onRouteTransitionStart / onRouteTransitionEnd + query", [
+          'import { q } from "@susanbdev/router/query";',
+          'import { useQuery, useRouter, useHistory } from "@susanbdev/router/react";',
+          "",
+          "router.onRouteTransitionStart((ctx) => {",
+          "  if (ctx.to.pathname.startsWith(\"/admin\") && !sessionVerified) {",
+          "    ctx.redirect(\"/login\");",
+          "  }",
           "});",
           "",
-          "router.onNavigateEnd((ctx) => {",
-          "  performance.measure(`nav:${ctx.to}`, `nav-start:${ctx.to}`);",
-          '  document.getElementById("main")?.focus();',
-          "});"
+          "router.onRouteTransitionEnd((ctx) => {",
+          "  if (ctx.outcome === \"completed\") telemetry.record(ctx.to.pathname, ctx.durationMs);",
+          "});",
+          "",
+          "const FilterQuery = { page: q.integer().min(1).default(1) };"
         ].join("\n"), "tsx")
       ]
     },
     {
       route: "router/transitions/",
-      title: "View Transition & Animation Hooks",
+      title: "Pre-Animation & View Transition Hooks",
       eyebrow: "@susanbdev/router -- Motion & Continuity",
-      lead: "Coordinate native View Transitions and CSS animations with zero spinner artifacts and automatic prefers-reduced-motion bypass.",
+      lead: "Coordinate pre-animation asset readiness, synchronous View Transition DOM commits, and reduced-motion bypass with zero inline styles and zero spinner artifacts.",
       children: [
-        renderHeading("Transition & animation hooks"),
-        renderCodePanel("Deterministic motion hooks", [
-          "router.onTransitionStart((ctx) => {",
-          "  ctx.root.dataset.transition = ctx.direction;",
+        renderHeading("Pre-animation & animation hooks"),
+        renderCodePanel("Deterministic motion & asset decode hooks", [
+          "router.onPreAnimationTransitionStart((ctx) => {",
+          "  ctx.root?.setAttribute(\"data-direction\", ctx.direction);",
           "});",
-          "router.onAnimationStart((ctx) => {",
-          '  ctx.telemetry.record("animation-start", ctx.route);',
+          "router.onPreAnimationTransitionEnd((ctx) => {",
+          "  // Always completes strictly before document.startViewTransition()",
           "});",
-          "router.onAnimationEnd((ctx) => {",
-          '  ctx.telemetry.record("animation-end", ctx.route);',
+          "router.onTransitionAnimationStart((ctx) => {",
+          "  telemetry.mark(\"vt-ready\", ctx.navigationId);",
           "});",
-          "router.onTransitionEnd((ctx) => {",
-          "  delete ctx.root.dataset.transition;",
+          "router.onTransitionAnimationEnd((ctx) => {",
+          "  ctx.root?.removeAttribute(\"data-direction\");",
           "});"
         ].join("\n"), "tsx"),
         renderHeading("Reduced motion guarantee"),
-        h(Paragraph, null, "When prefers-reduced-motion: reduce is active, @susanbdev/router completes onTransitionStart -> onTransitionEnd synchronously within 0ms without blocking keyboard focus.")
+        h(Paragraph, null, "When prefers-reduced-motion: reduce is active, @susanbdev/router commits DOM updates synchronously right after onPreAnimationTransitionEnd and skips animation hooks cleanly while reporting animationOutcome: \"reduced-motion\".")
       ]
     }
   ].map((p) => ({ ...p, toc: collectToc(p.children) }));
