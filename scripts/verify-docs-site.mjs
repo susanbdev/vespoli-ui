@@ -312,7 +312,7 @@ export async function verifySite(directory) {
       if (reducedMotion === "no-preference") {
         await page.locator('tr[data-metric-row="ui-button-gzip"] button[data-test-live]').click();
         await page.waitForFunction(() => (document.querySelector("#race-arena-status")?.textContent || "").startsWith("Race complete"), null, { timeout: 10000 });
-        assert.equal(await page.locator('#race-lanes-host iframe[sandbox="allow-scripts"]').count(), 4);
+        assert.equal(await page.locator('#race-lanes-host iframe[sandbox="allow-scripts allow-same-origin"]').count(), 4);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, "360px overflow with Race Arena open");
         await page.locator("#race-close-btn").click();
       }

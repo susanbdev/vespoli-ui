@@ -413,6 +413,7 @@
   window.addEventListener("message", (event) => {
     if (hasRun) return;
     if (event.source !== window.parent) return;
+    if (window.location.origin !== "null" && event.origin !== window.location.origin) return;
     const port = event.ports && event.ports[0];
     const msg = event.data;
     if (!port || !msg || typeof msg !== "object" || msg.type !== "race-init") return;
