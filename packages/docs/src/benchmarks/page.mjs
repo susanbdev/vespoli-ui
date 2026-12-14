@@ -120,7 +120,7 @@ function HeroSummary({ heroMetrics, totalCount }) {
 
 function SubmoduleArena({ submodules, totalCount }) {
   return h(Section, { id: "submodule-benchmarks", title: "Submodule Benchmarks (ui, state, router, compiler)" },
-    h(Paragraph, null, `Switch between all four Vespoli submodules or expand all ${totalCount} metrics at once. Verified repository measurements are clearly separated from deferred architectural specs. Clicking Test Live runs isolated swim-lane iframe micro-benchmarks in your browser; see V1 qualification below for retained real-package Chromium trials.`),
+    h(Paragraph, null, `Switch between all four Vespoli submodules or expand all ${totalCount} metrics at once. Verified repository measurements are clearly separated from deferred architectural specs. Clicking Test Live runs 4 parallel same-origin swim-lane micro-benchmarks in your browser; see V1 qualification below for retained real-package Chromium trials.`),
     h("div", { className: "bench-tabs", role: "tablist", "aria-label": "Vespoli submodule benchmarks" },
       ...submodules.map((sub, idx) =>
         h("button", {
@@ -239,7 +239,7 @@ function SubmoduleArena({ submodules, totalCount }) {
       h("h3", { id: "race-arena-title", className: "bench-arena-title", tabIndex: -1 }, "Live Browser Race Arena"),
       h("button", { type: "button", id: "race-close-btn", className: "docs-action-btn" }, "Close Arena")
     ),
-    h(Paragraph, { muted: true, className: "bench-arena-note" }, "Equal-count architectural micro-benchmark comparing static CSS vs runtime CSS hashing, O(1) slice dispatch vs linear scan, static route trie vs regex scan, and coalesced bundle lookup vs split manifests across 4 isolated swim-lane iframes."),
+    h(Paragraph, { muted: true, className: "bench-arena-note" }, "Equal-count architectural micro-benchmark comparing static CSS vs runtime CSS hashing, O(1) slice dispatch vs linear scan, static route trie vs regex scan, and coalesced bundle lookup vs split manifests across 4 parallel same-origin swim-lane frames."),
     h("div", { className: "bench-arena-controls" },
       h(Field, null,
         h(Label, { htmlFor: "race-target" }, "Target"),

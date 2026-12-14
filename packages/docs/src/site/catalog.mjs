@@ -77,6 +77,7 @@ function restoreCatalogFromUrl() {
   }
   syncChipStates();
   updateCatalog(true, null);
+  writeCatalogUrl("replace");
 }
 
 filterInput?.addEventListener("input", () => updateCatalog(false, "replace"));

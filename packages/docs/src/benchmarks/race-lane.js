@@ -1,5 +1,5 @@
-// Isolated iframe benchmark swim-lane executor (classic defer script, zero eval, zero inline styles).
-// Strictly MessageChannel-initiated (ignores URL query parameters to prevent content spoofing and framing DoS).
+// Same-origin swim-lane benchmark executor (classic defer script, zero eval, zero inline styles).
+// Strictly MessageChannel-initiated with non-null same-origin verification (ignores URL query parameters).
 // Runs equal-work architectural micro-benchmarks measured with performance.mark(),
 // PerformanceObserver (measure/paint/resource), and double requestAnimationFrame paint confirmation.
 (function initRaceLane() {

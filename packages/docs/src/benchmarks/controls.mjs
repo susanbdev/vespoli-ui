@@ -630,6 +630,7 @@ function restoreBenchFromUrl(allowAutoRun = false, shouldScroll = false) {
   } else if (arena && !arena.hidden) {
     closeRaceArena(false, null);
   }
+  writeBenchUrl("replace");
 }
 
 document.addEventListener("click", (event) => {
