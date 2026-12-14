@@ -210,7 +210,7 @@ function renderInContext(name, props, ctx) {
     case "Caption":
       return h(UI.Figure, null, h(UI.Caption, { ...props }, props.children ?? "Figure 1. Stream coalescing"));
     case "Image":
-      return h(UI.Image, { src: `${prefix}preview-sample.png`, alt: "Vespoli botanical swatch", rounded: "md", ...props });
+      return h(UI.Image, { src: `${prefix}preview-sample.png`, alt: "Vespoli Carbon Slate swatch", rounded: "md", ...props });
     case "Paragraph":
       return h(UI.Paragraph, { ...props }, props.children ?? "Four zero-runtime modules in one stack.");
     case "Quote":
@@ -389,7 +389,7 @@ export function renderVariantShowcase(name, record, prefix = "../") {
   return cells.slice(0, 8);
 }
 
-// Generate a tiny deterministic 32x24 solid dark-forest + lime stripe PNG (zero external deps, zero SVG).
+// Generate a tiny deterministic 32x24 solid Carbon Slate + Ice Blue stripe PNG (zero external deps, zero SVG).
 export function buildSamplePngBytes() {
   const width = 32;
   const height = 24;
@@ -400,9 +400,9 @@ export function buildSamplePngBytes() {
     for (let x = 0; x < width; x++) {
       const px = rowStart + 1 + x * 4;
       const isStripe = (x + y) % 10 < 2;
-      raw[px] = isStripe ? 0xc4 : 0x13;
-      raw[px + 1] = isStripe ? 0xe4 : 0x20;
-      raw[px + 2] = isStripe ? 0x56 : 0x1a;
+      raw[px] = isStripe ? 0x60 : 0x12;
+      raw[px + 1] = isStripe ? 0xa5 : 0x17;
+      raw[px + 2] = isStripe ? 0xfa : 0x20;
       raw[px + 3] = 0xff;
     }
   }

@@ -244,7 +244,6 @@ export function renderPage({
 
   const shell = h(Shell, {
     className: "docs-shell",
-    "data-vui-theme": "verdant",
     "data-theme": "dark",
     "data-prefix": prefix,
     "data-drawer-open": "false"

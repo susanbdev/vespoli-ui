@@ -202,7 +202,7 @@ const COMPONENT_SUMMARIES = new Map([
   ["ProofBadge", "Verification pill displaying cryptographic proof and attestation status."],
   ["Properties", "Definition list presenting key-value metadata pairs cleanly."],
   ["PropertyItem", "Single term-value row inside Properties with optional monospace value."],
-  ["Quote", "Editorial blockquote surface with verdant left accent rule."],
+  ["Quote", "Editorial blockquote surface with accented left border rule."],
   ["Radio", "Native radio button control with accessible focus ring and invalid state."],
   ["Range", "Native range slider input with crisp track and thumb styling."],
   ["RangeBar", "Canvas sparkline range bar for compact distribution telemetry."],
