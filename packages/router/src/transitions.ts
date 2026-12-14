@@ -371,6 +371,21 @@ export async function runTransitionPipeline(
     return null;
   }
 
+  let vtSkipped = false;
+  function skipActiveTransition(): void {
+    if (vtSkipped || !activeVtHandle) return;
+    vtSkipped = true;
+    try {
+      activeVtHandle.skipTransition?.();
+    } catch {
+      // Ignore skipTransition errors from host DOM
+    }
+  }
+  const onSignalAbort = () => {
+    skipActiveTransition();
+  };
+  signal.addEventListener("abort", onSignalAbort, { once: true });
+
   const ownerRecord: OwnerRecord = {
     owner: "router",
     cancel: () => {
@@ -378,11 +393,7 @@ export async function runTransitionPipeline(
       if (!signal.aborted) {
         input.controller.abort("superseded");
       }
-      try {
-        activeVtHandle?.skipTransition?.();
-      } catch {
-        // Ignore skipTransition errors from host DOM
-      }
+      skipActiveTransition();
     }
   };
   const releaseOwner = claimOwner(input.doc, ownerRecord);
@@ -392,6 +403,7 @@ export async function runTransitionPipeline(
     finalAnimOutcome: AnimationOutcome,
     err?: unknown
   ): Promise<TransitionResult> {
+    signal.removeEventListener("abort", onSignalAbort);
     if (loadingTimer !== undefined) {
       clearTimeout(loadingTimer);
       loadingTimer = undefined;
@@ -585,6 +597,7 @@ export async function runTransitionPipeline(
       vtHandle = startVt.call(doc, {
         update: () => {
           updateEntered = true;
+          if (signal.aborted || checkAbortedOutcome()) return;
           input.commitSync(routeData, ctx);
           committed = true;
         },
@@ -593,6 +606,7 @@ export async function runTransitionPipeline(
     } catch (err) {
       if (updateEntered) throw err;
       vtHandle = startVt.call(doc, () => {
+        if (signal.aborted || checkAbortedOutcome()) return;
         input.commitSync(routeData, ctx);
         committed = true;
       });
@@ -603,10 +617,14 @@ export async function runTransitionPipeline(
     vtHandle.ready?.catch(() => undefined);
     vtHandle.finished?.catch(() => undefined);
 
+    if (signal.aborted) {
+      skipActiveTransition();
+    }
+
     let readyOk = true;
-    if (vtHandle.ready) {
+    if (vtHandle.ready && !signal.aborted) {
       try {
-        await vtHandle.ready;
+        await raceWithAbort(vtHandle.ready, signal);
       } catch {
         readyOk = false;
       }
@@ -614,7 +632,7 @@ export async function runTransitionPipeline(
 
     const abortDuringReady = checkAbortedOutcome();
     if (abortDuringReady) {
-      return await ensureClosedPairs(abortDuringReady, "superseded");
+      return await ensureClosedPairs(abortDuringReady, committed ? "superseded" : "skipped");
     }
     if (!readyOk) {
       return await ensureClosedPairs("completed", "skipped");
@@ -629,9 +647,9 @@ export async function runTransitionPipeline(
       ctx
     );
 
-    if (vtHandle.finished) {
+    if (vtHandle.finished && !signal.aborted) {
       try {
-        await vtHandle.finished;
+        await raceWithAbort(vtHandle.finished, signal);
       } catch {
         // Finished rejects if transition skipped mid-flight
       }
@@ -640,7 +658,7 @@ export async function runTransitionPipeline(
     const finalOut = checkAbortedOutcome() ?? "completed";
     const finalAnim: AnimationOutcome =
       finalOut === "superseded" || finalOut === "cancelled"
-        ? "superseded"
+        ? (committed ? "superseded" : "skipped")
         : "completed";
     outcome = finalOut;
     animationOutcome = finalAnim;

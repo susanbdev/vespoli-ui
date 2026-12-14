@@ -616,5 +616,90 @@ describe("@susanbdev/router core -- URL, trie, single-router history, and 6 tran
     assert.equal(postCancelRes.outcome, "completed");
     assert.equal(postCancelRes.animationOutcome, "completed");
     assert.equal(postCommitCancelRouter.getSnapshot().location.pathname, "/after");
+
+    // Async browser-style startViewTransition: cancel before update() prevents commit; cancel after update() is no-op
+    let queuedUpdate: (() => void) | null = null;
+    let resolveReady!: () => void;
+    let resolveFinished!: () => void;
+    let skipCalls = 0;
+    let commitDomCalls = 0;
+    let vtStarted!: () => void;
+    const waitVtStarted = new Promise<void>((r) => {
+      vtStarted = r;
+    });
+    const asyncVtDoc = {
+      documentElement: { setAttribute() {}, removeAttribute() {} },
+      defaultView: { matchMedia: () => ({ matches: false }) },
+      startViewTransition(arg: { update: () => void }) {
+        queuedUpdate = arg.update;
+        vtStarted();
+        return {
+          ready: new Promise<void>((r) => {
+            resolveReady = r;
+          }),
+          finished: new Promise<void>((r) => {
+            resolveFinished = r;
+          }),
+          skipTransition() {
+            skipCalls += 1;
+          }
+        };
+      }
+    } as unknown as Document;
+
+    const asyncRouter = createRouter({
+      initialUrl: "/",
+      doc: asyncVtDoc,
+      adapter: {
+        commitDom() {
+          commitDomCalls += 1;
+        }
+      },
+      routes: [{ path: "/" }, { path: "/before" }, { path: "/after" }]
+    });
+
+    const pCancelledBeforeUpdate = asyncRouter.push("/before");
+    await waitVtStarted;
+    asyncRouter.cancel();
+    assert.equal(skipCalls, 1);
+    queuedUpdate!();
+    const resCancelledBeforeUpdate = await pCancelledBeforeUpdate;
+    assert.equal(resCancelledBeforeUpdate.outcome, "cancelled");
+    assert.equal(resCancelledBeforeUpdate.animationOutcome, "skipped");
+    assert.equal(commitDomCalls, 0);
+    assert.equal(asyncRouter.getSnapshot().location.pathname, "/");
+
+    let vtStarted2!: () => void;
+    const waitVtStarted2 = new Promise<void>((r) => {
+      vtStarted2 = r;
+    });
+    asyncVtDoc.startViewTransition = ((arg: { update: () => void }) => {
+      queuedUpdate = arg.update;
+      vtStarted2();
+      return {
+        ready: new Promise<void>((r) => {
+          resolveReady = r;
+        }),
+        finished: new Promise<void>((r) => {
+          resolveFinished = r;
+        }),
+        skipTransition() {
+          skipCalls += 1;
+        }
+      };
+    }) as unknown as Document["startViewTransition"];
+
+    const pCompletedAfterUpdate = asyncRouter.push("/after");
+    await waitVtStarted2;
+    queuedUpdate!();
+    resolveReady();
+    await new Promise((r) => setTimeout(r, 5));
+    asyncRouter.cancel();
+    resolveFinished();
+    const resCompletedAfterUpdate = await pCompletedAfterUpdate;
+    assert.equal(resCompletedAfterUpdate.outcome, "completed");
+    assert.equal(resCompletedAfterUpdate.animationOutcome, "completed");
+    assert.equal(commitDomCalls, 1);
+    assert.equal(asyncRouter.getSnapshot().location.pathname, "/after");
   });
 });

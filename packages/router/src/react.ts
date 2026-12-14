@@ -447,7 +447,8 @@ export function useQuery<S extends QuerySchema>(
           omitDefaults
         });
         if (!merged.changed) return;
-        const target = current.pathname + merged.search + current.hash;
+        const basePathname = current.href.split(/[?#]/, 1)[0] || "/";
+        const target = basePathname + merged.search + current.hash;
         await router.navigate(target, {
           shallow: true,
           replace: commitOpts.history === "replace",

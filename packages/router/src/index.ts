@@ -782,7 +782,7 @@ export function createRouter(options: RouterOptions = {}): RouterEngine {
           return options.adapter?.prepareExtra?.(ctx);
         },
         commitSync(loadedData, ctx) {
-          if (!isCurrent()) return;
+          if (!isCurrent() || controller.signal.aborted) return;
           didCommit = true;
           activeNavCommitted = true;
           let committedEntry = intent.previousEntry;

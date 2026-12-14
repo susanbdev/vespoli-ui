@@ -194,5 +194,33 @@ describe("@susanbdev/router/react -- fail-closed SSR, RouterScope, RouterOutlet,
     assert.equal(h2Calls, 1);
     unsub1();
     unsub2();
+
+    // useQuery preserves router.basePath when constructing shallow targets
+    const BaseQuerySchema = { page: q.integer().default(1) };
+    let capturedSetQuery!: (
+      patch: { readonly page?: number | null },
+      opts?: { readonly history?: "replace" | "push"; readonly scroll?: boolean }
+    ) => Promise<void>;
+    const rBase = createRouter({
+      initialUrl: "/app/home?page=1#top",
+      basePath: "/app",
+      routes: [
+        {
+          path: "/home",
+          component: () => {
+            const [vals, setQuery] = useQuery(BaseQuerySchema);
+            capturedSetQuery = setQuery;
+            return createElement("p", null, `page=${vals.page}`);
+          }
+        }
+      ]
+    });
+    const baseHtml = renderToString(
+      createElement(RouterScope, { router: rBase }, createElement(RouterOutlet))
+    );
+    assert.match(baseHtml, /page=1/);
+    await capturedSetQuery({ page: 3 });
+    assert.equal(rBase.getSnapshot().location.href, "/app/home?page=3#top");
+    assert.equal(rBase.getSnapshot().location.pathname, "/home");
   });
 });
