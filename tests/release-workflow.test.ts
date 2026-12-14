@@ -79,8 +79,8 @@ test("UI and State publish workflow triggers on push to main with OIDC", () => {
   const docs = readFileSync(join(root, ".github/workflows/docs.yml"), "utf8");
   assert.ok(publish.includes("branches: [main]"));
   assert.ok(publish.includes("id-token: write"));
-  assert.ok(publish.includes("npm publish ./packages/ui"));
-  assert.ok(publish.includes("npm publish ./packages/state"));
+  assert.ok(publish.includes("npm stage publish ./packages/ui"));
+  assert.ok(publish.includes("npm stage publish ./packages/state"));
   assert.doesNotMatch(publish, /secrets\.|PUBLICATION_ENABLED|SIGNER_/i);
   assert.ok(docs.includes("branches: [main]"));
   assert.ok(docs.includes("npm run docs:site"));

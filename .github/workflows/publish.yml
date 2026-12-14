@@ -61,7 +61,7 @@ jobs:
           export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/npm-oidc.npmrc"
           echo 'registry=https://registry.npmjs.org/' > "$NPM_CONFIG_USERCONFIG"
           env -u NODE_AUTH_TOKEN -u NPM_TOKEN \
-            npm publish ./packages/ui --ignore-scripts --access public $tag_flag --registry=https://registry.npmjs.org/ --loglevel=verbose
+            npm stage publish ./packages/ui --ignore-scripts --access public $tag_flag --registry=https://registry.npmjs.org/ --loglevel=verbose
 
   publish-state:
     runs-on: ubuntu-24.04
@@ -108,4 +108,4 @@ jobs:
           export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/npm-oidc.npmrc"
           echo 'registry=https://registry.npmjs.org/' > "$NPM_CONFIG_USERCONFIG"
           env -u NODE_AUTH_TOKEN -u NPM_TOKEN \
-            npm publish ./packages/state --ignore-scripts --access public $tag_flag --registry=https://registry.npmjs.org/ --loglevel=verbose
+            npm stage publish ./packages/state --ignore-scripts --access public $tag_flag --registry=https://registry.npmjs.org/ --loglevel=verbose
