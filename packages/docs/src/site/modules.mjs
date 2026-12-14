@@ -6,6 +6,7 @@ import {
 } from "../../../ui/dist/esm/index.js";
 import { renderLocalLink as link } from "./page.mjs";
 import { slugifyHeading } from "./navigation.mjs";
+import { highlightCode } from "./highlight.mjs";
 
 function renderHeading(title, level = 2) {
   return h(Heading, { level, id: slugifyHeading(title) }, title);
@@ -23,10 +24,21 @@ function collectToc(nodes) {
   return toc;
 }
 
-function renderCodePanel(label, source) {
+function renderCodePanel(label, source, lang) {
   return h("div", { className: "docs-code-card" },
-    h("div", { className: "docs-code-head" }, h("span", { className: "docs-pane-title" }, label)),
-    h(CodeBlock, null, h("code", null, source)));
+    h("div", { className: "docs-code-head" },
+      h("span", { className: "docs-pane-title" }, label),
+      h("div", { className: "docs-action-group" },
+        h("span", { className: "docs-sr-only docs-copy-status", role: "status", "aria-live": "polite" }),
+        h("button", {
+          type: "button",
+          className: "docs-action-btn",
+          "data-copy-text": source,
+          "aria-label": `Copy ${label}`
+        }, "Copy")
+      )
+    ),
+    h(CodeBlock, null, h("code", null, ...highlightCode(source, lang))));
 }
 
 function renderDataGrid(caption, columns, rows) {
@@ -40,7 +52,13 @@ function renderDataGrid(caption, columns, rows) {
           ...cells.slice(1).map((cell, ci) => h(TableCell, { key: ci }, cell)))))));
 }
 
-export function buildOverviewPage({ componentCount, buttonImports }) {
+function formatBytes(n) {
+  return `${Math.round(n).toLocaleString("en-US")} B`;
+}
+
+export function buildOverviewPage({ componentCount, buttonImports, stateBundles }) {
+  const coreGzip = stateBundles?.core?.gzipBytes ?? 13659;
+  const coreKiB = (coreGzip / 1024).toFixed(1);
   const children = [
     renderHeading("Four-submodule architecture"),
     h("div", { className: "docs-pillar-grid docs-pillar-grid--four" },
@@ -52,7 +70,7 @@ export function buildOverviewPage({ componentCount, buttonImports }) {
       h("article", { className: "docs-pillar-card" },
         h("span", { className: "docs-pillar-pkg" }, "@susanbdev/state"),
         h("p", { className: "docs-pillar-title" }, "Pinia-Style Reactive State"),
-        h("p", { className: "docs-pillar-desc" }, "Fine-grained Object.is selector subscriptions, cached getters, scoped SSR hydration, and O(1) indexed record collections in 1.7 KiB gzip."),
+        h("p", { className: "docs-pillar-desc" }, `Setup stores with direct mutations inside store actions, read-only snapshots outside, spreadable grouped state(), and O(1) auto-sorted list() in ${coreKiB} KiB gzip.`),
         link("state/", "Read State documentation")),
       h("article", { className: "docs-pillar-card" },
         h("span", { className: "docs-pillar-pkg" }, "@susanbdev/router"),
@@ -66,32 +84,34 @@ export function buildOverviewPage({ componentCount, buttonImports }) {
         link("compiler/", "Read Compiler documentation"))
     ),
     renderHeading("Quickstart"),
-    h(Paragraph, null, "Compose stateless @susanbdev/ui primitives with @susanbdev/state stores and strict CSP. Load the compiled stylesheet once or import granular per-component CSS."),
+    h(Paragraph, null, "Compose stateless @susanbdev/ui primitives with @susanbdev/state setup stores and strict CSP. Define API requests and direct mutation functions inside the store while consumers receive strictly read-only auto-tracked snapshots."),
     renderCodePanel("App.tsx -- ui + state", [
       'import "@susanbdev/ui/styles.css";',
       'import { Button, Badge, Toolbar } from "@susanbdev/ui";',
-      'import { defineStore } from "@susanbdev/state";',
+      'import { defineStore, state, derived } from "@susanbdev/state";',
       "",
-      'const useDeployStore = defineStore("deploy", {',
-      '  state: () => ({ count: 0, status: "ready" as const }),',
-      "  getters: { label: (s) => `Deploys: ${s.count}` },",
-      "  actions: { bump() { this.count += 1; } }",
+      'const useDeployStore = defineStore("deploy", () => {',
+      '  const data = state({ count: 0, status: "ready" as const });',
+      "  const label = derived(() => `Deploys: ${data.value.count}`);",
+      "  function deploy() {",
+      "    data.value.count += 1;",
+      "  }",
+      "  return { ...data, label, deploy };",
       "});",
       "",
       "export function DeployBar() {",
-      "  const label = useDeployStore((s) => s.label);",
-      "  const bump = useDeployStore((s) => s.bump);",
+      "  const { label, deploy } = useDeployStore();",
       "  return (",
       "    <Toolbar>",
       '      <Badge tone="success">{label}</Badge>',
-      '      <Button type="button" variant="primary" onClick={bump}>Deploy</Button>',
+      '      <Button type="button" variant="primary" onClick={deploy}>Deploy</Button>',
       "    </Toolbar>",
       "  );",
       "}"
-    ].join("\n")),
+    ].join("\n"), "tsx"),
     renderHeading("Granular CSS imports"),
     h(Paragraph, null, "For minimal payloads, replace the aggregate stylesheet with the exact ordered dependency list generated by @susanbdev/compiler."),
-    renderCodePanel("Button granular imports", buttonImports),
+    renderCodePanel("Button granular imports", buttonImports, "tsx"),
     renderHeading("Explore the stack"),
     h(List, null,
       h(ListItem, null, link("ui/", `Visual UI Directory (${componentCount} live components)`)),
@@ -111,44 +131,93 @@ export function buildOverviewPage({ componentCount, buttonImports }) {
   };
 }
 
-export function buildStatePages() {
+export function buildStatePages({ stateBundles } = {}) {
+  const coreRaw = stateBundles?.core?.rawBytes ?? 44608;
+  const coreGzip = stateBundles?.core?.gzipBytes ?? 13659;
+  const recRaw = stateBundles?.records?.rawBytes ?? 2563;
+  const recGzip = stateBundles?.records?.gzipBytes ?? 1143;
+
   return [
     {
       route: "state/",
       title: "Reactive State (@susanbdev/state)",
       eyebrow: "Submodule 2 of 4 -- @susanbdev/state",
-      lead: "Pinia-inspired reactive stores for React 18 and 19 with fine-grained Object.is selectors, cached getters, scoped SSR hydration, and indexed O(1) record collections.",
+      lead: "Pinia-style setup stores for React 18 and 19 with strict store-only direct mutations, spreadable grouped state(), keyed auto-sorted list(), O(1) per-row re-renders, and scoped SSR.",
       children: [
         renderHeading("Key capabilities"),
         h(List, null,
-          h(ListItem, null, "Zero boilerplate: declare state, getters, and actions in defineStore() and invoke the generated hook directly."),
-          h(ListItem, null, "Fine-grained selector subscriptions: components re-render only when their selected slice changes by Object.is or custom equality."),
-          h(ListItem, null, "Synchronous write batching: multiple mutations inside an action or $patch() notify subscribers once."),
-          h(ListItem, null, "Per-request SSR isolation: createStoreScope() prevents cross-tenant leakage across concurrent server renders."),
-          h(ListItem, null, "Indexed record stores: @susanbdev/state/records handles 50,000+ rows with 0.247 ms point lookups.")
+          h(ListItem, null, "Zero bootstrap ceremony: define state(), list(), derived(), API requests, and mutation functions inside defineStore() -- no lifecycle wrappers or forced refetch flags."),
+          h(ListItem, null, "Strict mutation boundary: mutate nested objects, arrays, Map, Set, Date, and TypedArray directly inside store functions (copy-on-write immutability handled automatically); outside the store, snapshots are strictly read-only."),
+          h(ListItem, null, "Individual OR grouped state(): declare single cells or throw everything into one state({ ... }) object -- keep it namespaced on return or spread { ...ui } flat into individually tracked top-level fields."),
+          h(ListItem, null, "Keyed, auto-sorted list() (zero index juggling): call members.upsert(saved) on 200 OK to replace an existing item in-place in O(1) or binary-search insert/reposition it in exact sorted order -- zero splice, slice, or spread boilerplate."),
+          h(ListItem, null, "Frame-perfect React updates: auto-tracked destructuring skips unrelated fields, and useStore((s) => s.members.byId(id)) automatically subscribes to that single ID in O(1).")
         ),
         renderHeading("Quick example"),
-        renderCodePanel("stores/fleet.ts", [
-          'import { defineStore } from "@susanbdev/state";',
+        renderCodePanel("stores/memberStore.ts", [
+          'import { defineStore, state, list, derived } from "@susanbdev/state";',
           "",
-          'export const useFleetStore = defineStore("fleet", {',
-          '  state: () => ({ healthy: 4, degraded: 1, region: "wnam" }),',
-          "  getters: {",
-          "    total: (state) => state.healthy + state.degraded,",
-          "    healthRatio: (state) => state.healthy / (state.healthy + state.degraded)",
-          "  },",
-          "  actions: {",
-          "    promoteRegion(next: string) {",
-          "      this.region = next;",
-          "      this.healthy += 1;",
+          "export type Member = { id: string; name: string; zip: string; role: string };",
+          "",
+          'export const useMemberStore = defineStore("members", () => {',
+          '  const ui = state({ loading: false, error: null as string | null, filter: "" });',
+          "  const members = list<Member>([], {",
+          "    sort: (a, b) => a.name.localeCompare(b.name)",
+          "  });",
+          "  const memberCount = derived(() => members.value.length);",
+          "",
+          "  // 0..N API requests live in the store -- initial load AND refetch use the same function",
+          "  async function fetchMembers() {",
+          "    ui.value.loading = true;",
+          "    ui.value.error = null;",
+          "    try {",
+          '      const res = await fetch("/api/members");',
+          "      members.set(await res.json());",
+          "    } finally {",
+          "      ui.value.loading = false;",
           "    }",
           "  }",
+          "",
+          "  // On 200 OK: O(1) in-place update OR exact sorted insert -- zero splice/slice/index juggling",
+          "  async function saveMember(payload: Member) {",
+          '    const res = await fetch("/api/members", { method: "POST", body: JSON.stringify(payload) });',
+          "    if (res.ok) members.upsert(await res.json());",
+          "  }",
+          "",
+          "  // Direct nested mutations live cleanly inside store mutation functions",
+          "  function updateZip(id: string, zip: string) {",
+          "    members.update(id, (draft) => { draft.zip = zip; });",
+          "  }",
+          "",
+          "  return { ...ui, members, memberCount, fetchMembers, saveMember, updateZip };",
           "});"
-        ].join("\n")),
+        ].join("\n"), "tsx"),
+        renderCodePanel("MemberDirectory.tsx -- frame-perfect O(1) row updates", [
+          'import { useMemberStore } from "./stores/memberStore";',
+          "",
+          "function MemberRow({ id }: { id: string }) {",
+          "  // Automatically subscribes ONLY to this row ID in O(1) (0 sibling re-renders)",
+          "  const member = useMemberStore((s) => s.members.byId(id));",
+          "  const { updateZip } = useMemberStore();",
+          "  if (!member) return null;",
+          '  return <li onClick={() => updateZip(id, "10001")}>{member.name} ({member.zip})</li>;',
+          "}",
+          "",
+          "export function MemberDirectory() {",
+          "  // Subscribes ONLY to order/membership -- in-place item edits cause 0 list re-renders",
+          "  const ids = useMemberStore((s) => s.members.ids);",
+          "  const { memberCount, fetchMembers } = useMemberStore();",
+          "  return (",
+          "    <section>",
+          "      <button type=\"button\" onClick={fetchMembers}>Refresh ({memberCount})</button>",
+          "      <ul>{ids.map((id) => <MemberRow key={id} id={id} />)}</ul>",
+          "    </section>",
+          "  );",
+          "}"
+        ].join("\n"), "tsx"),
         renderHeading("Measured footprint"),
         renderDataGrid("Measured @susanbdev/state artifacts (live esbuild + gzip L9)", ["Entrypoint", "Raw", "Gzip (L9)", "Highlight"], [
-          ["@susanbdev/state", "3,903 B", "1,776 B", "Zero deps; React peer only"],
-          ["@susanbdev/state/records", "2,563 B", "1,143 B", "0.247 ms lookup at 50k records"]
+          ["@susanbdev/state", formatBytes(coreRaw), formatBytes(coreGzip), "Zero deps; CoW Proxy + spreadable state() + O(1) sorted list() + SSR"],
+          ["@susanbdev/state/records", formatBytes(recRaw), formatBytes(recGzip), "0.247 ms lookup at 50k standalone records"]
         ]),
         h(Paragraph, null, link("../cookbook/state-reactive-store/", "Try the interactive Reactive Store cookbook recipe"))
       ]
@@ -157,57 +226,120 @@ export function buildStatePages() {
       route: "state/store-definition/",
       title: "Store Definition",
       eyebrow: "@susanbdev/state -- Core API",
-      lead: "Define typed stores with declarative state factories, immutable snapshots, shallow patches, and imperative store access outside React.",
+      lead: "Define stores with individual state() cells, grouped spreadable state({ ... }) objects, or keyed auto-sorted list() collections while enforcing strict mutations inside store functions.",
       children: [
-        renderHeading("Defining a store"),
-        h(Paragraph, null, "Declare every top-level field in the state factory, including fields initialized to undefined. Top-level snapshots are frozen; nested values are treated as immutable references."),
-        renderCodePanel("defineStore()", [
-          'import { defineStore } from "@susanbdev/state";',
+        renderHeading("Individual OR grouped state()"),
+        h(Paragraph, null, "Wrap values individually in state(), or group related fields in a single state({ ... }) object. Return the grouped object as a single namespaced key (return { ui }) or spread it flat (return { ...ui }) so each field becomes its own auto-tracked top-level store property."),
+        renderCodePanel("Grouped state: spread flat OR keep namespaced", [
+          'import { defineStore, state } from "@susanbdev/state";',
           "",
-          'export const useSessionStore = defineStore("session", {',
-          '  state: () => ({ operator: "ada", locked: false, revision: 1 }),',
-          "  actions: {",
-          "    lock() { this.locked = true; this.revision += 1; }",
+          "// Spread flat: consumers read `const { loading, filter } = useFilterStore()`",
+          "export const useFilterStore = defineStore(() => {",
+          '  const ui = state({ loading: false, filter: "", page: 1 });',
+          "  function setFilter(next: string) {",
+          "    ui.value.filter = next;",
+          "    ui.value.page = 1;",
           "  }",
+          "  return { ...ui, setFilter };",
+          "});",
+          "",
+          "// Namespaced: consumers read `const { ui } = usePanelStore(); ui.filter`",
+          'export const usePanelStore = defineStore("panel", () => {',
+          '  const ui = state({ loading: false, filter: "" });',
+          "  function clear() { ui.value.filter = \"\"; }",
+          "  return { ui, clear };",
           "});"
-        ].join("\n")),
-        renderHeading("Updating and resetting"),
-        renderCodePanel("Imperative updates", [
-          "const store = useSessionStore.getStore();",
-          "const stop = store.$subscribe((snap) => console.log(snap.revision));",
-          "store.$patch({ locked: true });",
-          "store.$patch((draft) => { draft.revision += 5; });",
+        ].join("\n"), "tsx"),
+        renderHeading("Keyed auto-sorted list()"),
+        h(Paragraph, null, "For large arrays of nested objects updated by API responses, list() eliminates index juggling, findIndex, splice, slice, and manual spreading completely. On a 200 OK response, call members.upsert(saved) to replace an existing record in-place in O(1) or insert/reposition it in exact sorted order via O(log n) binary search."),
+        renderCodePanel("Zero-boilerplate list() operations", [
+          'import { defineStore, list } from "@susanbdev/state";',
+          "",
+          "type Member = { id: string; name: string; zip: string; meta: { role: string } };",
+          "",
+          'export const useMembers = defineStore("members", () => {',
+          "  // key defaults to \"id\"; optional sort keeps order exact on every upsert/update",
+          "  const members = list<Member>([], { sort: (a, b) => a.name.localeCompare(b.name) });",
+          "",
+          "  function loadAll(items: Member[]) { members.set(items); }",
+          "  function onApiSaved(saved: Member) { members.upsert(saved); }",
+          "  function patchZip(id: string, zip: string) { members.update(id, { zip }); }",
+          "  function promote(id: string, role: string) {",
+          "    members.update(id, (draft) => { draft.meta.role = role; });",
+          "  }",
+          "  function remove(id: string) { members.remove(id); }",
+          "",
+          "  return { members, loadAll, onApiSaved, patchZip, promote, remove };",
+          "});"
+        ].join("\n"), "tsx"),
+        renderHeading("Strict mutation boundary & collections"),
+        h(Paragraph, null, "Inside store functions, direct mutations on plain objects, arrays (push, splice, sort), Map, Set, Date, and TypedArray (including Node Buffers) clone strictly along the modified path so untouched siblings share identical references. Outside the store, every snapshot and list view is deeply read-only -- accidental writes from React components fail in TypeScript and throw TypeError at runtime."),
+        renderCodePanel("Collections & binary data inside store mutations", [
+          'import { defineStore, state, toRaw } from "@susanbdev/state";',
+          "",
+          'export const useTelemetry = defineStore("telemetry", () => {',
+          '  const byNode = state(new Map<string, { score: number }>([["edge-1", { score: 99 }]]));',
+          '  const tags = state(new Set<string>(["wnam"]));',
+          "  const frame = state(new Uint8Array([1, 2, 3, 4]));",
+          "",
+          "  function record(nodeId: string, score: number, tag: string) {",
+          "    byNode.value.get(nodeId)!.score = score;",
+          "    tags.value.add(tag);",
+          "    frame.value[0] = score;",
+          "  }",
+          "",
+          "  return { byNode, tags, frame, record };",
+          "});",
+          "",
+          "const telemetry = useTelemetry.getStore();",
+          'telemetry.record("edge-1", 100, "weur");',
+          "const rawBytes = toRaw(telemetry.frame);"
+        ].join("\n"), "tsx"),
+        renderHeading("Options stores & imperative API"),
+        h(Paragraph, null, "Classic Pinia options syntax remains fully supported with copy-on-write nested writes inside actions, alongside $patch(), $reset(), and $subscribe()."),
+        renderCodePanel("Options syntax + $patch / $reset / $subscribe", [
+          'export const useCartStore = defineStore("cart", {',
+          '  state: () => ({ items: [{ sku: "tea", qty: 1 }], locked: false }),',
+          "  actions: {",
+          "    bumpFirst() { this.items[0].qty += 1; }",
+          "  }",
+          "});",
+          "",
+          "const store = useCartStore.getStore();",
+          "const stop = store.$subscribe((snap) => console.log(snap.items[0].qty));",
+          "store.$patch((draft) => { draft.items[0].qty += 4; draft.locked = true; });",
           "store.$reset();",
           "stop();"
-        ].join("\n")),
-        renderHeading("Nested & binary ownership"),
-        h(Alert, { severity: "info" }, "Replace nested arrays or typed arrays via top-level assignment (e.g., this.items = [...this.items, next]) rather than mutating in place.")
+        ].join("\n"), "tsx")
       ]
     },
     {
       route: "state/getters-actions/",
       title: "Reactive Getters & Actions",
       eyebrow: "@susanbdev/state -- Reactivity",
-      lead: "Memoize derived projections with pure getters and group multi-field mutations into single notification rounds with actions.",
+      lead: "Memoize derived projections with derived() or getters, and batch multi-field direct mutations into a single atomic notification.",
       children: [
-        renderHeading("Cached getters"),
-        h(Paragraph, null, "Getters compute derived values lazily and cache results between state transitions so repeated selector reads avoid redundant allocations."),
-        renderCodePanel("Derived getters", [
-          'export const useQueueStore = defineStore("queue", {',
-          '  state: () => ({ pending: 12, completed: 88 }),',
-          "  getters: {",
-          "    completionPct: (s) => Math.round((s.completed / (s.pending + s.completed)) * 100)",
-          "  },",
-          "  actions: {",
-          "    finishBatch(n: number) {",
-          "      this.pending = Math.max(0, this.pending - n);",
-          "      this.completed += n;",
-          "    }",
+        renderHeading("Cached derived values"),
+        h(Paragraph, null, "derived() in setup stores (and getters in options stores) read raw immutable snapshots lazily and cache results per commit, avoiding redundant allocations across renders."),
+        renderCodePanel("Setup derived() & batched actions", [
+          'import { defineStore, state, derived } from "@susanbdev/state";',
+          "",
+          'export const useQueueStore = defineStore("queue", () => {',
+          "  const stats = state({ pending: 12, completed: 88 });",
+          "  const completionPct = derived(() =>",
+          "    Math.round((stats.value.completed / (stats.value.pending + stats.value.completed)) * 100)",
+          "  );",
+          "",
+          "  function finishBatch(n: number) {",
+          "    stats.value.pending = Math.max(0, stats.value.pending - n);",
+          "    stats.value.completed += n;",
           "  }",
+          "",
+          "  return { ...stats, completionPct, finishBatch };",
           "});"
-        ].join("\n")),
+        ].join("\n"), "tsx"),
         renderHeading("Synchronous action batching"),
-        h(Paragraph, null, "All synchronous writes inside finishBatch() flush together as one atomic subscriber notification. Async writes after await flush separately unless grouped in $patch()."),
+        h(Paragraph, null, "Every returned function from a setup store (and every method in options.actions) executes inside a synchronous batch: multiple direct writes and list.upsert() calls commit together as one structural-sharing snapshot and notify subscribers once. Async writes after await flush separately unless grouped in $patch()."),
         renderHeading("Error handling"),
         h(Paragraph, null, "Writes performed before an action throws remain committed. If both an action and a synchronous subscriber throw, callers receive an AggregateError preserving the operation cause.")
       ]
@@ -216,18 +348,33 @@ export function buildStatePages() {
       route: "state/selectors/",
       title: "Selector Granularity & Records",
       eyebrow: "@susanbdev/state -- High-Scale Subscriptions",
-      lead: "Isolate component re-renders to the exact field or record ID that changed using Object.is selectors and @susanbdev/state/records.",
+      lead: "Deliver frame-perfect React re-renders automatically with auto-tracked destructuring, O(1) list.byId(id) / list.ids channels, explicit selectors, and @susanbdev/state/records.",
       children: [
-        renderHeading("Fine-grained selectors"),
-        renderCodePanel("Selective subscription", [
-          "export function RegionPill() {",
-          "  // Re-renders ONLY when store.region changes",
-          "  const region = useFleetStore((s) => s.region);",
-          '  return <Badge tone="info">{region}</Badge>;',
+        renderHeading("Auto-tracked destructuring (zero boilerplate)"),
+        h(Paragraph, null, "Calling useMemberStore() with no selector returns a tracking proxy over the read-only snapshot that records only the fields and derived values read during render. Unrelated writes -- including actions-only components -- skip re-rendering automatically."),
+        renderCodePanel("Auto-tracked component reads", [
+          "export function MemberCountBadge() {",
+          "  // Re-renders ONLY when memberCount changes; filter or zip updates cause 0 renders",
+          "  const { memberCount } = useMemberStore();",
+          '  return <Badge tone="info">{memberCount} members</Badge>;',
           "}"
-        ].join("\n")),
-        renderHeading("Indexed record stores (50k+ rows)"),
-        h(Paragraph, null, "createRecordStore() indexes records by ID so updating 1 row out of 50,000 notifies only that single row subscriber without rebuilding the ID list."),
+        ].join("\n"), "tsx"),
+        renderHeading("Automatic O(1) list subscriptions"),
+        h(Paragraph, null, "Selecting s.members.byId(id) or s.members.ids automatically attaches to O(1) per-ID and order-only subscription channels without materializing the full array. Updating 1 row out of 10,000 notifies ONLY that single row component."),
+        renderCodePanel("O(1) per-row and order-only selectors", [
+          "export function MemberRow({ id }: { id: string }) {",
+          "  const member = useMemberStore((s) => s.members.byId(id));",
+          "  return <li>{member?.name} -- {member?.zip}</li>;",
+          "}",
+          "",
+          "export function MemberOrder() {",
+          "  // In-place item edits do NOT trigger a re-render here",
+          "  const ids = useMemberStore((s) => s.members.ids);",
+          "  return <ul>{ids.map((id) => <MemberRow key={id} id={id} />)}</ul>;",
+          "}"
+        ].join("\n"), "tsx"),
+        renderHeading("Standalone record stores (@susanbdev/state/records)"),
+        h(Paragraph, null, "For ultra-minimal standalone tables without a full store, @susanbdev/state/records provides a 1.1 KiB gzip indexed record store with 0.247 ms point lookups at 50k rows."),
         renderCodePanel("@susanbdev/state/records", [
           'import { createRecordStore } from "@susanbdev/state/records";',
           "",
@@ -235,54 +382,57 @@ export function buildStatePages() {
           "export const services = createRecordStore<Service>();",
           'services.upsertMany([{ id: "api", status: "healthy" }]);',
           'services.replace("api", { id: "api", status: "degraded" });'
-        ].join("\n"))
+        ].join("\n"), "tsx")
       ]
     },
     {
       route: "state/ssr-hydration/",
       title: "DevTools & SSR Hydration",
       eyebrow: "@susanbdev/state -- Server & Observability",
-      lead: "Seed per-request store scopes during SSR for zero cross-tenant leakage and deterministic Suspense hydration.",
+      lead: "Seed per-request store scopes during SSR for zero cross-tenant leakage, preload stores with your own async fetch functions, and hydrate deterministically.",
       children: [
         renderHeading("Request-scoped SSR stores"),
-        renderCodePanel("Per-request scope", [
+        renderCodePanel("Per-request scope during SSR", [
           'import { createStoreScope, type StoreScope } from "@susanbdev/state";',
+          'import { useMemberStore, type Member } from "./stores/memberStore";',
           "",
-          "export function seedRequestScope(region: string): StoreScope {",
+          "export function seedRequestScope(initialMembers: Member[]): StoreScope {",
           "  return createStoreScope((scope) => {",
-          "    useFleetStore.getStore(scope).$patch({ region });",
+          "    useMemberStore.getStore(scope).loadAll(initialMembers);",
           "  });",
           "}"
-        ].join("\n")),
+        ].join("\n"), "tsx"),
         renderHeading("DevTools subscription log"),
-        h(Paragraph, null, "Attach store.$subscribe() inside development diagnostics or the Cookbook telemetry console to stream immutable snapshot transitions with zero proxy overhead.")
+        h(Paragraph, null, "Attach store.$subscribe() inside development diagnostics or the Cookbook telemetry console to stream immutable snapshot transitions cleanly.")
       ]
     },
     {
       route: "state/migration/",
       title: "Pinia & Zustand Migration",
       eyebrow: "@susanbdev/state -- Comparisons",
-      lead: "Move existing Pinia (Vue) or Zustand (React) stores onto @susanbdev/state with minimal mechanical edits.",
+      lead: "Bring Vue Pinia setup ergonomics directly to React while eliminating Zustand + Immer boilerplate and manual array index juggling.",
       children: [
         renderHeading("API comparison matrix"),
         renderDataGrid("Feature comparison across Pinia, Zustand, and @susanbdev/state", ["Concept", "Pinia", "Zustand", "@susanbdev/state"], [
-          ["Store definition", "defineStore(id, opts)", "create((set, get) => ...)", "defineStore(id, { state, getters, actions })"],
-          ["Batch writes", "$patch(fn)", "set(partial)", "Action auto-batch + $patch()"],
-          ["Selector default", "Vue proxy tracking", "Object.is selector", "Object.is + custom equal option"],
-          ["SSR isolation", "createPinia() per req", "Manual Context provider", "createStoreScope() first-class"],
-          ["50k record index", "Manual Map", "Manual Map / Immer", "@susanbdev/state/records built-in"]
+          ["Setup store", "defineStore(id, () => ...)", "N/A", "defineStore(id?, () => ...) + state() / list() / derived()"],
+          ["Grouped state", "reactive({}) + storeToRefs", "Single object + manual set()", "state({ ... }) kept namespaced OR spread via { ...ui }"],
+          ["Direct mutations", "Mutable reactive proxy", "Manual spread or Immer plugin", "Strict inside store actions (CoW Proxy, 0 deps); read-only outside"],
+          ["Sorted large lists", "Manual findIndex / splice / sort", "Manual slice / spread / Immer", "list({ sort }) with O(1) upsert & O(1) per-ID React subscriptions"],
+          ["Component tracking", "Vue reactive tracking", "Manual selector per field", "Auto-tracked destructuring + automatic O(1) list.byId(id)"],
+          ["SSR isolation", "createPinia() per req", "Manual Context provider", "createStoreScope() first-class"]
         ]),
-        renderHeading("Zustand to Vespoli State"),
-        renderCodePanel("Migration snippet", [
-          "// Before (Zustand): manual set() callbacks",
-          "// const useStore = create((set) => ({ n: 0, inc: () => set((s) => ({ n: s.n + 1 })) }));",
+        renderHeading("Eliminating immutable array index juggling"),
+        renderCodePanel("Before vs After", [
+          "// Before (Zustand / Redux): index juggling, slice/spread, manual re-sort",
+          "// set((s) => {",
+          "//   const i = s.members.findIndex((m) => m.id === saved.id);",
+          "//   const next = i >= 0 ? [...s.members.slice(0, i), saved, ...s.members.slice(i + 1)] : [...s.members, saved];",
+          "//   return { members: next.sort((a, b) => a.name.localeCompare(b.name)) };",
+          "// });",
           "",
-          "// After (@susanbdev/state): declarative Pinia ergonomics",
-          'export const useStore = defineStore("counter", {',
-          "  state: () => ({ n: 0 }),",
-          "  actions: { inc() { this.n += 1; } }",
-          "});"
-        ].join("\n"))
+          "// After (@susanbdev/state): 1 line, O(1) in-place or O(log n) exact sorted insert",
+          "members.upsert(saved);"
+        ].join("\n"), "tsx")
       ]
     }
   ].map((p) => ({ ...p, toc: collectToc(p.children) }));
@@ -333,7 +483,7 @@ export function buildRouterPages() {
           "export async function load({ params, cache }: RouteLoaderArgs<{ id: string }>) {",
           "  return cache.fetchJson(`/api/deployments/${params.id}`, { ttlMs: 15_000 });",
           "}"
-        ].join("\n"))
+        ].join("\n"), "tsx")
       ]
     },
     {
@@ -356,7 +506,7 @@ export function buildRouterPages() {
           '  prefetch: "intent",',
           "  assetCache: { maxEntries: 64, coalesceStream: true, dedupeInFlight: true }",
           "});"
-        ].join("\n")),
+        ].join("\n"), "tsx"),
         h(Paragraph, null, link("../../cookbook/router-fs-prefetch/", "Try the FS Route Preloading & Asset Cache recipe"))
       ]
     },
@@ -379,7 +529,7 @@ export function buildRouterPages() {
           "  performance.measure(`nav:${ctx.to}`, `nav-start:${ctx.to}`);",
           '  document.getElementById("main")?.focus();',
           "});"
-        ].join("\n"))
+        ].join("\n"), "tsx")
       ]
     },
     {
@@ -394,15 +544,15 @@ export function buildRouterPages() {
           "  ctx.root.dataset.transition = ctx.direction;",
           "});",
           "router.onAnimationStart((ctx) => {",
-          "  ctx.telemetry.record(\"animation-start\", ctx.route);",
+          '  ctx.telemetry.record("animation-start", ctx.route);',
           "});",
           "router.onAnimationEnd((ctx) => {",
-          "  ctx.telemetry.record(\"animation-end\", ctx.route);",
+          '  ctx.telemetry.record("animation-end", ctx.route);',
           "});",
           "router.onTransitionEnd((ctx) => {",
           "  delete ctx.root.dataset.transition;",
           "});"
-        ].join("\n")),
+        ].join("\n"), "tsx"),
         renderHeading("Reduced motion guarantee"),
         h(Paragraph, null, "When prefers-reduced-motion: reduce is active, @susanbdev/router completes onTransitionStart -> onTransitionEnd synchronously within 0ms without blocking keyboard focus.")
       ]
@@ -442,20 +592,21 @@ export function buildCompilerPages() {
       lead: "Write ergonomic colocated styled templates in TypeScript and emit clean, consumer-overridable SCSS partials with zero JS style runtime.",
       children: [
         renderHeading("Input TSX to emitted SCSS"),
-        renderCodePanel("Input (Button.tsx) -> Output (_button.scss + Button.js)", [
+        renderCodePanel("Input: Button.tsx", [
           "// Source TSX",
           "export const Button = styled.button<{ variant?: 'primary' | 'danger' }>`",
           "  padding: ${t.space[2]} ${t.space[4]};",
           "  ${p => p.variant === 'primary' && css`background: ${t.color.primary};`}",
-          "`;",
-          "",
+          "`;"
+        ].join("\n"), "tsx"),
+        renderCodePanel("Output: _button.scss (0ms runtime CSS)", [
           "// Emitted static SCSS partial (zero runtime JS CSS engine)",
           "$vui-button-padding: var(--vui-space-2) var(--vui-space-4) !default;",
           "@layer vui.components {",
           "  .vui-button { padding: $vui-button-padding; }",
           "  .vui-button--variant-primary { background: var(--vui-color-primary); }",
           "}"
-        ].join("\n")),
+        ].join("\n"), "scss"),
         renderHeading("Compile-time VUI001-VUI009 audit"),
         h(Paragraph, null, "vui-compile audit rejects dynamic runtime CSS interpolations (VUI001), impure hooks inside UI primitives (VUI002), inline styles and SVG markup (VUI003), and non-ASCII bytes (VUI009).")
       ]
@@ -469,7 +620,7 @@ export function buildCompilerPages() {
         renderHeading("@layer cascade order"),
         renderCodePanel("Deterministic cascade", [
           "@layer vui.reset, vui.tokens, vui.typography, vui.grid, vui.components, vui.transitions, vui.utilities;"
-        ].join("\n")),
+        ].join("\n"), "scss"),
         renderHeading("Granular component CSS"),
         h(Paragraph, null, "Each primitive ships an independent dist/css/<Name>.css stylesheet (e.g., Button CSS is 548 B gzip; VirtualSpacer CSS is 221 B gzip) plus exact dependency resolution via resolveComponentStylesheets().")
       ]
@@ -508,7 +659,7 @@ export function buildCompilerPages() {
           "//   [SCSS static layer] + [UI primitive ESM] + [State store] + [Router manifest]",
           "// Prefetch streams the payload into Cache Storage on hover:",
           "//   Result: 1 HTTP cache hit -> instant chunk hydration from cache."
-        ].join("\n")),
+        ].join("\n"), "tsx"),
         h(Paragraph, null, link("../../cookbook/compiler-stream-coalescing/", "Run the Streamed Chunk Coalescing interactive waterfall demo"))
       ]
     }

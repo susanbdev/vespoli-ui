@@ -1,15 +1,17 @@
 # Vespoli State
 
-`@susanbdev/state` provides Pinia-style stores for React 18 and 19.
-Declare `state`, `getters`, and `actions`, then call your store hook directly
-from a component. React is the only runtime peer.
+`@susanbdev/state` provides Pinia-style setup and options stores for React 18 and 19.
+Define API requests and mutation functions inside the store where you mutate state
+directly (copy-on-write immutability handled automatically), use keyed auto-sorted
+`list()` collections with zero index juggling, and expose strictly read-only
+auto-tracked snapshots to React components. React is the only runtime peer.
 
 ## Quickstart
 
 Before publication, use the [local archive](#develop-and-release). Source-linked
 apps can keep their local dependency path. Update the dependency name, import
 paths and any resolver aliases together for `@susanbdev/state` and
-`@susanbdev/state/records`. The store APIs are unchanged.
+`@susanbdev/state/records`.
 
 Once the package is available on npm, install it in your React app.
 
@@ -17,79 +19,91 @@ Once the package is available on npm, install it in your React app.
 npm install @susanbdev/state
 ```
 
-Define and use a store.
+Define a store with individual or spreadable grouped `state()` and an auto-sorted `list()`:
 
 ```tsx
-import { defineStore } from "@susanbdev/state";
+import { defineStore, state, list, derived } from "@susanbdev/state";
 
-export const useCounterStore = defineStore("counter", {
-  state: () => ({ count: 0 }),
-  getters: {
-    double: (state) => state.count * 2
-  },
-  actions: {
-    increment() {
-      this.count++;
-    }
+type Member = { id: string; name: string; zip: string };
+
+export const useMemberStore = defineStore("members", () => {
+  const ui = state({ loading: false, filter: "" });
+  const members = list<Member>([], { sort: (a, b) => a.name.localeCompare(b.name) });
+  const memberCount = derived(() => members.value.length);
+
+  async function fetchMembers() {
+    ui.value.loading = true;
+    const res = await fetch("/api/members");
+    members.set(await res.json());
+    ui.value.loading = false;
   }
+
+  // On 200 OK: O(1) in-place update OR O(log n) sorted insert -- zero splice/slice/spread
+  async function saveMember(payload: Member) {
+    const res = await fetch("/api/members", { method: "POST", body: JSON.stringify(payload) });
+    if (res.ok) members.upsert(await res.json());
+  }
+
+  function updateZip(id: string, zip: string) {
+    members.update(id, (draft) => { draft.zip = zip; });
+  }
+
+  // Spread `...ui` to expose loading/filter as top-level tracked fields, or return `{ ui }` namespaced
+  return { ...ui, members, memberCount, fetchMembers, saveMember, updateZip };
 });
 
-export function Counter() {
-  const double = useCounterStore((store) => store.double);
-  const increment = useCounterStore((store) => store.increment);
-  return <button onClick={increment}>Double: {double}</button>;
+function MemberRow({ id }: { id: string }) {
+  // Automatically subscribes ONLY to this row ID in O(1)
+  const member = useMemberStore((s) => s.members.byId(id));
+  const { updateZip } = useMemberStore();
+  if (!member) return null;
+  return <li onClick={() => updateZip(id, "10001")}>{member.name} ({member.zip})</li>;
+}
+
+export function MemberDirectory() {
+  const ids = useMemberStore((s) => s.members.ids);
+  const { memberCount, fetchMembers } = useMemberStore();
+  return (
+    <section>
+      <button onClick={fetchMembers}>Refresh ({memberCount})</button>
+      <ul>{ids.map((id) => <MemberRow key={id} id={id} />)}</ul>
+    </section>
+  );
 }
 ```
 
-Call `useCounterStore()` for the whole store snapshot. A store update
-rerenders a selector subscriber only when its result changes. Selectors use
-`Object.is` by default. For a selector that returns an object, pass
-`{ equal: (left, right) => left.count === right.count }` as the second
-argument, or select each value separately. Selectors and getters are pure.
+Calling `useMemberStore()` without a selector automatically tracks which top-level
+keys and derived values are read during render, skipping unrelated React re-renders.
+Selecting `s.members.byId(id)` or `s.members.ids` automatically subscribes via O(1)
+per-ID and order-only channels without materializing the full array. Anonymous setup
+stores (`defineStore(() => ...)`) and classic options stores
+(`defineStore(id, { state, getters, actions })`) are also supported.
 
 ## Updating state
 
-Inside an action, assign declared fields through `this`. Outside React,
-`useCounterStore.getStore()` returns the live store. React hook results and
-`$state` are read-only snapshots.
+Mutations in setup stores live inside store functions (plus `$patch` / `$reset`).
+External store handles and React hook reads are strictly read-only -- accidental
+writes outside a store function fail in TypeScript and throw `TypeError` at runtime:
 
 ```ts
-const counter = useCounterStore.getStore();
-
-const unsubscribe = counter.$subscribe((state) => console.log(state.count));
-counter.increment();
-counter.$patch({ count: 10 });
-counter.$patch((state) => {
-  state.count += 2;
-});
-counter.$reset();
-unsubscribe();
+const store = useMemberStore.getStore();
+await store.fetchMembers();
+store.updateZip("m1", "94107");
+store.$reset();
 ```
 
-Declare each top-level field in the state factory, including fields whose
-initial value is `undefined`. Object patches are shallow. Replace nested
-values through a top-level assignment, for example
-`this.items = [...this.items, item]`. Treat nested values as immutable after
-passing them to a store. TypeScript exposes nested state and getter results
-as read-only. The runtime freezes the top-level snapshot and shares nested
-references, including binary buffers. Avoid mutation through aliases,
-callbacks, or custom object methods. Copy a nested value before editing it.
+Inside store functions, direct mutations on plain objects, arrays (`push`, `pop`,
+`shift`, `unshift`, `splice`, `sort`, `reverse`, `fill`, `copyWithin`, indexed
+assignment), `Map`, `Set`, `Date`, and `TypedArray` (including Node `Buffer`) clone
+strictly along the modified path (copy-on-write) so untouched sibling references
+stay identical and prior `$state` snapshots remain immutable. Call `toRaw(value)`
+whenever you need the raw underlying snapshot reference.
 
-Binary data is shared by reference. Give the store exclusive ownership of
-the bytes you publish. If a producer will keep writing, copy its data before
-publication, including data backed by shared memory. TypeScript treats the
-backing buffer, callback and reducer views, `subarray()` and Node
-`Buffer.slice()` as borrowed, read-only aliases. The runtime does not copy,
-proxy or freeze the bytes. Writes through another alias change existing
-snapshots without notifying subscribers. To edit, use a typed array's
-`slice()`, `map()` or `filter()`, or `Buffer.from(existingBuffer)` for Node
-Buffers. Write to that owned copy and replace the field.
-
-An action or function patch publishes its synchronous writes together. Writes
-after an `await` publish separately unless grouped with another `$patch`. Writes
-made before an action throws are committed. Function patches return their
-callback result, including promises, so callers can await async patches and
-handle rejections.
+Returned functions in setup stores, options `actions`, and function `$patch` calls
+publish their synchronous writes together as one notification round. Writes after an
+`await` publish separately unless grouped with `$patch`. Writes made before an action
+throws are committed. Function patches return their callback result, including
+promises, so callers can await async patches and handle rejections.
 
 When an operation and a synchronous subscriber both fail, the caller receives
 an `AggregateError` with the operation error as its `cause` and the first subscriber

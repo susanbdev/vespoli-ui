@@ -54,7 +54,7 @@ export function buildSubmoduleBenchmarks(model) {
   assert.ok(qVui && qMui && qAnt && qRaw && tVui && tMui && tAnt && tRaw, "Missing qualification evidence rows.");
   assert.ok(cVui && cMui && cAnt && cBoot && cRaw, "Missing competitive evidence rows.");
 
-  const stateCoreGzip = stateBundles?.core?.gzipBytes ?? 1776;
+  const stateCoreGzip = stateBundles?.core?.gzipBytes ?? 13659;
   const stateRecGzip = stateBundles?.records?.gzipBytes ?? 1143;
   const selectGzip = selectAsset?.totalGzipBytes ?? 614;
   const selectCssGzip = selectAsset?.cssGzipBytes ?? 359;
@@ -266,7 +266,7 @@ export function buildSubmoduleBenchmarks(model) {
       lowerIsBetter: true,
       vespoliValue: stateCoreGzip,
       vespoliDisplay: `${stateCoreGzip.toLocaleString("en-US")} B`,
-      peerLabel: "Measured from live packages/state/src/index.ts (esbuild + gzip9); external peers unmeasured",
+      peerLabel: "Measured from live packages/state/src/index.ts (Pinia setup + copy-on-write Proxy + SSR, esbuild + gzip9)",
       peerValue: null,
       speedup: `${(stateCoreGzip / 1024).toFixed(2)} KiB`,
       provenance: "Measured (live esbuild)",

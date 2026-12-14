@@ -1,6 +1,7 @@
 // Live @susanbdev/ui preview renderers for all 104 primitives (strict CSP, zero inline styles, zero SVG).
 import { createElement as h } from "react";
 import * as UI from "../../../ui/dist/esm/index.js";
+import { highlightCode } from "./highlight.mjs";
 
 function renderInContext(name, props, ctx) {
   const { prefix = "../", keyPrefix = "p", interactive = false } = ctx;
@@ -197,7 +198,7 @@ function renderInContext(name, props, ctx) {
     case "Code":
       return h(UI.Code, { ...props }, props.children ?? "defineStore()");
     case "CodeBlock":
-      return h(UI.CodeBlock, { ...props }, h("code", null, "import { Button } from \"@susanbdev/ui\";"));
+      return h(UI.CodeBlock, { ...props }, h("code", null, ...highlightCode('import { Button } from "@susanbdev/ui";', "tsx")));
     case "Empty":
       return h(UI.Empty, { ...props }, h(UI.Text, { tone: "muted" }, "0 runtime violations"));
     case "Avatar":

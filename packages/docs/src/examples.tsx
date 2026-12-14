@@ -409,46 +409,56 @@ export function TelemetryCanvasExample() {
 }
 
 export function ReactiveStoreDemo() {
+  // Pinia-style setup store: spreadable grouped state() + O(1) auto-sorted list():
+  // const useMembers = defineStore("members", () => {
+  //   const ui = state({ loading: false, filter: "" });
+  //   const members = list([{ id: "m1", name: "Ada", zip: "10001" }], {
+  //     sort: (a, b) => a.name.localeCompare(b.name)
+  //   });
+  //   const memberCount = derived(() => members.value.length);
+  //   function saveMember(saved) { members.upsert(saved); } // O(1) in-place or O(log n) sorted insert
+  //   return { ...ui, members, memberCount, saveMember };
+  // });
   return (
     <Card>
       <Stack gap={3}>
         <Toolbar>
           <Badge tone="success">@susanbdev/state</Badge>
-          <Badge tone="accent">1,776 B gzip</Badge>
-          <Badge tone="neutral">Selective slice notify</Badge>
+          <Badge tone="accent">O(1) Sorted list()</Badge>
+          <Badge tone="neutral">Strict Store Actions</Badge>
         </Toolbar>
-        <Heading level={3} size="md">Fine-grained store slices</Heading>
+        <Heading level={3} size="md">Pinia setup store &amp; O(1) keyed list</Heading>
         <Paragraph>
-          Mutating region triggers only the region selector via Object.is equality while sibling KPI tiles keep zero re-renders.
+          Calling members.upsert(saved) on 200 OK updates one item in-place in O(1) or inserts in exact sorted order while notifying only that row subscriber.
         </Paragraph>
         <Table aria-label="Reactive store slices">
           <TableHead>
             <TableRow>
-              <HeaderCell scope="col">Slice</HeaderCell>
+              <HeaderCell scope="col">Consumer</HeaderCell>
               <HeaderCell scope="col">Value</HeaderCell>
               <HeaderCell scope="col">Commits</HeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
             <TableRow selected>
-              <HeaderCell scope="row">region</HeaderCell>
-              <TableCell>wnam-primary</TableCell>
+              <HeaderCell scope="row">members.byId("m2")</HeaderCell>
+              <TableCell>Lin (98101)</TableCell>
               <TableCell align="right">1</TableCell>
             </TableRow>
             <TableRow>
-              <HeaderCell scope="row">healthyNodes</HeaderCell>
-              <TableCell>128</TableCell>
+              <HeaderCell scope="row">members.byId("m1")</HeaderCell>
+              <TableCell>Ada (10001) -- untouched</TableCell>
               <TableCell align="right">0</TableCell>
             </TableRow>
             <TableRow>
-              <HeaderCell scope="row">cachedGetter.ratio</HeaderCell>
-              <TableCell>99.8%</TableCell>
+              <HeaderCell scope="row">members.ids (order)</HeaderCell>
+              <TableCell>["m1", "m2"] (unchanged)</TableCell>
               <TableCell align="right">0</TableCell>
             </TableRow>
           </TableBody>
         </Table>
         <Toolbar>
-          <Button type="button" variant="primary" compact>Dispatch promoteRegion()</Button>
+          <Button type="button" variant="primary" compact>Upsert member m2</Button>
           <Button type="button" variant="secondary" compact>Reset store</Button>
         </Toolbar>
       </Stack>
@@ -461,20 +471,20 @@ export function OptimisticUndoDemo() {
     <Card>
       <Stack gap={3}>
         <Toolbar>
-          <Badge tone="warn">Optimistic $patch</Badge>
+          <Badge tone="warn">Store Mutations + Undo</Badge>
           <Badge tone="neutral">Undo depth: 3</Badge>
         </Toolbar>
-        <Heading level={3} size="md">Transactional mutation log</Heading>
+        <Heading level={3} size="md">Transactional snapshot stack</Heading>
         <Alert severity="info">
-          Synchronous $patch updates UI immediately while retaining frozen snapshots for instant rollback on server rejection.
+          Store mutation functions and list.upsert() update UI immediately while copy-on-write $state snapshots remain deeply frozen for instant rollback on server rejection.
         </Alert>
         <List divided>
-          <ListItem selected>v3 -- Promoted canary weight from 10% to 50%</ListItem>
+          <ListItem selected>v3 -- Updated canary.weight from 10% to 50%</ListItem>
           <ListItem>v2 -- Enabled coalesced stream caching on edge</ListItem>
-          <ListItem>v1 -- Initialized scoped SSR store seed</ListItem>
+          <ListItem>v1 -- Hydrated scoped SSR store snapshot</ListItem>
         </List>
         <Toolbar>
-          <Button type="button" variant="primary" compact>Apply optimistic patch</Button>
+          <Button type="button" variant="primary" compact>Apply optimistic write</Button>
           <Button type="button" variant="quiet" compact>Undo snapshot</Button>
         </Toolbar>
       </Stack>

@@ -1208,16 +1208,50 @@ html[data-theme="light"] body {
   border: 0;
   border-radius: 0;
 }
-.tok-kw { color: #c4e456; font-weight: 600; }
-.tok-str { color: #86efac; }
-.tok-id { color: #93c5fd; }
-.tok-cmt { color: #95ad9e; font-style: italic; }
-.tok-punc { color: #cbd5e1; }
-.docs-shell[data-theme="light"] .tok-kw { color: #14532d; }
-.docs-shell[data-theme="light"] .tok-str { color: #0c625b; }
-.docs-shell[data-theme="light"] .tok-id { color: #1e40af; }
-.docs-shell[data-theme="light"] .tok-cmt { color: #3f5247; }
-.docs-shell[data-theme="light"] .tok-punc { color: #1e293b; }
+.docs-shell,
+.docs-ref-stage-surface[data-theme="dark"],
+.docs-preview[data-theme="dark"] {
+  --tok-kw: #c4e456;
+  --tok-type: #7dd3fc;
+  --tok-fn: #fde047;
+  --tok-tag: #6ee7b7;
+  --tok-attr: #c4b5fd;
+  --tok-prop: #93c5fd;
+  --tok-str: #86efac;
+  --tok-num: #fda4af;
+  --tok-id: #edf3ec;
+  --tok-cmt: #8ba798;
+  --tok-op: #d5ef7b;
+  --tok-punc: #a7bfb2;
+}
+.docs-shell[data-theme="light"],
+.docs-ref-stage-surface[data-theme="light"],
+.docs-preview[data-theme="light"] {
+  --tok-kw: #1b4d36;
+  --tok-type: #075985;
+  --tok-fn: #78350f;
+  --tok-tag: #0f5132;
+  --tok-attr: #5b21b6;
+  --tok-prop: #1e40af;
+  --tok-str: #166534;
+  --tok-num: #9f1239;
+  --tok-id: #102019;
+  --tok-cmt: #3f574b;
+  --tok-op: #1b4d36;
+  --tok-punc: #354b40;
+}
+.tok-kw { color: var(--tok-kw); font-weight: 600; }
+.tok-type { color: var(--tok-type); }
+.tok-fn { color: var(--tok-fn); }
+.tok-tag { color: var(--tok-tag); }
+.tok-attr { color: var(--tok-attr); }
+.tok-prop { color: var(--tok-prop); }
+.tok-str { color: var(--tok-str); }
+.tok-num { color: var(--tok-num); }
+.tok-id { color: var(--tok-id); }
+.tok-cmt { color: var(--tok-cmt); font-style: italic; }
+.tok-op { color: var(--tok-op); }
+.tok-punc { color: var(--tok-punc); }
 
 .docs-table-scroll,
 .benchmark-scroll {
@@ -1849,14 +1883,28 @@ html[data-theme="light"] body {
   .docs-pillar-pkg,
   .docs-kbd,
   .tok-kw,
+  .tok-type,
+  .tok-fn,
+  .tok-tag,
+  .tok-attr,
+  .tok-prop,
   .tok-str,
+  .tok-num,
   .tok-id,
   .tok-cmt,
+  .tok-op,
   .tok-punc,
   .docs-shell[data-theme="light"] .tok-kw,
+  .docs-shell[data-theme="light"] .tok-type,
+  .docs-shell[data-theme="light"] .tok-fn,
+  .docs-shell[data-theme="light"] .tok-tag,
+  .docs-shell[data-theme="light"] .tok-attr,
+  .docs-shell[data-theme="light"] .tok-prop,
   .docs-shell[data-theme="light"] .tok-str,
+  .docs-shell[data-theme="light"] .tok-num,
   .docs-shell[data-theme="light"] .tok-id,
   .docs-shell[data-theme="light"] .tok-cmt,
+  .docs-shell[data-theme="light"] .tok-op,
   .docs-shell[data-theme="light"] .tok-punc,
   .race-lane-body,
   .race-lane-body[data-theme="light"],

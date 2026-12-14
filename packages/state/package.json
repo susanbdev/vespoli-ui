@@ -26,6 +26,9 @@
     "dist/index.js",
     "dist/index.d.ts",
     "dist/store.d.ts",
+    "dist/setup.d.ts",
+    "dist/list.d.ts",
+    "dist/reactive.d.ts",
     "dist/immutable.d.ts",
     "dist/records.js",
     "dist/records.d.ts"

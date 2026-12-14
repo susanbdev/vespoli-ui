@@ -190,9 +190,12 @@ export function assembleSite(root, write) {
   for (const name of references) write(`reference/${name}.md`, readDocsAsset(`reference/${name}.md`));
 
   // Overview (/docs/)
+  const evidence = parseDocsJson("site/benchmarks/evidence.json");
+  const stateBundles = evidence.stateBundles;
   const overview = buildOverviewPage({
     componentCount: names.length,
-    buttonImports: formatImports(recordsByName.get("Button"))
+    buttonImports: formatImports(recordsByName.get("Button")),
+    stateBundles
   });
   emitPage("", { ...overview, section: "" });
 
@@ -214,7 +217,7 @@ export function assembleSite(root, write) {
   }
 
   // Submodule 2: State (/docs/state/*)
-  const statePages = buildStatePages();
+  const statePages = buildStatePages({ stateBundles });
   for (const spec of statePages) {
     emitPage(spec.route, { ...spec, section: "state/" });
   }

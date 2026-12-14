@@ -1,4 +1,4 @@
-type ViewMutation = `set${string}` | `write${string}` | `swap${string}` | "copyWithin" | "fill" | "reverse" | "sort";
+type ViewMutation = `set${string}` | `write${string}` | `${string}Write` | `swap${string}` | "copyWithin" | "fill" | "reverse" | "sort";
 type BufferMutation = "grow" | "resize" | "transfer" | "transferToFixedLength";
 type Iteration = "every" | "some" | "filter" | "find" | "findIndex" | "findLast" | "findLastIndex" | "forEach" | "map";
 
