@@ -5,20 +5,31 @@ const cards = Array.from(document.querySelectorAll(".docs-comp-card"));
 const statusEl = document.querySelector("#catalog-count");
 const emptyEl = document.querySelector("#catalog-empty");
 
-const validCategories = new Set(chips.map((chip) => chip.dataset.category ?? "all"));
+const categoryLookup = new Map(
+  chips.map((chip) => [(chip.dataset.category ?? "all").toLowerCase(), chip.dataset.category ?? "all"])
+);
+const cardEntries = cards.map((card) => ({
+  card,
+  category: card.dataset.category ?? "",
+  hay: `${card.dataset.name ?? ""} ${card.dataset.element ?? ""} ${card.dataset.summary ?? ""} ${card.dataset.categoryLabel ?? ""}`.toLowerCase()
+}));
+
 let activeCategory = "all";
 let announceTimer = 0;
+let urlSyncTimer = 0;
 let lastSearch = window.location.search;
 
 function announceCount(visible) {
   if (statusEl) {
-    statusEl.textContent = `Showing ${visible} of ${cards.length} components`;
+    statusEl.textContent = `Showing ${visible} of ${cardEntries.length} components`;
   }
 }
 
 function writeCatalogUrl(mode = "replace") {
+  window.clearTimeout(urlSyncTimer);
+  urlSyncTimer = 0;
   const params = new URLSearchParams(window.location.search);
-  const query = (filterInput?.value ?? "").trim();
+  const query = (filterInput?.value ?? "").trim().slice(0, 128);
   if (activeCategory && activeCategory !== "all") params.set("cat", activeCategory);
   else params.delete("cat");
   if (query) params.set("q", query);
@@ -43,14 +54,13 @@ function syncChipStates() {
 }
 
 function updateCatalog(immediateStatus = false, syncUrl = null) {
-  const query = (filterInput?.value ?? "").trim().toLowerCase();
+  const query = (filterInput?.value ?? "").trim().slice(0, 128).toLowerCase();
   let visible = 0;
-  for (const card of cards) {
-    const matchesCat = activeCategory === "all" || card.dataset.category === activeCategory;
-    const hay = `${card.dataset.name ?? ""} ${card.dataset.element ?? ""} ${card.dataset.summary ?? ""} ${card.dataset.categoryLabel ?? ""}`.toLowerCase();
-    const matchesText = !query || hay.includes(query);
+  for (const entry of cardEntries) {
+    const matchesCat = activeCategory === "all" || entry.category === activeCategory;
+    const matchesText = !query || entry.hay.includes(query);
     const show = matchesCat && matchesText;
-    card.hidden = !show;
+    entry.card.hidden = !show;
     if (show) visible += 1;
   }
   if (emptyEl) emptyEl.hidden = visible > 0;
@@ -59,21 +69,23 @@ function updateCatalog(immediateStatus = false, syncUrl = null) {
     if (syncUrl) writeCatalogUrl(syncUrl);
     announceCount(visible);
   } else {
-    announceTimer = window.setTimeout(() => {
-      if (syncUrl) writeCatalogUrl(syncUrl);
-      announceCount(visible);
-    }, 250);
+    if (syncUrl === "push") {
+      writeCatalogUrl("push");
+    } else if (syncUrl === "replace") {
+      window.clearTimeout(urlSyncTimer);
+      urlSyncTimer = window.setTimeout(() => writeCatalogUrl("replace"), 150);
+    }
+    announceTimer = window.setTimeout(() => announceCount(visible), 250);
   }
 }
 
 function restoreCatalogFromUrl() {
   lastSearch = window.location.search;
   const params = new URLSearchParams(window.location.search);
-  const rawCat = params.get("cat") ?? "all";
-  const matchedCat = Array.from(validCategories).find((c) => c.toLowerCase() === rawCat.toLowerCase()) ?? "all";
-  activeCategory = matchedCat;
+  const rawCat = (params.get("cat") ?? "all").trim().toLowerCase();
+  activeCategory = categoryLookup.get(rawCat) ?? "all";
   if (filterInput) {
-    filterInput.value = params.get("q") ?? "";
+    filterInput.value = (params.get("q") ?? "").trim().slice(0, 128);
   }
   syncChipStates();
   updateCatalog(true, null);
@@ -81,9 +93,12 @@ function restoreCatalogFromUrl() {
 }
 
 filterInput?.addEventListener("input", () => updateCatalog(false, "replace"));
+filterInput?.addEventListener("change", () => writeCatalogUrl("replace"));
+filterInput?.addEventListener("search", () => updateCatalog(true, "replace"));
 
 for (const chip of chips) {
   chip.addEventListener("click", () => {
+    if (urlSyncTimer) writeCatalogUrl("replace");
     activeCategory = chip.dataset.category ?? "all";
     syncChipStates();
     updateCatalog(true, "push");
@@ -94,7 +109,11 @@ window.addEventListener("popstate", () => {
   if (window.location.search === lastSearch) return;
   restoreCatalogFromUrl();
 });
-if (window.location.search || (filterInput?.value ?? "").trim() !== "") {
+
+if (window.location.search) {
   restoreCatalogFromUrl();
+} else if ((filterInput?.value ?? "").trim() !== "") {
+  updateCatalog(true, "replace");
 }
+
 

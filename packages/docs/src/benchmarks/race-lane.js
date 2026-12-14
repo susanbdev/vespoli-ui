@@ -1,7 +1,7 @@
 // Same-origin swim-lane benchmark executor (classic defer script, zero eval, zero inline styles).
 // Strictly MessageChannel-initiated with non-null same-origin verification (ignores URL query parameters).
-// Runs equal-work architectural micro-benchmarks measured with performance.mark(),
-// PerformanceObserver (measure/paint/resource), and double requestAnimationFrame paint confirmation.
+// Separates pre-timing fixture setup and decorative UI stage rendering from the timed workload kernel,
+// then confirms browser paint via double requestAnimationFrame.
 (function initRaceLane() {
   const stage = document.getElementById("race-stage");
   const status = document.getElementById("race-status");
@@ -13,15 +13,22 @@
     ["antd", "Nested CSSinJS model"],
     ["zustand", "Linear selector model"],
     ["mobx", "Proxy tracking model"],
-    ["redux", "Broad subscriber model"],
-    ["tanstack", "Compiled pattern model"],
-    ["react-router", "Dynamic regex model"],
-    ["nextjs", "Multi-segment scan model"],
-    ["vite-emotion", "Split + runtime CSS model"],
+    ["redux", "Broad reducer + selector model"],
+    ["tanstack", "Segment-split trie model"],
+    ["react-router", "Compiled RegExp scan model"],
+    ["nextjs", "Dynamic RegExp + params model"],
     ["nextjs-swc", "Split static manifest model"],
-    ["webpack", "Multi-chunk + runtime CSS model"]
+    ["vite-emotion", "Split chunks + CSS hash model"],
+    ["webpack", "Multi-chunk + CSS injection model"]
   ]);
-  const ALLOWED_TARGETS = new Set(["button", "datatable", "select", "state", "router", "compiler"]);
+  const TARGET_LIBS = new Map([
+    ["button", new Set(["vespoli", "radix", "mui", "antd"])],
+    ["datatable", new Set(["vespoli", "radix", "mui", "antd"])],
+    ["select", new Set(["vespoli", "radix", "mui", "antd"])],
+    ["state", new Set(["vespoli", "mobx", "zustand", "redux"])],
+    ["router", new Set(["vespoli", "tanstack", "react-router", "nextjs"])],
+    ["compiler", new Set(["vespoli", "nextjs-swc", "vite-emotion", "webpack"])]
+  ]);
   const SAFE_LANE_ID = /^[a-f0-9]{16,64}$/;
 
   if (status) {
@@ -39,14 +46,38 @@
     return (h >>> 0).toString(36);
   }
 
+  function applyLaneTheme(theme) {
+    const resolved = theme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = resolved;
+    if (document.body) {
+      document.body.dataset.theme = resolved;
+    }
+  }
+
   const ACTION_LABELS = ["Deploy", "Scale", "Inspect", "Verify", "Promote", "Audit", "Sync", "Rollback"];
   const SERVICE_REGIONS = ["us-east", "eu-west", "ap-south", "us-west"];
+
+  function prepareDomWorkload(target, mode, scale) {
+    if (target !== "datatable") {
+      return { mode, scale };
+    }
+    const records = new Map();
+    for (let i = 0; i < scale; i++) {
+      records.set(i, {
+        name: `svc-edge-${String(i + 1).padStart(3, "0")}`,
+        region: SERVICE_REGIONS[i % SERVICE_REGIONS.length],
+        latency: `${((i % 19) * 0.4 + 0.8).toFixed(1)}ms`,
+        healthy: i % 5 !== 4
+      });
+    }
+    return { mode, scale, records };
+  }
 
   function runButtonWorkload(mode, scale) {
     const isVespoli = mode === "vespoli";
     const isStaticCss = isVespoli || mode === "radix";
     const nestingDepth = isVespoli ? 0 : mode === "antd" ? 2 : 1;
-    const itemCount = Math.min(scale, 400);
+    const itemCount = Math.min(scale, 1500);
     const styleCache = new Map();
     const grid = document.createElement("div");
     grid.className = "race-btn-grid";
@@ -54,8 +85,10 @@
 
     for (let i = 0; i < itemCount; i++) {
       if (!isStaticCss) {
-        const key = `${mode}-btn-${i % 32}`;
-        styleCache.set(key, `.r-${hashCssRule(key)}{padding:${(i % 4) + 4}px;display:inline-flex;}`);
+        const key = `${mode}-btn-${i % 64}`;
+        if (!styleCache.has(key)) {
+          styleCache.set(key, `.r-${hashCssRule(key)}{padding:${(i % 4) + 4}px;display:inline-flex;}`);
+        }
       }
       const btn = document.createElement("button");
       btn.type = "button";
@@ -83,22 +116,14 @@
     return created;
   }
 
-  function runDataTableWorkload(mode, scale) {
+  function runDataTableWorkload(prep) {
+    const { mode, scale, records } = prep;
     const isVespoli = mode === "vespoli";
     const isStaticCss = isVespoli || mode === "radix";
     const nestingDepth = isVespoli ? 0 : mode === "antd" ? 2 : 1;
-    const records = new Map();
-    for (let i = 0; i < scale; i++) {
-      records.set(i, {
-        name: `svc-edge-${String(i + 1).padStart(3, "0")}`,
-        region: SERVICE_REGIONS[i % SERVICE_REGIONS.length],
-        latency: `${((i % 19) * 0.4 + 0.8).toFixed(1)}ms`,
-        healthy: i % 5 !== 4
-      });
-    }
     // Vespoli VirtualTable mounts a fixed viewport window (40 rows);
-    // unvirtualized peer table models mount up to 400 visible rows.
-    const rowCount = isVespoli ? Math.min(scale, 40) : Math.min(scale, 400);
+    // unvirtualized peer table models mount up to 1,000 visible rows.
+    const rowCount = isVespoli ? Math.min(scale, 40) : Math.min(scale, 1000);
     const styleCache = new Map();
     const table = document.createElement("table");
     table.className = isVespoli ? "race-table race-table--vespoli" : "race-table";
@@ -114,12 +139,14 @@
     table.appendChild(thead);
 
     const tbody = document.createElement("tbody");
-    let created = 7;
+    let created = 8;
 
     for (let i = 0; i < rowCount; i++) {
       if (!isStaticCss) {
-        const key = `${mode}-row-${i % 32}`;
-        styleCache.set(key, `.t-${hashCssRule(key)}{border-bottom:1px solid currentColor;}`);
+        const key = `${mode}-row-${i % 64}`;
+        if (!styleCache.has(key)) {
+          styleCache.set(key, `.t-${hashCssRule(key)}{border-bottom:1px solid currentColor;}`);
+        }
       }
       const rec = records.get(i);
       const tr = document.createElement("tr");
@@ -165,7 +192,7 @@
   function runSelectWorkload(mode, scale) {
     const isVespoli = mode === "vespoli";
     const isStaticCss = isVespoli || mode === "radix";
-    const itemCount = Math.min(scale, 300);
+    const itemCount = Math.min(scale, 1000);
     const styleCache = new Map();
     let created = 0;
 
@@ -212,8 +239,10 @@
     created += 3;
     for (let i = 0; i < itemCount; i++) {
       if (!isStaticCss) {
-        const key = `${mode}-opt-${i % 32}`;
-        styleCache.set(key, `.o-${hashCssRule(key)}{padding:4px 8px;}`);
+        const key = `${mode}-opt-${i % 64}`;
+        if (!styleCache.has(key)) {
+          styleCache.set(key, `.o-${hashCssRule(key)}{padding:4px 8px;}`);
+        }
       }
       const li = document.createElement("li");
       li.className = i === 0 ? "race-listbox-opt race-listbox-opt--active" : "race-listbox-opt";
@@ -241,42 +270,67 @@
     return created;
   }
 
-  function runStateWorkload(mode, scale) {
-    const isVespoli = mode === "vespoli";
-    const subCount = Math.max(scale, 500);
-    const sliceIndex = new Map();
-    const allSubscribers = [];
+  function prepareStateWorkload(mode, scale) {
+    const subCount = scale;
+    const mutationSteps = Math.max(64, Math.min(scale, 400));
+    if (mode === "vespoli") {
+      const sliceIndex = new Map();
+      for (let i = 0; i < subCount; i++) {
+        const sliceKey = i % 64;
+        if (!sliceIndex.has(sliceKey)) sliceIndex.set(sliceKey, []);
+        sliceIndex.get(sliceKey).push({ seen: 0 });
+      }
+      return { mode, subCount, mutationSteps, sliceIndex };
+    }
+    if (mode === "mobx") {
+      const proxyTargets = new Map();
+      const buckets = new Map();
+      for (let i = 0; i < subCount; i++) {
+        const sliceKey = i % 64;
+        if (!buckets.has(sliceKey)) buckets.set(sliceKey, []);
+        buckets.get(sliceKey).push({ seen: 0 });
+      }
+      for (const [k, list] of buckets.entries()) {
+        proxyTargets.set(k, new Proxy({ version: 0, list }, {
+          get(target, prop) { return Reflect.get(target, prop); },
+          set(target, prop, value) { return Reflect.set(target, prop, value); }
+        }));
+      }
+      return { mode, subCount, mutationSteps, proxyTargets };
+    }
+    if (mode === "zustand") {
+      const allSubscribers = new Array(subCount);
+      for (let i = 0; i < subCount; i++) {
+        allSubscribers[i] = { slice: i % 64, seen: 0 };
+      }
+      return { mode, subCount, mutationSteps, allSubscribers };
+    }
+    // redux: shallow slice state clone + selector equality fan-out across all subscribers
+    const selectors = new Array(subCount);
     for (let i = 0; i < subCount; i++) {
       const sliceKey = i % 64;
-      const sub = { id: i, slice: sliceKey, seen: 0 };
-      allSubscribers.push(sub);
-      if (!sliceIndex.has(sliceKey)) sliceIndex.set(sliceKey, []);
-      sliceIndex.get(sliceKey).push(sub);
+      selectors[i] = { sliceKey, lastVal: 0, seen: 0, select: (st) => st.slices[sliceKey] };
     }
+    return { mode, subCount, mutationSteps, selectors, slices: new Array(64).fill(0) };
+  }
 
-    // Equal logical work: every matching subscriber in targetSlice is notified on every write.
+  function runStateKernel(prep) {
     let notifications = 0;
-    const mutationSteps = Math.min(scale, 250);
-    const hotSlice = (mutationSteps - 1) % 64;
-    if (isVespoli) {
+    const { mode, mutationSteps } = prep;
+    if (mode === "vespoli") {
       for (let step = 0; step < mutationSteps; step++) {
-        const bucket = sliceIndex.get(step % 64);
+        const bucket = prep.sliceIndex.get(step % 64);
         if (!bucket) continue;
         for (let b = 0; b < bucket.length; b++) {
           bucket[b].seen += 1;
           notifications += 1;
         }
       }
-    } else if (mode === "mobx") {
-      const proxyTargets = new Map();
-      for (const [k, list] of sliceIndex.entries()) {
-        proxyTargets.set(k, new Proxy({ version: 0, list }, {
-          get(target, prop) { return Reflect.get(target, prop); },
-          set(target, prop, value) { return Reflect.set(target, prop, value); }
-        }));
-      }
+      return notifications;
+    }
+    if (mode === "mobx") {
       for (let step = 0; step < mutationSteps; step++) {
-        const proxy = proxyTargets.get(step % 64);
+        const proxy = prep.proxyTargets.get(step % 64);
         if (!proxy) continue;
         proxy.version += 1;
         const list = proxy.list;
@@ -285,248 +339,346 @@
           notifications += 1;
         }
       }
-    } else {
+      return notifications;
+    }
+    if (mode === "zustand") {
+      const subs = prep.allSubscribers;
       for (let step = 0; step < mutationSteps; step++) {
         const targetSlice = step % 64;
-        for (let i = 0; i < allSubscribers.length; i++) {
-          const item = allSubscribers[i];
+        for (let i = 0; i < subs.length; i++) {
+          const item = subs[i];
           if (item.slice === targetSlice) {
             item.seen += 1;
             notifications += 1;
           }
         }
       }
+      return notifications;
     }
-    if (stage) {
-      const shell = document.createElement("div");
-      shell.className = "race-visual-stack";
-      const meta = document.createElement("div");
-      meta.className = "race-meta-row";
-      const pill = document.createElement("span");
-      pill.className = isVespoli ? "race-pill race-pill--ok" : "race-pill race-pill--peer";
-      pill.textContent = isVespoli ? "O(1) slice dispatch" : mode === "mobx" ? "Proxy dep graph" : "Linear scan";
-      const summary = document.createElement("span");
-      summary.className = "race-meta-text";
-      summary.textContent = `${subCount} subs | ${mutationSteps} writes | ${notifications} notified`;
-      meta.append(pill, summary);
-
-      const grid = document.createElement("div");
-      grid.className = "race-slice-grid";
-      for (let s = 0; s < 48; s++) {
-        const cell = document.createElement("span");
-        if (s === hotSlice % 48) {
-          cell.className = isVespoli ? "race-slice-cell race-slice-cell--hot" : "race-slice-cell race-slice-cell--peer-hot";
-        } else if (!isVespoli && mode === "mobx" && (s % 6 === 0)) {
-          cell.className = "race-slice-cell race-slice-cell--proxy";
-        } else if (!isVespoli && mode !== "mobx") {
-          cell.className = "race-slice-cell race-slice-cell--scan";
-        } else {
-          cell.className = "race-slice-cell";
+    // redux
+    let curState = { slices: prep.slices };
+    const subs = prep.selectors;
+    for (let step = 0; step < mutationSteps; step++) {
+      const targetSlice = step % 64;
+      const nextSlices = curState.slices.slice();
+      nextSlices[targetSlice] += 1;
+      curState = { slices: nextSlices };
+      for (let i = 0; i < subs.length; i++) {
+        const sub = subs[i];
+        const nextVal = sub.select(curState);
+        if (nextVal !== sub.lastVal) {
+          sub.lastVal = nextVal;
+          sub.seen += 1;
+          notifications += 1;
         }
-        grid.appendChild(cell);
       }
-      shell.append(meta, grid);
-      stage.replaceChildren(shell);
-      void stage.getBoundingClientRect();
     }
     return notifications;
   }
 
-  function runRouterWorkload(mode, scale) {
+  function renderStateStage(prep, notifications) {
+    if (!stage) return;
+    const { mode, subCount, mutationSteps } = prep;
     const isVespoli = mode === "vespoli";
-    const staticTrie = new Map();
-    const compiledPatterns = [];
-    for (let i = 0; i < 64; i++) {
-      const path = `/deployments/node-${i}`;
-      staticTrie.set(path, { chunk: `super-${i}`, cached: true });
-      compiledPatterns.push({ re: new RegExp(`^/deployments/node-${i}$`), chunk: `chunk-${i}` });
+    const hotSlice = (mutationSteps - 1) % 64;
+    const shell = document.createElement("div");
+    shell.className = "race-visual-stack";
+    const meta = document.createElement("div");
+    meta.className = "race-meta-row";
+    const pill = document.createElement("span");
+    pill.className = isVespoli ? "race-pill race-pill--ok" : "race-pill race-pill--peer";
+    pill.textContent = isVespoli ? "O(1) slice dispatch" : mode === "mobx" ? "Proxy dep graph" : mode === "redux" ? "Reducer + selectors" : "Linear scan";
+    const summary = document.createElement("span");
+    summary.className = "race-meta-text";
+    summary.textContent = `${subCount} subs | ${mutationSteps} writes | ${notifications} notified`;
+    meta.append(pill, summary);
+
+    const grid = document.createElement("div");
+    grid.className = "race-slice-grid";
+    for (let s = 0; s < 48; s++) {
+      const cell = document.createElement("span");
+      if (s === hotSlice % 48) {
+        cell.className = isVespoli ? "race-slice-cell race-slice-cell--hot" : "race-slice-cell race-slice-cell--peer-hot";
+      } else if (!isVespoli && mode === "mobx" && (s % 6 === 0)) {
+        cell.className = "race-slice-cell race-slice-cell--proxy";
+      } else if (!isVespoli && mode !== "mobx") {
+        cell.className = "race-slice-cell race-slice-cell--scan";
+      } else {
+        cell.className = "race-slice-cell";
+      }
+      grid.appendChild(cell);
     }
+    shell.append(meta, grid);
+    stage.replaceChildren(shell);
+  }
+
+  function prepareRouterWorkload(mode, scale) {
+    if (mode === "vespoli") {
+      const staticTrie = new Map();
+      for (let i = 0; i < 64; i++) {
+        staticTrie.set(`/deployments/node-${i}`, { chunk: `super-${i}`, cached: true });
+      }
+      return { mode, scale, staticTrie };
+    }
+    if (mode === "tanstack") {
+      const rootTrie = new Map();
+      const children = new Map();
+      for (let i = 0; i < 64; i++) {
+        children.set(`node-${i}`, { chunk: `tan-${i}` });
+      }
+      rootTrie.set("deployments", children);
+      return { mode, scale, rootTrie };
+    }
+    if (mode === "react-router") {
+      const compiledPatterns = [];
+      for (let i = 0; i < 64; i++) {
+        compiledPatterns.push({ re: new RegExp(`^/deployments/node-${i}$`), chunk: `chunk-${i}` });
+      }
+      return { mode, scale, compiledPatterns };
+    }
+    // nextjs: capturing param pattern match
+    const paramPatterns = [];
+    for (let i = 0; i < 64; i++) {
+      paramPatterns.push({ re: new RegExp(`^/deployments/(node-${i})$`), chunk: `app-${i}` });
+    }
+    return { mode, scale, paramPatterns };
+  }
+
+  function runRouterKernel(prep) {
+    const { mode, scale } = prep;
     let matched = 0;
     for (let i = 0; i < scale; i++) {
       const path = `/deployments/node-${i % 64}`;
-      if (isVespoli) {
-        if (staticTrie.has(path)) matched += 1;
+      if (mode === "vespoli") {
+        if (prep.staticTrie.has(path)) matched += 1;
       } else if (mode === "tanstack") {
         const segs = path.split("/");
-        const key = `${segs[1]}/${segs[2]}`;
-        if (staticTrie.has(`/${key}`)) matched += 1;
-      } else {
-        for (let p = 0; p < compiledPatterns.length; p++) {
-          if (compiledPatterns[p].re.test(path)) {
+        if (prep.rootTrie.get(segs[1])?.get(segs[2])) matched += 1;
+      } else if (mode === "react-router") {
+        const patterns = prep.compiledPatterns;
+        for (let p = 0; p < patterns.length; p++) {
+          if (patterns[p].re.test(path)) {
             matched += 1;
+            break;
+          }
+        }
+      } else {
+        const patterns = prep.paramPatterns;
+        for (let p = 0; p < patterns.length; p++) {
+          const hit = patterns[p].re.exec(path);
+          if (hit) {
+            const params = { node: hit[1] };
+            if (params.node) matched += 1;
             break;
           }
         }
       }
     }
-    if (stage) {
-      const shell = document.createElement("div");
-      shell.className = "race-visual-stack";
-      const meta = document.createElement("div");
-      meta.className = "race-meta-row";
-      const pill = document.createElement("span");
-      pill.className = isVespoli ? "race-pill race-pill--ok" : "race-pill race-pill--peer";
-      pill.textContent = isVespoli ? "O(1) FS Trie" : mode === "tanstack" ? "Segment split" : "RegExp table";
-      const summary = document.createElement("span");
-      summary.className = "race-meta-text";
-      summary.textContent = `${matched} lookups across 64 routes`;
-      meta.append(pill, summary);
-
-      const routes = ["/docs/ui", "/docs/state", "/deployments/node-12", "/audit/seq-48", "/edge/health", "/settings/keys"];
-      const grid = document.createElement("div");
-      grid.className = "race-route-grid";
-      for (let r = 0; r < routes.length; r++) {
-        const card = document.createElement("div");
-        card.className = isVespoli ? "race-route-card race-route-card--hit" : "race-route-card";
-        const pathEl = document.createElement("span");
-        pathEl.className = "race-route-path";
-        pathEl.textContent = routes[r];
-        const stateEl = document.createElement("span");
-        stateEl.className = isVespoli ? "race-pill race-pill--ok" : "race-pill race-pill--peer";
-        stateEl.textContent = isVespoli ? "HIT" : mode === "tanstack" ? "SEG" : `SCAN ${(r + 1) * 9}`;
-        card.append(pathEl, stateEl);
-        grid.appendChild(card);
-      }
-      shell.append(meta, grid);
-      stage.replaceChildren(shell);
-      void stage.getBoundingClientRect();
-    }
     return matched;
   }
 
-  function runCompilerWorkload(mode, scale) {
+  function renderRouterStage(prep, matched) {
+    if (!stage) return;
+    const { mode } = prep;
+    const isVespoli = mode === "vespoli";
+    const shell = document.createElement("div");
+    shell.className = "race-visual-stack";
+    const meta = document.createElement("div");
+    meta.className = "race-meta-row";
+    const pill = document.createElement("span");
+    pill.className = isVespoli ? "race-pill race-pill--ok" : "race-pill race-pill--peer";
+    pill.textContent = isVespoli ? "O(1) FS Trie" : mode === "tanstack" ? "Segment trie" : mode === "nextjs" ? "Dynamic params" : "RegExp table";
+    const summary = document.createElement("span");
+    summary.className = "race-meta-text";
+    summary.textContent = `${matched} lookups across 64 routes`;
+    meta.append(pill, summary);
+
+    const routes = ["/docs/ui", "/docs/state", "/deployments/node-12", "/audit/seq-48", "/edge/health", "/settings/keys"];
+    const grid = document.createElement("div");
+    grid.className = "race-route-grid";
+    for (let r = 0; r < routes.length; r++) {
+      const card = document.createElement("div");
+      card.className = isVespoli ? "race-route-card race-route-card--hit" : "race-route-card";
+      const pathEl = document.createElement("span");
+      pathEl.className = "race-route-path";
+      pathEl.textContent = routes[r];
+      const stateEl = document.createElement("span");
+      stateEl.className = isVespoli ? "race-pill race-pill--ok" : "race-pill race-pill--peer";
+      stateEl.textContent = isVespoli ? "HIT" : mode === "tanstack" ? "SEG" : mode === "nextjs" ? "PARAM" : `SCAN ${(r + 1) * 9}`;
+      card.append(pathEl, stateEl);
+      grid.appendChild(card);
+    }
+    shell.append(meta, grid);
+    stage.replaceChildren(shell);
+  }
+
+  function prepareCompilerWorkload(mode, scale) {
     const isVespoli = mode === "vespoli";
     const isBuildTimeSplit = mode === "nextjs-swc";
     const chunkCount = isVespoli ? 1 : mode === "webpack" ? 14 : isBuildTimeSplit ? 11 : 9;
-    let processed = 0;
     if (isVespoli) {
       const superBundle = new Map([["route-super-bundle", { cssBytes: 548, jsBytes: 398 }]]);
+      return { mode, scale, chunkCount, isVespoli, isBuildTimeSplit, superBundle };
+    }
+    const chunkManifest = new Map();
+    for (let c = 0; c < chunkCount; c++) {
+      chunkManifest.set(`chunk-${c}`, { cssBytes: 620, jsBytes: 1840 });
+    }
+    return {
+      mode,
+      scale,
+      chunkCount,
+      isVespoli,
+      isBuildTimeSplit,
+      chunkManifest,
+      styleMap: isBuildTimeSplit ? null : new Map(),
+      sheetRules: mode === "webpack" ? new Array(64) : null
+    };
+  }
+
+  function runCompilerKernel(prep) {
+    const { mode, scale, chunkCount, isVespoli, isBuildTimeSplit } = prep;
+    let processed = 0;
+    if (isVespoli) {
       for (let i = 0; i < scale; i++) {
-        if (superBundle.has("route-super-bundle")) processed += 1;
+        if (prep.superBundle.has("route-super-bundle")) processed += 1;
       }
-    } else if (isBuildTimeSplit) {
-      const chunkManifest = new Map();
-      for (let c = 0; c < chunkCount; c++) {
-        chunkManifest.set(`chunk-${c}`, { cssBytes: 620, jsBytes: 1840 });
-      }
+      return processed;
+    }
+    if (isBuildTimeSplit) {
       for (let i = 0; i < scale; i++) {
         for (let c = 0; c < chunkCount; c++) {
-          if (chunkManifest.has(`chunk-${c}`)) processed += 1;
+          if (prep.chunkManifest.has(`chunk-${c}`)) processed += 1;
         }
       }
-    } else {
-      const styleMap = new Map();
-      for (let i = 0; i < scale; i++) {
-        const key = `${mode}:${i % chunkCount}:${i % 64}`;
-        styleMap.set(key, `.c-${hashCssRule(key)}{color:#edf3ec}`);
-        processed += 1;
-      }
+      return processed;
     }
-    if (stage) {
-      const shell = document.createElement("div");
-      shell.className = "race-visual-stack";
-      const meta = document.createElement("div");
-      meta.className = "race-meta-row";
-      const pill = document.createElement("span");
-      pill.className = isVespoli ? "race-pill race-pill--ok" : isBuildTimeSplit ? "race-pill race-pill--peer" : "race-pill race-pill--warn";
-      pill.textContent = isVespoli ? "1 super-bundle | 0ms CSS" : isBuildTimeSplit ? `${chunkCount} split chunks | 0ms CSS` : `${chunkCount} chunks + CSS hash`;
-      const summary = document.createElement("span");
-      summary.className = "race-meta-text";
-      summary.textContent = `${processed} ops`;
-      meta.append(pill, summary);
-
-      const waterfall = document.createElement("div");
-      waterfall.className = "race-waterfall";
-      if (isVespoli) {
-        const row = document.createElement("div");
-        row.className = "race-wf-row";
-        const lbl = document.createElement("span");
-        lbl.className = "race-wf-lbl";
-        lbl.textContent = "coalesced.vui";
-        const bar = document.createElement("span");
-        bar.className = "race-wf-bar race-wf-bar--coalesced";
-        bar.textContent = "1 HTTP cache hit (548 B CSS + 398 B JS)";
-        row.append(lbl, bar);
-        waterfall.appendChild(row);
-      } else {
-        const visibleBars = Math.min(chunkCount, 4);
-        for (let b = 0; b < visibleBars; b++) {
-          const row = document.createElement("div");
-          row.className = "race-wf-row";
-          const lbl = document.createElement("span");
-          lbl.className = "race-wf-lbl";
-          lbl.textContent = b === visibleBars - 1 ? `+${chunkCount - visibleBars + 1} chunks` : `chunk-${b + 1}.js`;
-          const bar = document.createElement("span");
-          bar.className = isBuildTimeSplit
-            ? `race-wf-bar race-wf-bar--split race-wf-step-${b}`
-            : `race-wf-bar race-wf-bar--hash race-wf-step-${b}`;
-          row.append(lbl, bar);
-          waterfall.appendChild(row);
-        }
+    for (let i = 0; i < scale; i++) {
+      const chunkId = `chunk-${i % chunkCount}`;
+      if (!prep.chunkManifest.has(chunkId)) continue;
+      const key = `${mode}:${i % chunkCount}:${i % 64}`;
+      let rule = prep.styleMap.get(key);
+      if (!rule) {
+        rule = `.c-${hashCssRule(key)}{color:#edf2f7}`;
+        prep.styleMap.set(key, rule);
+        if (prep.sheetRules) prep.sheetRules[i % 64] = rule;
       }
-      shell.append(meta, waterfall);
-      stage.replaceChildren(shell);
-      void stage.getBoundingClientRect();
+      processed += 1;
     }
     return processed;
   }
 
-  function executeRace(port, laneId, lib, target, scale) {
-    let observedEntries = 0;
-    let observer = null;
-    try {
-      observer = new PerformanceObserver((list) => {
-        observedEntries += list.getEntries().length;
-      });
-      for (const type of ["measure", "paint", "resource"]) {
-        try {
-          observer.observe({ type, buffered: true });
-        } catch {
-          // Entry type unsupported.
-        }
-      }
-    } catch {
-      observer = null;
-    }
+  function renderCompilerStage(prep, processed) {
+    if (!stage) return;
+    const { chunkCount, isVespoli, isBuildTimeSplit } = prep;
+    const shell = document.createElement("div");
+    shell.className = "race-visual-stack";
+    const meta = document.createElement("div");
+    meta.className = "race-meta-row";
+    const pill = document.createElement("span");
+    pill.className = isVespoli ? "race-pill race-pill--ok" : isBuildTimeSplit ? "race-pill race-pill--peer" : "race-pill race-pill--warn";
+    pill.textContent = isVespoli ? "1 super-bundle | 0ms CSS" : isBuildTimeSplit ? `${chunkCount} split chunks | 0ms CSS` : `${chunkCount} chunks + CSS hash`;
+    const summary = document.createElement("span");
+    summary.className = "race-meta-text";
+    summary.textContent = `${processed} ops`;
+    meta.append(pill, summary);
 
+    const waterfall = document.createElement("div");
+    waterfall.className = "race-waterfall";
+    if (isVespoli) {
+      const row = document.createElement("div");
+      row.className = "race-wf-row";
+      const lbl = document.createElement("span");
+      lbl.className = "race-wf-lbl";
+      lbl.textContent = "coalesced.vui";
+      const bar = document.createElement("span");
+      bar.className = "race-wf-bar race-wf-bar--coalesced";
+      bar.textContent = "1 HTTP cache hit (548 B CSS + 398 B JS)";
+      row.append(lbl, bar);
+      waterfall.appendChild(row);
+    } else {
+      const visibleBars = Math.min(chunkCount, 4);
+      for (let b = 0; b < visibleBars; b++) {
+        const row = document.createElement("div");
+        row.className = "race-wf-row";
+        const lbl = document.createElement("span");
+        lbl.className = "race-wf-lbl";
+        lbl.textContent = b === visibleBars - 1 ? `+${chunkCount - visibleBars + 1} chunks` : `chunk-${b + 1}.js`;
+        const bar = document.createElement("span");
+        bar.className = isBuildTimeSplit
+          ? `race-wf-bar race-wf-bar--split race-wf-step-${b}`
+          : `race-wf-bar race-wf-bar--hash race-wf-step-${b}`;
+        row.append(lbl, bar);
+        waterfall.appendChild(row);
+      }
+    }
+    shell.append(meta, waterfall);
+    stage.replaceChildren(shell);
+  }
+
+  function executeRace(port, laneId, lib, target, scale) {
     const startMark = `race-start-${laneId}`;
     const execEndMark = `race-exec-${laneId}`;
     const paintEndMark = `race-paint-${laneId}`;
+    const execMeasure = `race-exec-measure-${laneId}`;
+    const paintMeasure = `race-paint-measure-${laneId}`;
     const displayLabel = ALLOWED_LIBS.get(lib) || "Lane";
+
+    let prep = null;
+    if (target === "state") prep = prepareStateWorkload(lib, scale);
+    else if (target === "router") prep = prepareRouterWorkload(lib, scale);
+    else if (target === "compiler") prep = prepareCompilerWorkload(lib, scale);
+    else prep = prepareDomWorkload(target, lib, scale);
 
     port.postMessage({ type: "race-progress", laneId, pct: 15, elapsedMs: 0 });
     const t0 = performance.now();
     performance.mark(startMark);
 
     let workUnits = 0;
-    if (target === "state") workUnits = runStateWorkload(lib, scale);
-    else if (target === "router") workUnits = runRouterWorkload(lib, scale);
-    else if (target === "compiler") workUnits = runCompilerWorkload(lib, scale);
-    else if (target === "datatable") workUnits = runDataTableWorkload(lib, scale);
+    if (target === "state") workUnits = runStateKernel(prep);
+    else if (target === "router") workUnits = runRouterKernel(prep);
+    else if (target === "compiler") workUnits = runCompilerKernel(prep);
+    else if (target === "datatable") workUnits = runDataTableWorkload(prep);
     else if (target === "select") workUnits = runSelectWorkload(lib, scale);
     else workUnits = runButtonWorkload(lib, scale);
 
     performance.mark(execEndMark);
-    performance.measure(`race-exec-measure-${laneId}`, startMark, execEndMark);
+    performance.measure(execMeasure, startMark, execEndMark);
     const execMs = Math.max(0, performance.now() - t0);
     port.postMessage({ type: "race-progress", laneId, pct: 75, elapsedMs: Number(execMs.toFixed(2)) });
 
+    // Render decorative status visualizations for compute workloads after execMs
+    // so DOM visualization cost never distorts sub-millisecond algorithm timings.
+    if (target === "state") renderStateStage(prep, workUnits);
+    else if (target === "router") renderRouterStage(prep, workUnits);
+    else if (target === "compiler") renderCompilerStage(prep, workUnits);
+
     let finished = false;
+    let raf1 = 0;
+    let raf2 = 0;
+    let fallbackTimer = 0;
+
     function finishPaint(timedOut) {
       if (finished) return;
       finished = true;
       window.clearTimeout(fallbackTimer);
-      try {
-        observer?.disconnect();
-      } catch {
-        // Ignore already-disconnected observer.
-      }
+      if (raf1) cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
       performance.mark(paintEndMark);
-      performance.measure(`race-paint-measure-${laneId}`, startMark, paintEndMark);
+      performance.measure(paintMeasure, startMark, paintEndMark);
       const paintMs = timedOut ? null : Math.max(execMs, performance.now() - t0);
       if (status) {
         const paintLabel = timedOut ? "paint paused (offscreen)" : `paint ${paintMs.toFixed(2)} ms`;
         status.textContent = `${displayLabel}: exec ${execMs.toFixed(2)} ms | ${paintLabel} | ops ${workUnits}`;
+      }
+      try {
+        performance.clearMarks(startMark);
+        performance.clearMarks(execEndMark);
+        performance.clearMarks(paintEndMark);
+        performance.clearMeasures(execMeasure);
+        performance.clearMeasures(paintMeasure);
+      } catch {
+        // Ignore performance entry cleanup errors in constrained runtimes.
       }
       port.postMessage({
         type: "race-done",
@@ -537,39 +689,39 @@
         execMs: Number(execMs.toFixed(2)),
         paintMs: paintMs === null ? null : Number(paintMs.toFixed(2)),
         paintTimedOut: Boolean(timedOut),
-        workUnits,
-        observedEntries
+        workUnits
       });
       port.close();
     }
 
-    const fallbackTimer = window.setTimeout(() => finishPaint(true), 1500);
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => finishPaint(false));
+    fallbackTimer = window.setTimeout(() => finishPaint(true), 1500);
+    raf1 = requestAnimationFrame(() => {
+      raf1 = 0;
+      raf2 = requestAnimationFrame(() => {
+        raf2 = 0;
+        finishPaint(false);
+      });
     });
   }
 
   window.addEventListener("message", (event) => {
-    if (event.source !== window.parent) return;
+    if (window.parent === window || event.source !== window.parent) return;
     if (!window.location.origin || window.location.origin === "null" || event.origin !== window.location.origin) return;
     const msg = event.data;
     if (!msg || typeof msg !== "object") return;
     if (msg.type === "race-theme") {
-      if (document.body) {
-        document.body.dataset.theme = msg.theme === "light" ? "light" : "dark";
-      }
+      applyLaneTheme(msg.theme);
       return;
     }
     if (hasRun || msg.type !== "race-init") return;
     const port = event.ports && event.ports[0];
     if (!port) return;
     if (typeof msg.laneId !== "string" || !SAFE_LANE_ID.test(msg.laneId)) return;
-    if (typeof msg.lib !== "string" || !ALLOWED_LIBS.has(msg.lib)) return;
-    if (typeof msg.target !== "string" || !ALLOWED_TARGETS.has(msg.target)) return;
+    if (typeof msg.target !== "string" || !TARGET_LIBS.has(msg.target)) return;
+    if (typeof msg.lib !== "string" || !TARGET_LIBS.get(msg.target).has(msg.lib)) return;
     const rawScale = Number(msg.scale);
     const scale = Number.isFinite(rawScale) ? Math.max(50, Math.min(5000, Math.round(rawScale))) : 1000;
-    const theme = msg.theme === "light" ? "light" : "dark";
-    if (document.body) document.body.dataset.theme = theme;
+    applyLaneTheme(msg.theme);
     hasRun = true;
     executeRace(port, msg.laneId, msg.lib, msg.target, scale);
   });

@@ -335,11 +335,67 @@ export async function verifySite(directory) {
     for (const target of ["select", "state", "compiler"]) {
       await page.locator("#race-target").selectOption(target);
       await page.locator("#race-run-btn").click();
-      await page.waitForFunction(() => (document.querySelector("#race-arena-status")?.textContent || "").startsWith("Race complete"), null, { timeout: 10000 });
+      await page.waitForFunction(() => (document.querySelector("#race-arena-status")?.textContent || "").startsWith("Race complete"), null, { timeout: 12000 });
       const laneTimes = await page.locator("#race-lanes-host .bench-lane-time").allTextContents();
       assert.equal(laneTimes.length, 4, `Expected 4 lanes for target ${target}`);
       assert.ok(laneTimes.every((t) => t.includes("paint ") && !t.includes("paused")), `Expected real rAF paint on desktop for ${target}: ${laneTimes.join("; ")}`);
     }
+
+    // Cold link with mismatched metric for selected tab + bogus scale canonicalizes cleanly in standby
+    await page.goto(origin + "/docs/benchmarks/?tab=compiler&race=button&scale=bogus&metric=state-core-gzip", { waitUntil: "load" });
+    await page.waitForFunction(() => new URL(location.href).search === "?tab=compiler&race=button&scale=1000", null, { timeout: 5000 });
+    assert.equal(await page.locator("#bench-panel-compiler").evaluate((el) => el.hidden), false);
+    assert.equal(await page.locator("#bench-race-arena").evaluate((el) => el.hidden), false);
+    assert.equal(await page.locator("#race-lanes-host iframe").count(), 0);
+
+    // Cold link with metric belonging to another tab switches to that tab, canonicalizes URL, stays in standby, and runs cleanly
+    await page.goto(origin + "/docs/benchmarks/?tab=compiler&race=button&scale=bogus&metric=ui-button-gzip", { waitUntil: "load" });
+    await page.waitForFunction(() => new URL(location.href).search === "?race=button&scale=1000&metric=ui-button-gzip", null, { timeout: 5000 });
+    assert.equal(await page.locator("#bench-panel-ui").evaluate((el) => el.hidden), false);
+    assert.equal(await page.locator("#bench-tab-ui").getAttribute("aria-selected"), "true");
+    assert.equal(await page.locator("#race-lanes-host iframe").count(), 0);
+    await page.locator("#race-run-btn").click();
+    await page.waitForFunction(() => (document.querySelector("#race-arena-status")?.textContent || "").startsWith("Race complete"), null, { timeout: 12000 });
+    assert.equal(await page.locator('#race-lanes-host iframe[sandbox="allow-scripts allow-same-origin"]').count(), 4);
+
+    // Toggling surface theme updates both html and body data-theme inside all 4 live swim-lane iframes
+    await page.locator("#docs-surface-toggle").click();
+    await page.waitForFunction(() => {
+      const frames = Array.from(document.querySelectorAll("#race-lanes-host iframe"));
+      return frames.length === 4 && frames.every((f) => f.contentDocument?.documentElement?.dataset?.theme === "light" && f.contentDocument?.body?.dataset?.theme === "light");
+    }, null, { timeout: 5000 });
+    await page.locator("#docs-surface-toggle").click();
+    await page.waitForFunction(() => {
+      const frames = Array.from(document.querySelectorAll("#race-lanes-host iframe"));
+      return frames.length === 4 && frames.every((f) => f.contentDocument?.documentElement?.dataset?.theme === "dark" && f.contentDocument?.body?.dataset?.theme === "dark");
+    }, null, { timeout: 5000 });
+
+    // Changing URL hash while a race is complete preserves all 4 iframes without restarting
+    await page.evaluate(() => {
+      const frames = Array.from(document.querySelectorAll("#race-lanes-host iframe"));
+      frames.forEach((f, idx) => { f.dataset.preserveIdx = String(idx); });
+      location.hash = "#qualification";
+    });
+    await page.waitForTimeout(100);
+    const preserved = await page.evaluate(() => {
+      const frames = Array.from(document.querySelectorAll("#race-lanes-host iframe"));
+      const status = document.querySelector("#race-arena-status")?.textContent || "";
+      return status.startsWith("Race complete") && frames.length === 4 && frames.every((f, idx) => f.dataset.preserveIdx === String(idx));
+    });
+    assert.equal(preserved, true, "Setting #qualification hash should preserve completed race iframes");
+
+    // UI catalog filter and category selection sync to URL and persist across hard reload
+    await page.goto(origin + "/docs/ui/", { waitUntil: "load" });
+    await page.locator('.docs-cat-chip[data-category="forms"]').click();
+    await page.locator("#catalog-filter").fill("in");
+    await page.waitForFunction(() => new URL(location.href).search === "?cat=forms&q=in", null, { timeout: 5000 });
+    const formsFilteredCount = await page.locator(".docs-comp-card:not([hidden])").count();
+    assert.ok(formsFilteredCount > 0, "Expected matching forms components for query 'in'");
+    await page.reload({ waitUntil: "load" });
+    const reloadedSearch = await page.evaluate(() => new URL(location.href).search);
+    assert.equal(reloadedSearch, "?cat=forms&q=in");
+    assert.equal(await page.locator("#catalog-filter").inputValue(), "in");
+    assert.equal(await page.locator(".docs-comp-card:not([hidden])").count(), formsFilteredCount);
 
     assert.deepEqual(errors, []);
     console.log(`Static site validated in Chromium: ${routes.length} HTML routes.`);

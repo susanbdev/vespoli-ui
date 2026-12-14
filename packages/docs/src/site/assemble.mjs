@@ -238,7 +238,7 @@ export function assembleSite(root, write) {
   emitPage("foundations/", {
     title: "Foundations",
     eyebrow: "Design Tokens, Typography & 12-Column Grid",
-    lead: "Use static design tokens and the 12-column CSS Grid to compose accessible dark-forest and light surfaces under strict CSP.",
+    lead: "Use static design tokens and the 12-column CSS Grid to compose accessible Carbon Slate dark and light surfaces under strict CSP.",
     section: "",
     toc: [{ id: "references-and-notices", label: "References and notices", level: 2 }],
     children: [
