@@ -1500,6 +1500,8 @@ html[data-theme="light"] body {
   font-feature-settings: normal;
   letter-spacing: 0;
   word-spacing: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--docs-border-strong) var(--docs-inset);
 }
 .docs-code-editor::selection {
   background: rgba(96, 165, 250, 0.30);

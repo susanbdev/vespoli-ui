@@ -275,7 +275,7 @@ export function attachCodeEditor({
     };
   }
 
-  const defaultHint = hintEl?.textContent || "Tab: 4 spaces / accept | Ctrl+Space: complete | Esc then Tab: exit";
+  const defaultHint = hintEl?.textContent || "Tab: 4 spaces / accept | Ctrl+Space: complete | Esc, Tab: exit";
   let lastLineCount = -1;
   let escapeTabTrap = false;
   let acState = null; // { start, end, prefix, items, activeIndex }

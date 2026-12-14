@@ -135,7 +135,7 @@ export function buildCookbookRecipePage(example) {
           ),
           h("div", { className: "docs-editor-bar" },
             h("span", { id: "cookbook-editor-cursor", className: "docs-editor-bar-meta" }, "Ln 1, Col 1 | Spaces: 4 | TSX"),
-            h("span", { id: "cookbook-editor-hint", className: "docs-editor-bar-hint", "aria-live": "polite" }, "Tab: 4 spaces / accept | Ctrl+Space: complete | Esc then Tab: exit")
+            h("span", { id: "cookbook-editor-hint", className: "docs-editor-bar-hint", "aria-live": "polite" }, "Tab: 4 spaces / accept | Ctrl+Space: complete | Esc, Tab: exit")
           )
         )
       ),
