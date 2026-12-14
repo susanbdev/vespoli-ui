@@ -282,8 +282,59 @@ export async function verifySite(directory) {
 
     await page.goto(origin + "/docs/cookbook/state-reactive-store/");
     assert.equal(await page.locator("#pg-compact").isChecked(), true, "Compact recipe must hydrate #pg-compact checked");
-    const srcVal = await page.locator("#cookbook-editor").inputValue();
-    await page.locator("#cookbook-editor").fill(srcVal.replace('variant="primary"', 'variant="danger"'));
+    assert.ok(await page.locator("#cookbook-editor-code .tok-kw").count() > 0, "Inline editor must render syntax-highlighted keywords");
+    assert.ok(await page.locator("#cookbook-editor-code .tok-type").count() > 0, "Inline editor must render syntax-highlighted JSX/TS types");
+    assert.ok(await page.locator("#cookbook-editor-code .tok-attr").count() > 0, "Inline editor must render syntax-highlighted JSX attributes");
+    assert.ok(await page.locator("#cookbook-editor-code .tok-str").count() > 0, "Inline editor must render syntax-highlighted strings");
+
+    // Verify no line wrapping + horizontal scroll synchronization + zero page overflow
+    const scrollCheck = await page.evaluate(() => {
+      const ed = document.querySelector("#cookbook-editor");
+      const hl = document.querySelector("#cookbook-editor-highlight");
+      ed.scrollLeft = 40;
+      ed.dispatchEvent(new Event("scroll"));
+      return {
+        whiteSpace: getComputedStyle(ed).whiteSpace,
+        hlWhiteSpace: getComputedStyle(hl).whiteSpace,
+        canScrollX: ed.scrollWidth > ed.clientWidth,
+        syncedLeft: ed.scrollLeft > 0 && hl.scrollLeft === ed.scrollLeft,
+        pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 1
+      };
+    });
+    assert.equal(scrollCheck.whiteSpace, "pre", "Editor textarea must not wrap overflow lines");
+    assert.equal(scrollCheck.hlWhiteSpace, "pre", "Editor highlight layer must not wrap overflow lines");
+    assert.equal(scrollCheck.canScrollX, true, "Editor must horizontally scroll long lines");
+    assert.equal(scrollCheck.syncedLeft, true, "Highlight backdrop must sync scrollLeft with editor");
+    assert.equal(scrollCheck.pageOverflow, false, "Horizontal scrolling editor must not overflow page viewport");
+
+    // Verify Tab inserts 4 spaces and Shift+Tab outdents them cleanly
+    const editorLoc = page.locator("#cookbook-editor");
+    const srcVal = await editorLoc.inputValue();
+    await editorLoc.focus();
+    await page.evaluate(() => {
+      const ed = document.querySelector("#cookbook-editor");
+      ed.setSelectionRange(0, 0);
+    });
+    await page.keyboard.press("Tab");
+    assert.equal((await editorLoc.inputValue()).startsWith("    "), true, "Tab press must insert 4 spaces");
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await editorLoc.inputValue(), srcVal, "Shift+Tab must outdent 4 spaces");
+
+    // Verify autocomplete opens on JSX tag prefix and Tab accepts the active suggestion
+    await editorLoc.fill("<But");
+    await page.evaluate(() => {
+      const ed = document.querySelector("#cookbook-editor");
+      ed.setSelectionRange(4, 4);
+      ed.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    assert.equal(await page.locator("#cookbook-autocomplete").isVisible(), true, "Autocomplete should open for <But");
+    await page.keyboard.press("Tab");
+    assert.equal(await editorLoc.inputValue(), "<Button", "Tab must accept active autocomplete suggestion");
+    assert.equal(await page.locator("#cookbook-autocomplete").isHidden(), true, "Autocomplete should close after accept");
+    assert.equal(await page.evaluate(() => Boolean(document.querySelector("[style]"))), false, "Inline code editor must never inject inline style attributes");
+
+    // Restore edited variant test and verify 1.3s debounced recompile
+    await editorLoc.fill(srcVal.replace('variant="primary"', 'variant="danger"'));
     assert.equal(await page.locator("#editor-sync-status").textContent(), "Syncing preview...");
     await page.waitForFunction(() => document.querySelector("#editor-sync-status")?.textContent === "Live", null, { timeout: 5000 });
 
@@ -396,6 +447,40 @@ export async function verifySite(directory) {
     assert.equal(reloadedSearch, "?cat=forms&q=in");
     assert.equal(await page.locator("#catalog-filter").inputValue(), "in");
     assert.equal(await page.locator(".docs-comp-card:not([hidden])").count(), formsFilteredCount);
+
+    // Desktop (1440px) cookbook editor must have generous uncompressed width, no wrapping, smart Enter, and Undo
+    await page.goto(origin + "/docs/cookbook/state-reactive-store/", { waitUntil: "load" });
+    const desktopEditorMetrics = await page.evaluate(() => {
+      const ed = document.querySelector("#cookbook-editor");
+      const hl = document.querySelector("#cookbook-editor-highlight");
+      return {
+        tocCount: document.querySelectorAll(".docs-toc").length,
+        editorWidth: Math.round(ed.getBoundingClientRect().width),
+        canScrollX: ed.scrollWidth > ed.clientWidth,
+        whiteSpace: getComputedStyle(ed).whiteSpace,
+        hlWhiteSpace: getComputedStyle(hl).whiteSpace,
+        pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 1
+      };
+    });
+    assert.equal(desktopEditorMetrics.tocCount, 0, "Cookbook recipe page should omit right TOC rail to give split-pane full width");
+    assert.ok(desktopEditorMetrics.editorWidth >= 540, `Expected wide desktop editor >= 540px, got ${desktopEditorMetrics.editorWidth}px`);
+    assert.equal(desktopEditorMetrics.canScrollX, true, "Desktop editor should horizontally scroll long lines");
+    assert.equal(desktopEditorMetrics.whiteSpace, "pre");
+    assert.equal(desktopEditorMetrics.hlWhiteSpace, "pre");
+    assert.equal(desktopEditorMetrics.pageOverflow, false);
+
+    const desktopEd = page.locator("#cookbook-editor");
+    await desktopEd.focus();
+    await desktopEd.fill("function demo() {}");
+    await page.evaluate(() => {
+      const ed = document.querySelector("#cookbook-editor");
+      ed.setSelectionRange(17, 17);
+    });
+    await page.keyboard.press("Enter");
+    assert.equal(await desktopEd.inputValue(), "function demo() {\n    \n}", "Enter between {} must expand with 4-space inner indent");
+    await page.keyboard.press("Control+z");
+    assert.equal(await desktopEd.inputValue(), "function demo() {}", "Control+z must undo smart Enter cleanly");
+    assert.equal(await page.evaluate(() => Boolean(document.querySelector("[style]"))), false, "Zero inline styles after desktop editor interactions");
 
     assert.deepEqual(errors, []);
     console.log(`Static site validated in Chromium: ${routes.length} HTML routes.`);
