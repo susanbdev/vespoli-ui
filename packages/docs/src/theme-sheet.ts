@@ -1483,17 +1483,17 @@ html[data-theme="light"] body {
 }
 .bench-matrix-table {
   width: 100%;
-  min-width: 780px;
+  min-width: 820px;
   table-layout: fixed;
   border-collapse: collapse;
 }
-.bench-col-metric { width: 21%; }
-.bench-col-vespoli { width: 17%; }
-.bench-col-peers { width: 28%; }
-.bench-col-summary { width: 15%; }
-.bench-col-basis { width: 10%; }
-.bench-col-action { width: 9%; }
-@media (min-width: 900px) {
+.bench-col-metric { width: 22%; }
+.bench-col-vespoli { width: 18%; }
+.bench-col-peers { width: auto; }
+.bench-col-summary { width: 16%; }
+.bench-col-basis { width: 92px; }
+.bench-col-action { width: 96px; }
+@media (min-width: 1024px) {
   .bench-matrix-table {
     min-width: 0;
   }
@@ -2334,21 +2334,60 @@ html[data-theme="light"] body {
   .race-native-select,
   .race-combo-head,
   .race-listbox,
+  .race-listbox-opt,
   .race-route-card,
   .race-slice-cell,
-  .race-wf-bar,
+  .race-table th,
   .race-lane-body[data-theme="light"] .race-ui-btn,
   .race-lane-body[data-theme="light"] .race-ui-btn--vespoli,
   .race-lane-body[data-theme="light"] .race-ui-btn--primary,
+  .race-lane-body[data-theme="light"] .race-ui-btn--peer-primary,
   .race-lane-body[data-theme="light"] .race-pill,
   .race-lane-body[data-theme="light"] .race-pill--ok,
+  .race-lane-body[data-theme="light"] .race-pill--peer,
+  .race-lane-body[data-theme="light"] .race-pill--warn,
   .race-lane-body[data-theme="light"] .race-native-select,
+  .race-lane-body[data-theme="light"] .race-combo-head,
+  .race-lane-body[data-theme="light"] .race-listbox,
+  .race-lane-body[data-theme="light"] .race-listbox-opt,
   .race-lane-body[data-theme="light"] .race-route-card,
   .race-lane-body[data-theme="light"] .race-slice-cell,
-  .race-lane-body[data-theme="light"] .race-wf-bar--coalesced {
+  .race-lane-body[data-theme="light"] .race-table th {
     color: CanvasText;
     border-color: CanvasText;
     background: Canvas;
+  }
+  .race-wf-bar,
+  .race-wf-bar--split,
+  .race-wf-bar--hash,
+  .race-lane-body[data-theme="light"] .race-wf-bar,
+  .race-lane-body[data-theme="light"] .race-wf-bar--split,
+  .race-lane-body[data-theme="light"] .race-wf-bar--hash {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+  .race-slice-cell--proxy,
+  .race-slice-cell--scan,
+  .race-lane-body[data-theme="light"] .race-slice-cell--proxy,
+  .race-lane-body[data-theme="light"] .race-slice-cell--scan {
+    border: 1px dashed CanvasText;
+    background: Canvas;
+  }
+  .race-slice-cell--peer-hot,
+  .race-lane-body[data-theme="light"] .race-slice-cell--peer-hot {
+    border: 2px solid CanvasText;
+    background: Canvas;
+  }
+  .race-slice-cell--hot,
+  .race-wf-bar--coalesced,
+  .race-listbox-opt--active,
+  .race-lane-body[data-theme="light"] .race-slice-cell--hot,
+  .race-lane-body[data-theme="light"] .race-wf-bar--coalesced,
+  .race-lane-body[data-theme="light"] .race-listbox-opt--active {
+    background: Highlight;
+    color: HighlightText;
+    border: 1px solid Highlight;
   }
 }
 `;

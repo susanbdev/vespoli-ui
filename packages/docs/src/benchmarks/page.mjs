@@ -252,7 +252,7 @@ function SubmoduleArena({ submodules, totalCount }) {
       h(Button, { type: "button", variant: "primary", compact: true, id: "race-run-btn" }, "Run Fresh Race")
     ),
     h("p", { id: "race-arena-status", className: "docs-filter-count", role: "status", "aria-live": "polite" },
-      "Ready to execute isolated sandboxed iframe swim lanes with performance.mark() and rAF paint confirmation."),
+      "Ready to execute 4 same-origin swim-lane frames with performance.mark() and rAF paint confirmation."),
     h("div", { id: "race-lanes-host", className: "bench-lane-stack" }))
   );
 }

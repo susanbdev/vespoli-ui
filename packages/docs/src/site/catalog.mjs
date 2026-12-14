@@ -8,6 +8,7 @@ const emptyEl = document.querySelector("#catalog-empty");
 const validCategories = new Set(chips.map((chip) => chip.dataset.category ?? "all"));
 let activeCategory = "all";
 let announceTimer = 0;
+let lastSearch = window.location.search;
 
 function announceCount(visible) {
   if (statusEl) {
@@ -23,11 +24,13 @@ function writeCatalogUrl(mode = "replace") {
   if (query) params.set("q", query);
   else params.delete("q");
   const qs = params.toString();
-  const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+  const nextSearch = qs ? `?${qs}` : "";
+  const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
   if (nextUrl === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
   try {
     if (mode === "push") window.history.pushState(null, "", nextUrl);
     else window.history.replaceState(null, "", nextUrl);
+    lastSearch = window.location.search;
   } catch {
     // Ignore history restrictions on non-standard schemes.
   }
@@ -51,16 +54,20 @@ function updateCatalog(immediateStatus = false, syncUrl = null) {
     if (show) visible += 1;
   }
   if (emptyEl) emptyEl.hidden = visible > 0;
-  if (syncUrl) writeCatalogUrl(syncUrl);
   window.clearTimeout(announceTimer);
   if (immediateStatus) {
+    if (syncUrl) writeCatalogUrl(syncUrl);
     announceCount(visible);
   } else {
-    announceTimer = window.setTimeout(() => announceCount(visible), 250);
+    announceTimer = window.setTimeout(() => {
+      if (syncUrl) writeCatalogUrl(syncUrl);
+      announceCount(visible);
+    }, 250);
   }
 }
 
 function restoreCatalogFromUrl() {
+  lastSearch = window.location.search;
   const params = new URLSearchParams(window.location.search);
   const rawCat = params.get("cat") ?? "all";
   const matchedCat = Array.from(validCategories).find((c) => c.toLowerCase() === rawCat.toLowerCase()) ?? "all";
@@ -82,7 +89,10 @@ for (const chip of chips) {
   });
 }
 
-window.addEventListener("popstate", restoreCatalogFromUrl);
+window.addEventListener("popstate", () => {
+  if (window.location.search === lastSearch) return;
+  restoreCatalogFromUrl();
+});
 if (window.location.search || (filterInput?.value ?? "").trim() !== "") {
   restoreCatalogFromUrl();
 }

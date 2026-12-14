@@ -550,12 +550,19 @@
   }
 
   window.addEventListener("message", (event) => {
-    if (hasRun) return;
     if (event.source !== window.parent) return;
-    if (window.location.origin !== "null" && event.origin !== window.location.origin) return;
-    const port = event.ports && event.ports[0];
+    if (!window.location.origin || window.location.origin === "null" || event.origin !== window.location.origin) return;
     const msg = event.data;
-    if (!port || !msg || typeof msg !== "object" || msg.type !== "race-init") return;
+    if (!msg || typeof msg !== "object") return;
+    if (msg.type === "race-theme") {
+      if (document.body) {
+        document.body.dataset.theme = msg.theme === "light" ? "light" : "dark";
+      }
+      return;
+    }
+    if (hasRun || msg.type !== "race-init") return;
+    const port = event.ports && event.ports[0];
+    if (!port) return;
     if (typeof msg.laneId !== "string" || !SAFE_LANE_ID.test(msg.laneId)) return;
     if (typeof msg.lib !== "string" || !ALLOWED_LIBS.has(msg.lib)) return;
     if (typeof msg.target !== "string" || !ALLOWED_TARGETS.has(msg.target)) return;
