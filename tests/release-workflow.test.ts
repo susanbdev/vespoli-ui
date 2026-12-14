@@ -74,18 +74,14 @@ test("either artifact digest changing blocks publication", () => {
   });
 });
 
-test("UI and State publish workflows trigger on push to main with OIDC", () => {
-  const publishUi = readFileSync(join(root, ".github/workflows/publish-ui.yml"), "utf8");
-  const publishState = readFileSync(join(root, ".github/workflows/publish-state.yml"), "utf8");
+test("UI and State publish workflow triggers on push to main with OIDC", () => {
+  const publish = readFileSync(join(root, ".github/workflows/publish.yml"), "utf8");
   const docs = readFileSync(join(root, ".github/workflows/docs.yml"), "utf8");
-  for (const wf of [publishUi, publishState]) {
-    assert.ok(wf.includes("branches: [main]"));
-    assert.ok(wf.includes("id-token: write"));
-    assert.ok(wf.includes("npm publish "));
-    assert.doesNotMatch(wf, /secrets\.|PUBLICATION_ENABLED|SIGNER_/i);
-  }
-  assert.ok(publishUi.includes("npm publish ./packages/ui"));
-  assert.ok(publishState.includes("npm publish ./packages/state"));
+  assert.ok(publish.includes("branches: [main]"));
+  assert.ok(publish.includes("id-token: write"));
+  assert.ok(publish.includes("npm publish ./packages/ui"));
+  assert.ok(publish.includes("npm publish ./packages/state"));
+  assert.doesNotMatch(publish, /secrets\.|PUBLICATION_ENABLED|SIGNER_/i);
   assert.ok(docs.includes("branches: [main]"));
   assert.ok(docs.includes("npm run docs:site"));
   for (const id of packageIds) {

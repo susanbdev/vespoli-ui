@@ -5,8 +5,7 @@ const workflows = ".github/workflows/";
 const allowed = {
   "ci.yml": [2, []],
   "docs.yml": [2, ["pages", "id-token"]],
-  "publish-state.yml": [1, ["id-token"]],
-  "publish-ui.yml": [1, ["id-token"]]
+  "publish.yml": [2, ["id-token", "id-token"]]
 };
 assert.deepEqual(readdirSync(resolve(workflows)).sort(), Object.keys(allowed));
 for (const [file, [count, writes]] of Object.entries(allowed)) {
