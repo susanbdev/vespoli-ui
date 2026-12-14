@@ -409,7 +409,41 @@ function initScrollSpy() {
   }, { passive: true });
 }
 
+function initCodeCopy() {
+  const timers = new WeakMap();
+  document.addEventListener("click", async (event) => {
+    const btn = event.target?.closest?.("button[data-copy-text]");
+    if (!btn || btn.id === "ref-copy-import") return;
+    const text = btn.dataset.copyText ?? "";
+    const statusEl = btn.parentElement?.querySelector?.(".docs-copy-status") ?? null;
+    const prevTimer = timers.get(btn);
+    if (prevTimer) window.clearTimeout(prevTimer);
+    const defaultLabel = btn.dataset.copyDefault || btn.textContent || "Copy";
+    btn.dataset.copyDefault = defaultLabel;
+    let outcome = "Copied";
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+        throw new Error("Clipboard unavailable");
+      }
+      await navigator.clipboard.writeText(text);
+    } catch {
+      outcome = "Copy unavailable";
+    }
+    const racedTimer = timers.get(btn);
+    if (racedTimer) window.clearTimeout(racedTimer);
+    btn.textContent = outcome;
+    if (statusEl) statusEl.textContent = outcome === "Copied" ? "Code snippet copied to clipboard." : "Clipboard copy unavailable.";
+    const id = window.setTimeout(() => {
+      btn.textContent = defaultLabel;
+      if (statusEl) statusEl.textContent = "";
+      timers.delete(btn);
+    }, 1800);
+    timers.set(btn, id);
+  });
+}
+
 initSurfaceToggle();
 initMobileDrawer();
 initSearch();
 initScrollSpy();
+initCodeCopy();

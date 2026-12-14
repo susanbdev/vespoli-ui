@@ -7,6 +7,7 @@ import {
 import { renderLocalLink as link } from "./page.mjs";
 import { classifyComponent, describeComponent, formatFootprint } from "./navigation.mjs";
 import { renderComponentPreview, renderVariantShowcase } from "./previews.mjs";
+import { highlightCode } from "./highlight.mjs";
 
 const SIMPLE_TEXT_COMPONENTS = new Set([
   "Button", "Badge", "Chip", "DigestChip", "Link", "Label", "Legend",
@@ -16,31 +17,6 @@ const SIMPLE_TEXT_COMPONENTS = new Set([
   "MenuItem", "Option", "ListItem", "FacetItem", "HeaderCell", "TableCell"
 ]);
 const SAFE_PROP_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;
-
-function tokenizeImportSnippet(source) {
-  const lines = source.split("\n");
-  const nodes = [];
-  lines.forEach((line, lineIdx) => {
-    if (lineIdx > 0) nodes.push("\n");
-    const regex = /(\/\/.*$)|("(?:[^"\\]|\\.)*")|\b(import|from|export|const|function|return)\b|([{}();,])|([A-Za-z_][A-Za-z0-9_]*)/g;
-    let cursor = 0;
-    let match;
-    while ((match = regex.exec(line)) !== null) {
-      if (match.index > cursor) nodes.push(line.slice(cursor, match.index));
-      const [full, cmt, str, kw, punc, id] = match;
-      const key = `${lineIdx}-${match.index}`;
-      if (cmt) nodes.push(h("span", { key, className: "tok-cmt" }, cmt));
-      else if (str) nodes.push(h("span", { key, className: "tok-str" }, str));
-      else if (kw) nodes.push(h("span", { key, className: "tok-kw" }, kw));
-      else if (punc) nodes.push(h("span", { key, className: "tok-punc" }, punc));
-      else if (id) nodes.push(h("span", { key, className: "tok-id" }, id));
-      else nodes.push(full);
-      cursor = match.index + full.length;
-    }
-    if (cursor < line.length) nodes.push(line.slice(cursor));
-  });
-  return nodes;
-}
 
 function derivePropDefault(prop, variant) {
   if (prop.type === "boolean" || prop.type === "true | false") return "false";
@@ -415,7 +391,7 @@ export function buildReferenceContent({ record, importSnippet, cssAssetInfo, jsA
             "data-copy-text": importSnippet
           }, "Copy imports"))
       ),
-      h(CodeBlock, null, h("code", null, ...tokenizeImportSnippet(importSnippet)))),
+      h(CodeBlock, null, h("code", null, ...highlightCode(importSnippet, "tsx")))),
 
     h(Heading, { level: 2, id: "props" }, "Props"),
     h("div", { className: "docs-table-scroll", tabIndex: 0, role: "region", "aria-label": `${name} props` },

@@ -221,8 +221,21 @@ export async function verifySite(directory) {
     assert.ok(await page.locator("#docs-search-input").getAttribute("aria-activedescendant"));
     await page.keyboard.press("Escape");
 
+    // Verify syntax highlighting spans, copy buttons, and updated Pinia state docs
+    await page.goto(origin + "/docs/");
+    assert.ok(await page.locator(".docs-code-card .tok-kw").count() > 0, "Overview code panels must render syntax-highlighted keywords");
+    assert.ok(await page.locator(".docs-code-card .tok-str").count() > 0, "Overview code panels must render syntax-highlighted strings");
+    assert.ok(await page.locator('.docs-code-card button[data-copy-text]').count() > 0, "Overview code panels must include Copy buttons");
+
+    await page.goto(origin + "/docs/state/store-definition/");
+    assert.ok(await page.locator(".docs-code-card .tok-kw").count() > 0, "State docs code panels must render syntax-highlighted keywords");
+    assert.ok(await page.locator(".docs-code-card .tok-fn").count() > 0, "State docs code panels must render syntax-highlighted functions");
+    const stateDefText = (await page.locator("main").textContent()) ?? "";
+    assert.equal(stateDefText.includes("Replace nested arrays"), false, "Legacy nested-array workaround alert must be removed");
+    assert.equal(stateDefText.includes("Nested & binary ownership"), false, "Legacy nested ownership heading must be removed");
+
     // Verify Light surface mode passes axe-core WCAG 2.2 AA across key routes
-    for (const lightRoute of ["/docs/", "/docs/ui/", "/docs/reference/Button.html", "/docs/cookbook/state-reactive-store/", "/docs/benchmarks/"]) {
+    for (const lightRoute of ["/docs/", "/docs/ui/", "/docs/state/store-definition/", "/docs/reference/Button.html", "/docs/cookbook/state-reactive-store/", "/docs/benchmarks/"]) {
       await page.goto(origin + lightRoute);
       if ((await page.locator(".docs-shell").getAttribute("data-theme")) !== "light") {
         await page.locator("#docs-surface-toggle").click();

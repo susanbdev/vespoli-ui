@@ -1,4 +1,4 @@
-import { createStoreScope, defineStore, type Immutable } from "@susanbdev/state";
+import { createStoreScope, defineStore, derived, list, state, toRaw, type Immutable } from "@susanbdev/state";
 
 const useCounter = defineStore("counter", {
   state: () => ({
@@ -21,21 +21,59 @@ const useCounter = defineStore("counter", {
       this.$patch({ label: name });
       return this.add(1);
     },
-    replace() {
-      this.nested = { ...this.nested, count: 1 };
-      this.values = [...this.values, 2];
-      const bytes = this.bytes.slice();
-      bytes.set([2]);
-      this.bytes = bytes;
-      // @ts-expect-error Actions replace nested values.
+    mutateDirectly() {
       this.nested.count++;
-      // @ts-expect-error Published maps expose a readonly interface.
+      this.values.push(2);
       this.lookup.set("a", 2);
+      this.bytes.set([2]);
+      const rawBytes = toRaw(this.bytes);
+      void rawBytes;
     }
   }
 });
 
-function useExample() {
+type Member = { id: string; name: string; zip: string; meta?: { role: string } };
+
+// Setup store supporting individual state(), spreadable grouped state({ ... }), and auto-sorted list()
+const useMembers = defineStore("members", () => {
+  const ui = state({ loading: false, filter: "" });
+  const members = list<Member>([], { sort: (a, b) => a.name.localeCompare(b.name) });
+  const memberCount = derived(() => members.value.length);
+
+  async function fetchMembers() {
+    ui.value.loading = true;
+    members.set([{ id: "m1", name: "Ada", zip: "10001" }]);
+    ui.value.loading = false;
+  }
+
+  function saveMember(member: Member) {
+    members.upsert(member);
+  }
+
+  function updateMember(id: string, fields: Partial<Member>) {
+    members.update(id, (draft) => {
+      if (fields.name !== undefined) draft.name = fields.name;
+      if (fields.zip !== undefined) draft.zip = fields.zip;
+    });
+  }
+
+  function setFilter(next: string) {
+    ui.value.filter = next;
+  }
+
+  return { ...ui, members, memberCount, fetchMembers, saveMember, updateMember, setFilter };
+});
+
+// Grouped state kept namespaced instead of spread
+const useNamespaced = defineStore(() => {
+  const data = state({ count: 0, tag: "v1" });
+  function bump() {
+    data.value.count += 1;
+  }
+  return { data, bump };
+});
+
+async function useExample() {
   const scope = createStoreScope((initializing) => useCounter.getStore(initializing).count = 4);
   const doubled: number = useCounter((store) => store.double, { scope });
   const selection = useCounter((store) => ({ value: store.nested.count }), {
@@ -49,20 +87,46 @@ function useExample() {
   const updated: void = whole.$patch({ count: 2 });
   const stop: () => void = whole.$subscribe((state) => state.count);
   whole.$patch((state) => {
-    state.values = [...state.values, 3];
-    // @ts-expect-error Patches replace nested arrays.
     state.values.push(4);
+    state.nested.count += 1;
   });
 
-  // @ts-expect-error React snapshots are read-only.
+  // Setup store: strictly read-only external snapshots + spread grouped state + O(1) keyed list
+  const { members, loading, filter, memberCount, saveMember, updateMember, setFilter } = useMembers();
+  const singleMember = useMembers((s) => s.members.byId("m1"));
+  const memberIds: readonly string[] = useMembers((s) => s.members.ids);
+  const namespaced = useNamespaced();
+  const nsCount: number = namespaced.data.count;
+  const isLoading: boolean = loading;
+  const currentFilter: string = filter;
+  const totalMembers: number = memberCount;
+  const first: Immutable<Member> | undefined = members[0];
+  saveMember({ id: "m2", name: "Lin", zip: "94107" });
+  updateMember("m1", { zip: "20001" });
+  setFilter("active");
+
+  // @ts-expect-error Setup store state is strictly read-only outside mutation functions.
+  useMembers.getStore().loading = true;
+  // @ts-expect-error Setup store list items are strictly read-only outside mutation functions.
+  if (first) first.name = "hack";
+  // @ts-expect-error Setup store list views are strictly read-only outside mutation functions.
+  members.push({ id: "m3", name: "X", zip: "00000" });
+  // @ts-expect-error Derived values on setup stores are read-only.
+  useMembers.getStore().memberCount = 5;
+  // @ts-expect-error Namespaced grouped state is strictly read-only outside mutation functions.
+  namespaced.data.count = 2;
+
+  // @ts-expect-error Options store React snapshots are read-only.
   whole.count = 4;
+  // @ts-expect-error Options store nested snapshot fields are read-only.
+  whole.nested.count++;
   // @ts-expect-error Derived values in snapshots are read-only.
   whole.valuesCopy.push(4);
-  // @ts-expect-error Snapshot state includes nested readonly fields.
+  // @ts-expect-error Snapshot $state includes nested readonly fields.
   whole.$state.nested.count++;
-  // @ts-expect-error Published typed arrays expose a readonly view.
+  // @ts-expect-error Published typed arrays in $state expose a readonly view.
   whole.$state.bytes.set([2]);
-  // @ts-expect-error Subarrays share the underlying buffer.
+  // @ts-expect-error Subarrays in $state share the underlying buffer.
   whole.$state.bytes.subarray(0).fill(2);
   // @ts-expect-error Subscribers must be synchronous.
   whole.$subscribe(async (state) => state.count);
@@ -72,7 +136,7 @@ function useExample() {
   add("4");
   // @ts-expect-error Patches accept declared state fields only.
   whole.$patch({ extra: 1 });
-  return { doubled, selection, name, count, label, updated, stop };
+  return { doubled, selection, name, count, label, updated, stop, totalMembers, singleMember, memberIds, nsCount, isLoading, currentFilter };
 }
 
 void useExample;
@@ -118,20 +182,58 @@ samples.values.slice().reverse();
 interface Bytes extends Uint8Array<ArrayBuffer> {
   write(value: string): number;
   writeUInt8(value: number): number;
+  utf8Write(value: string): number;
   swap16(): this;
   slice(start?: number, end?: number): Bytes;
   subarray(start?: number, end?: number): Bytes;
   valueOf(): this;
 }
-declare const bytes: Immutable<Bytes>;
-// @ts-expect-error Buffer slices borrow their storage.
-bytes.slice(0).write("x");
-// @ts-expect-error Buffer-specific mutations are unavailable.
-bytes.swap16();
-// @ts-expect-error valueOf returns the same view.
-bytes.valueOf().writeUInt8(1);
-// @ts-expect-error Buffer callbacks cannot write through the original view.
-bytes.some((_, i, view) => ++view[i] > 0);
-new Uint8Array(bytes).fill(1);
+declare const immutableBytes: Immutable<Bytes>;
+// @ts-expect-error Buffer-like methods mutate storage.
+immutableBytes.write("a");
+// @ts-expect-error Typed byte writers mutate storage.
+immutableBytes.writeUInt8(1);
+// @ts-expect-error Encoding-prefixed Buffer writers mutate storage.
+immutableBytes.utf8Write("a");
+// @ts-expect-error Byte swaps mutate storage.
+immutableBytes.swap16();
+// @ts-expect-error Buffer.slice returns a shared view.
+immutableBytes.slice(0).fill(1);
+// @ts-expect-error Subarray returns a shared view.
+immutableBytes.subarray(0).fill(1);
+// @ts-expect-error ValueOf returns the same borrowed view.
+immutableBytes.valueOf().fill(1);
+
+// Interface-typed grouped state() spreads cleanly and preserves explicit user `value` constants.
+interface FormState {
+  count: number;
+  name: string;
+}
+const useInterfaceStore = defineStore("interface-form", () => {
+  const form = state<FormState>({ count: 1, name: "ada" });
+  const inc = () => {
+    form.count.value += 1;
+  };
+  return { ...form, value: 42 as const, inc };
+});
+const ifaceStore = useInterfaceStore.getStore();
+const ifaceCount: number = ifaceStore.count;
+const ifaceName: string = ifaceStore.name;
+const ifaceValue: 42 = ifaceStore.value;
+const useMultiSpread = defineStore("multi-spread", () => {
+  const a = state({ x: 1 });
+  const b = state({ y: "hi" });
+  return { ...a, ...b };
+});
+const multiSpread = useMultiSpread.getStore();
+const msX: number = multiSpread.x;
+const msY: string = multiSpread.y;
+// @ts-expect-error Multi-spread grouped state() must not leak phantom .value property.
+void multiSpread.value;
+void msX;
+void msY;
+void ifaceCount;
+void ifaceName;
+void ifaceValue;
 void total;
 void labels;

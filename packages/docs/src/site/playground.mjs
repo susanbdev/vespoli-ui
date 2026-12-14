@@ -2,6 +2,7 @@
 // bidirectional prop controls, and deterministic @susanbdev/router lifecycle hooks.
 // Strictly CSP-safe: zero eval, zero new Function, zero inline styles, linear O(n) parser.
 import { createStore } from "../../../state/src/store.ts";
+import { tokenizeCode } from "./tokenize.mjs";
 
 const DEBOUNCE_MS = 1300;
 const MAX_SOURCE_CHARS = 65536;
@@ -36,9 +37,29 @@ function findPrimaryPreviewButton() {
   return null;
 }
 
+function renderHighlightedCode(codeEl, source, lang) {
+  if (!codeEl) return;
+  const frag = document.createDocumentFragment();
+  for (const [cls, text] of tokenizeCode(source, lang)) {
+    if (!cls) {
+      frag.append(document.createTextNode(text));
+    } else {
+      const span = document.createElement("span");
+      span.className = cls;
+      span.textContent = text;
+      frag.append(span);
+    }
+  }
+  codeEl.replaceChildren(frag);
+}
+
 const initialPrimaryBtn = findPrimaryPreviewButton();
 const initialBtnText = initialPrimaryBtn ? initialPrimaryBtn.textContent : null;
-const initialCodeText = preview?.querySelector("pre code")?.textContent ?? null;
+const initialCodeEl = preview?.querySelector("pre code") ?? preview?.querySelector("pre.vui-code-block") ?? null;
+const initialCodeText = initialCodeEl ? initialCodeEl.textContent : null;
+if (initialCodeEl && initialCodeText) {
+  renderHighlightedCode(initialCodeEl, initialCodeText);
+}
 
 function parseBooleanFlag(tagAttrs, flag) {
   const explicitFalse = new RegExp(`\\b${flag}\\s*=\\s*\\{\\s*false\\s*\\}`).test(tagAttrs);
@@ -241,9 +262,13 @@ function recompileFromEditor() {
     if (btn) btn.textContent = parsed.buttonText;
   }
   if (parsed.scssBlock) {
-    const codeEl = preview.querySelector("pre code");
+    const codeEl = preview.querySelector("pre code") ?? preview.querySelector("pre.vui-code-block");
     if (codeEl) {
-      codeEl.textContent = `$vui-compiled-rule: static !default;\n@layer vui.components {\n  .vui-compiled { ${parsed.scssBlock} }\n}`;
+      renderHighlightedCode(
+        codeEl,
+        `$vui-compiled-rule: static !default;\n@layer vui.components {\n  .vui-compiled { ${parsed.scssBlock} }\n}`,
+        "scss"
+      );
     }
     appendLog(routerLog, "compiler: decomposed styled template -> static @layer SCSS (0ms runtime CSS)");
   }
@@ -267,9 +292,8 @@ function resetPlaygroundSnapshot(originLabel) {
     const btn = findPrimaryPreviewButton();
     if (btn) btn.textContent = initialBtnText;
   }
-  if (initialCodeText !== null) {
-    const codeEl = preview?.querySelector("pre code");
-    if (codeEl) codeEl.textContent = initialCodeText;
+  if (initialCodeEl && initialCodeText !== null) {
+    renderHighlightedCode(initialCodeEl, initialCodeText);
   }
   setSyncState("live");
   appendLog(stateLog, `${originLabel} -> $reset() restored initial recipe snapshot`);
