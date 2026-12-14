@@ -74,7 +74,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: `MUI ${qMui.singleButton.runtimeStyleEngineGzipBytes.toLocaleString("en-US")} B / AntD ${qAnt.singleButton.runtimeStyleEngineGzipBytes.toLocaleString("en-US")} B / StyleX ${(qStyleX?.singleButton?.runtimeStyleEngineGzipBytes ?? 1762).toLocaleString("en-US")} B / Radix 0 B`,
       peerValue: qMui.singleButton.runtimeStyleEngineGzipBytes,
       speedup: "Zero runtime",
-      provenance: "Measured (qualification)",
+      provenance: "V1 qual",
       raceTarget: "button",
       defaultScale: 1000
     },
@@ -90,7 +90,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: `MUI ${qMui.singleButton.totalGzipBytes.toLocaleString("en-US")} B / AntD ${qAnt.singleButton.totalGzipBytes.toLocaleString("en-US")} B / Raw HTML ${qRaw.singleButton.totalGzipBytes} B`,
       peerValue: qMui.singleButton.totalGzipBytes,
       speedup: formatRatio(qMui.singleButton.totalGzipBytes, qVui.singleButton.totalGzipBytes, "smaller vs MUI"),
-      provenance: "Measured (qualification)",
+      provenance: "V1 qual",
       raceTarget: "button",
       defaultScale: 1000
     },
@@ -106,7 +106,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "External Select suites unmeasured in repo -- run Test Live simulation",
       peerValue: null,
       speedup: "Native <select>",
-      provenance: "Measured (dist) + Live",
+      provenance: "Dist + live",
       raceTarget: "select",
       defaultScale: 1000
     },
@@ -122,7 +122,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: `Raw HTML ${cRaw.domMount100Rows.medianMs.toFixed(3)} ms (Node SimDocument; external UI libraries unmeasured)`,
       peerValue: cRaw.domMount100Rows.medianMs,
       speedup: `${(cVui.domMount100Rows.medianMs / cRaw.domMount100Rows.medianMs).toFixed(1)}x vs Raw HTML`,
-      provenance: "Measured (SimDocument)",
+      provenance: "SimDoc",
       raceTarget: "datatable",
       defaultScale: 1000
     },
@@ -138,7 +138,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: `Raw HTML ${tRaw.paint.medianMs} ms / AntD ${tAnt.paint.medianMs} ms / MUI ${tMui.paint.medianMs} ms`,
       peerValue: tMui.paint.medianMs,
       speedup: `${formatRatio(tMui.paint.medianMs, tVui.paint.medianMs, "faster vs MUI")} (ties AntD/HTML)`,
-      provenance: "Measured (Chromium)",
+      provenance: "Chromium",
       raceTarget: "datatable",
       defaultScale: 1000
     },
@@ -154,7 +154,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: `Raw HTML ${tRaw.hydration.medianMs} ms / MUI ${tMui.hydration.medianMs} ms / AntD ${tAnt.hydration.medianMs} ms`,
       peerValue: tMui.hydration.medianMs,
       speedup: formatRatio(tMui.hydration.medianMs, tVui.hydration.medianMs, "faster vs MUI"),
-      provenance: "Measured (Chromium)",
+      provenance: "Chromium",
       raceTarget: "datatable",
       defaultScale: 1000
     },
@@ -170,7 +170,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: `Raw HTML ${tRaw.update.medianMs} ms / MUI ${tMui.update.medianMs} ms / AntD ${tAnt.update.medianMs} ms (excludes input delay/paint)`,
       peerValue: tMui.update.medianMs,
       speedup: formatRatio(tMui.update.medianMs, tVui.update.medianMs, "faster vs MUI"),
-      provenance: "Measured (Chromium)",
+      provenance: "Chromium",
       raceTarget: "button",
       defaultScale: 1000
     },
@@ -186,7 +186,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Architectural simulation (windowed vs full DOM mount) -- click Test Live",
       peerValue: null,
       speedup: "O(window) DOM",
-      provenance: "Target (Live sim)",
+      provenance: "Live sim",
       raceTarget: "datatable",
       defaultScale: 5000
     },
@@ -202,7 +202,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Verified in Node dom-harness (bench/run-bench.ts); external peers unmeasured",
       peerValue: null,
       speedup: "0 unchanged rows",
-      provenance: "Measured (run-bench.ts)",
+      provenance: "Harness",
       raceTarget: "datatable",
       defaultScale: 1000
     },
@@ -218,7 +218,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Static CSS custom property swap vs runtime style-sheet re-injection -- click Test Live",
       peerValue: null,
       speedup: "0 style writes",
-      provenance: "Target (Live sim)",
+      provenance: "Live sim",
       raceTarget: "button",
       defaultScale: 1000
     },
@@ -234,7 +234,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Unmeasured in cross-library heap harness -- inspect wrapper depth in Test Live",
       peerValue: null,
       speedup: "1-element depth",
-      provenance: "Target (Live sim)",
+      provenance: "Live sim",
       raceTarget: "datatable",
       defaultScale: 1000
     },
@@ -250,7 +250,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "5 themes + forced-colors + 18 Lighthouse accessibility audits verified in CI",
       peerValue: null,
       speedup: axeViolations === 0 ? "0 violations" : `${axeViolations} found`,
-      provenance: "Measured (axe-core)",
+      provenance: "Axe-core",
       raceTarget: "select",
       defaultScale: 100
     }
@@ -269,7 +269,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Measured from live packages/state/src/index.ts (Pinia setup + copy-on-write Proxy + SSR, esbuild + gzip9)",
       peerValue: null,
       speedup: `${(stateCoreGzip / 1024).toFixed(2)} KiB`,
-      provenance: "Measured (live esbuild)",
+      provenance: "Esbuild",
       raceTarget: "state",
       defaultScale: 1000
     },
@@ -285,7 +285,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Measured from live packages/state/src/records.ts (esbuild + gzip9); external peers unmeasured",
       peerValue: null,
       speedup: `${(stateRecGzip / 1024).toFixed(2)} KiB`,
-      provenance: "Measured (live esbuild)",
+      provenance: "Esbuild",
       raceTarget: "state",
       defaultScale: 1000
     },
@@ -301,7 +301,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Prior @susanbdev/state baseline: 116.14 ms (external libraries unmeasured)",
       peerValue: 116.14,
       speedup: "-43.0% vs prior",
-      provenance: "Measured (BASELINE.md)",
+      provenance: "Baseline",
       raceTarget: "state",
       defaultScale: 1000
     },
@@ -317,7 +317,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Verified in packages/state Chromium e2e; run indexed vs linear scan in Test Live",
       peerValue: null,
       speedup: "O(slice) notify",
-      provenance: "Verified (state e2e) + Live",
+      provenance: "State E2E",
       raceTarget: "state",
       defaultScale: 5000
     },
@@ -333,7 +333,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Prior @susanbdev/state baseline: 51.93 ms (external libraries unmeasured)",
       peerValue: 51.93,
       speedup: "-3.4% vs prior",
-      provenance: "Measured (BASELINE.md)",
+      provenance: "Baseline",
       raceTarget: "state",
       defaultScale: 1000
     },
@@ -349,7 +349,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Prior @susanbdev/state baseline: 15.03 ms (external libraries unmeasured)",
       peerValue: 15.03,
       speedup: "+4.9% vs prior",
-      provenance: "Measured (BASELINE.md)",
+      provenance: "Baseline",
       raceTarget: "state",
       defaultScale: 1000
     },
@@ -365,7 +365,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Prior @susanbdev/state baseline: 170.74 ms (-99.2% reduction)",
       peerValue: 170.74,
       speedup: formatRatio(170.74, 1.4, "faster vs prior"),
-      provenance: "Measured (BASELINE.md)",
+      provenance: "Baseline",
       raceTarget: "state",
       defaultScale: 5000
     },
@@ -381,7 +381,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Unindexed Array scan baseline: 225.387 ms (same benchmark harness)",
       peerValue: 225.387,
       speedup: formatRatio(225.387, 0.247, "faster vs Array"),
-      provenance: "Measured (RECORDS.md)",
+      provenance: "Records",
       raceTarget: "state",
       defaultScale: 5000
     },
@@ -397,7 +397,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Unindexed Array baseline: 197.152 ms (same benchmark harness)",
       peerValue: 197.152,
       speedup: formatRatio(197.152, 0.415, "faster vs Array"),
-      provenance: "Measured (RECORDS.md)",
+      provenance: "Records",
       raceTarget: "state",
       defaultScale: 5000
     },
@@ -413,7 +413,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Unindexed Array baseline: 38.628 ms (same benchmark harness)",
       peerValue: 38.628,
       speedup: formatRatio(38.628, 2.567, "faster vs Array"),
-      provenance: "Measured (RECORDS.md)",
+      provenance: "Records",
       raceTarget: "state",
       defaultScale: 5000
     },
@@ -429,7 +429,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Unmeasured in cross-library heap suite -- compare indexed dispatch in Test Live",
       peerValue: null,
       speedup: "Zero Proxy",
-      provenance: "Target (Live sim)",
+      provenance: "Live sim",
       raceTarget: "state",
       defaultScale: 1000
     },
@@ -445,7 +445,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Verified in packages/state Playwright e2e (eager + delayed); external peers unmeasured",
       peerValue: null,
       speedup: "Per-request scope",
-      provenance: "Verified (state e2e)",
+      provenance: "State E2E",
       raceTarget: "state",
       defaultScale: 1000
     }
@@ -466,7 +466,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Deferred router spec -- click Test Live to compare O(1) trie vs regex scan",
       peerValue: null,
       speedup: "O(1) lookup",
-      provenance: "Deferred spec (Live sim)",
+      provenance: "Spec + sim",
       raceTarget: "router",
       defaultScale: 1000
     },
@@ -482,7 +482,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Deferred router spec -- run route match simulation in Test Live",
       peerValue: null,
       speedup: "Zero regex scan",
-      provenance: "Deferred spec (Live sim)",
+      provenance: "Spec + sim",
       raceTarget: "router",
       defaultScale: 1000
     },
@@ -498,7 +498,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Deferred router spec -- external routers require equivalent full-stack SSR fixture",
       peerValue: null,
       speedup: "Pre-navigation",
-      provenance: "Deferred spec (Live sim)",
+      provenance: "Spec + sim",
       raceTarget: "router",
       defaultScale: 1000
     },
@@ -514,7 +514,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Deferred router spec -- repeat route assets served from cache",
       peerValue: null,
       speedup: "Cached target",
-      provenance: "Deferred spec (Live sim)",
+      provenance: "Spec + sim",
       raceTarget: "router",
       defaultScale: 1000
     },
@@ -530,7 +530,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Single-flight in-memory key deduplication architectural target",
       peerValue: null,
       speedup: "Single-flight",
-      provenance: "Deferred spec (Live sim)",
+      provenance: "Spec + sim",
       raceTarget: "router",
       defaultScale: 1000
     },
@@ -546,7 +546,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Deferred router spec -- lifecycle ordering interactive in Cookbook",
       peerValue: null,
       speedup: "Deterministic",
-      provenance: "Deferred spec (Live sim)",
+      provenance: "Spec + sim",
       raceTarget: "router",
       defaultScale: 1000
     },
@@ -562,7 +562,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Coordinates with @susanbdev/lifecycle useMotion; external routers unmeasured",
       peerValue: null,
       speedup: "0 JS spring loop",
-      provenance: "Deferred spec (Live sim)",
+      provenance: "Spec + sim",
       raceTarget: "router",
       defaultScale: 1000
     },
@@ -578,7 +578,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "CSS @starting-style and View Transitions avoid JS frame polling",
       peerValue: null,
       speedup: "Zero JS reflow",
-      provenance: "Deferred spec (Live sim)",
+      provenance: "Spec + sim",
       raceTarget: "router",
       defaultScale: 1000
     },
@@ -594,7 +594,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Deferred router spec -- external routers unmeasured in this repo",
       peerValue: null,
       speedup: "No refetch",
-      provenance: "Deferred spec (Live sim)",
+      provenance: "Spec + sim",
       raceTarget: "router",
       defaultScale: 1000
     },
@@ -610,7 +610,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Delivery package not yet published; Next.js / React Router / TanStack unmeasured",
       peerValue: null,
       speedup: "Deferred",
-      provenance: "Deferred spec (Live sim)",
+      provenance: "Spec + sim",
       raceTarget: "router",
       defaultScale: 1000
     },
@@ -626,7 +626,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Verified in checkpoint-3 lifecycle unit tests (prefers-reduced-motion: reduce)",
       peerValue: null,
       speedup: "Instant sync",
-      provenance: "Verified (@susanbdev/lifecycle)",
+      provenance: "Lifecycle",
       raceTarget: "router",
       defaultScale: 100
     }
@@ -645,7 +645,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "All styled templates erased at build time; compare runtime hashing in Test Live",
       peerValue: null,
       speedup: "0 ms runtime",
-      provenance: "Measured (build audit)",
+      provenance: "Build audit",
       raceTarget: "compiler",
       defaultScale: 1000
     },
@@ -661,7 +661,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: `MUI Emotion ${qMui.singleButton.runtimeStyleEngineGzipBytes.toLocaleString("en-US")} B / AntD CSSinJS ${qAnt.singleButton.runtimeStyleEngineGzipBytes.toLocaleString("en-US")} B / StyleX ${(qStyleX?.singleButton?.runtimeStyleEngineGzipBytes ?? 1762).toLocaleString("en-US")} B`,
       peerValue: qMui.singleButton.runtimeStyleEngineGzipBytes,
       speedup: "0 B shipped",
-      provenance: "Measured (qualification)",
+      provenance: "V1 qual",
       raceTarget: "compiler",
       defaultScale: 1000
     },
@@ -677,7 +677,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: `Bootstrap monolithic CSS ${cBoot.singleButton.cssGzipBytes.toLocaleString("en-US")} B (MUI/AntD emit runtime CSS via JS)`,
       peerValue: cBoot.singleButton.cssGzipBytes,
       speedup: formatRatio(cBoot.singleButton.cssGzipBytes, cVui.singleButton.cssGzipBytes, "smaller vs Bootstrap"),
-      provenance: "Measured (competitive)",
+      provenance: "Competitive",
       raceTarget: "compiler",
       defaultScale: 1000
     },
@@ -693,7 +693,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: `Bootstrap full CSS ${cBoot.fullAggregateCssGzipBytes.toLocaleString("en-US")} B (Tailwind/AntD full CSS unmeasured)`,
       peerValue: cBoot.fullAggregateCssGzipBytes,
       speedup: formatRatio(cBoot.fullAggregateCssGzipBytes, aggCss, "smaller vs Bootstrap"),
-      provenance: "Measured (live build)",
+      provenance: "Live build",
       raceTarget: "compiler",
       defaultScale: 1000
     },
@@ -709,7 +709,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Delivery research deferred (AGENTS.md Sec. 4) -- explore chunk model in Test Live",
       peerValue: null,
       speedup: "Deferred target",
-      provenance: "Deferred spec (Live sim)",
+      provenance: "Spec + sim",
       raceTarget: "compiler",
       defaultScale: 1000
     },
@@ -725,7 +725,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "External bundlers (Vite/Next.js SWC/Webpack) unmeasured -- run Test Live simulation",
       peerValue: null,
       speedup: "Deferred target",
-      provenance: "Deferred spec (Live sim)",
+      provenance: "Spec + sim",
       raceTarget: "compiler",
       defaultScale: 1000
     },
@@ -741,7 +741,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Static docs emit zero unload/WebSocket locks; hosted peer timings unmeasured",
       peerValue: null,
       speedup: "Static HTML",
-      provenance: "Target (Live sim)",
+      provenance: "Live sim",
       raceTarget: "compiler",
       defaultScale: 1000
     },
@@ -757,7 +757,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Local loopback workerd only (retained V1 snapshot; no external peer SSR run)",
       peerValue: null,
       speedup: "Loopback sample",
-      provenance: "Measured (workerd)",
+      provenance: "Workerd",
       raceTarget: "compiler",
       defaultScale: 1000
     },
@@ -773,7 +773,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Local loopback workerd only (retained V1 snapshot; no external peer SSR run)",
       peerValue: null,
       speedup: "Loopback sample",
-      provenance: "Measured (workerd)",
+      provenance: "Workerd",
       raceTarget: "compiler",
       defaultScale: 1000
     },
@@ -789,7 +789,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: `Raw HTML ${cRaw.ssrRender200Rows.medianMs.toFixed(3)} ms / MUI ${cMui.ssrRender200Rows.medianMs.toFixed(2)} ms / AntD ${cAnt.ssrRender200Rows.medianMs.toFixed(2)} ms`,
       peerValue: cMui.ssrRender200Rows.medianMs,
       speedup: formatRatio(cMui.ssrRender200Rows.medianMs, cVui.ssrRender200Rows.medianMs, "faster vs MUI"),
-      provenance: model?.fresh ? "Measured (live run)" : "Measured (competitive)",
+      provenance: model?.fresh ? "Live run" : "Competitive",
       raceTarget: "compiler",
       defaultScale: 1000
     },
@@ -805,7 +805,7 @@ export function buildSubmoduleBenchmarks(model) {
       peerLabel: "Static assembly manifest verified twice per build (build-static-docs.mjs)",
       peerValue: null,
       speedup: "Bit-exact",
-      provenance: "Measured (CI gate)",
+      provenance: "CI gate",
       raceTarget: "compiler",
       defaultScale: 100
     }

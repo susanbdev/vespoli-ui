@@ -120,7 +120,7 @@ function HeroSummary({ heroMetrics, totalCount }) {
 
 function SubmoduleArena({ submodules, totalCount }) {
   return h(Section, { id: "submodule-benchmarks", title: "Submodule Benchmarks (ui, state, router, compiler)" },
-    h(Paragraph, null, `Switch between all four Vespoli submodules or expand all ${totalCount} metrics at once. Verified repository measurements are clearly separated from deferred architectural specs. Clicking Test Live runs isolated sandbox="allow-scripts" architectural micro-benchmarks in your browser; see V1 qualification below for retained real-package Chromium trials.`),
+    h(Paragraph, null, `Switch between all four Vespoli submodules or expand all ${totalCount} metrics at once. Verified repository measurements are clearly separated from deferred architectural specs. Clicking Test Live runs 4 parallel same-origin swim-lane micro-benchmarks in your browser; see V1 qualification below for retained real-package Chromium trials.`),
     h("div", { className: "bench-tabs", role: "tablist", "aria-label": "Vespoli submodule benchmarks" },
       ...submodules.map((sub, idx) =>
         h("button", {
@@ -159,8 +159,16 @@ function SubmoduleArena({ submodules, totalCount }) {
           }, `Run Live ${sub.id} Race`)
         ),
         h("div", { className: "benchmark-scroll", tabIndex: 0, role: "region", "aria-label": `${sub.label} metrics` },
-          h(Table, null,
+          h(Table, { className: "bench-matrix-table" },
             h("caption", { className: "benchmark-caption" }, `${sub.label} (${sub.metrics.length} metrics of ${totalCount} total)`),
+            h("colgroup", null,
+              h("col", { className: "bench-col-metric" }),
+              h("col", { className: "bench-col-vespoli" }),
+              h("col", { className: "bench-col-peers" }),
+              h("col", { className: "bench-col-summary" }),
+              h("col", { className: "bench-col-basis" }),
+              h("col", { className: "bench-col-action" })
+            ),
             h(TableHead, null, h(TableRow, null,
               h(HeaderCell, { scope: "col" }, "Metric"),
               h(HeaderCell, { scope: "col" }, "Vespoli"),
@@ -178,7 +186,7 @@ function SubmoduleArena({ submodules, totalCount }) {
                 "data-metric-row": metric.id
               },
               h(HeaderCell, { scope: "row" }, metric.name),
-              h(TableCell, { className: "bench-num" },
+              h(TableCell, { className: "bench-val-cell" },
                 h("div", { className: "bench-metric-cell" },
                   h("span", null, metric.vespoliDisplay),
                   pct !== null && h("progress", {
@@ -200,9 +208,9 @@ function SubmoduleArena({ submodules, totalCount }) {
                   })
                 )
               ),
-              h(TableCell, { className: "bench-num" }, h("span", { className: "bench-speedup" }, metric.speedup)),
-              h(TableCell, null, h("span", { className: "bench-provenance" }, metric.provenance)),
-              h(TableCell, null,
+              h(TableCell, { className: "bench-summary-cell" }, h("span", { className: "bench-speedup" }, metric.speedup)),
+              h(TableCell, { className: "bench-basis-cell" }, h("span", { className: "bench-provenance" }, metric.provenance)),
+              h(TableCell, { className: "bench-action-cell" },
                 h("button", {
                   type: "button",
                   className: "bench-test-btn",
@@ -231,7 +239,7 @@ function SubmoduleArena({ submodules, totalCount }) {
       h("h3", { id: "race-arena-title", className: "bench-arena-title", tabIndex: -1 }, "Live Browser Race Arena"),
       h("button", { type: "button", id: "race-close-btn", className: "docs-action-btn" }, "Close Arena")
     ),
-    h(Paragraph, { muted: true }, "Equal-count architectural micro-benchmark comparing static CSS vs runtime CSS hashing, O(1) indexed slice dispatch vs linear scan, static route trie vs regex scan, and coalesced bundle lookup vs split manifests inside sandboxed iframes. These are architectural simulations, not bundled vendor packages; see V1 qualification below for real-package Chromium trials."),
+    h(Paragraph, { muted: true, className: "bench-arena-note" }, "Equal-count architectural micro-benchmark comparing static CSS vs runtime CSS hashing, O(1) slice dispatch vs linear scan, static route trie vs regex scan, and coalesced bundle lookup vs split manifests across 4 parallel same-origin swim-lane frames."),
     h("div", { className: "bench-arena-controls" },
       h(Field, null,
         h(Label, { htmlFor: "race-target" }, "Target"),
@@ -244,7 +252,7 @@ function SubmoduleArena({ submodules, totalCount }) {
       h(Button, { type: "button", variant: "primary", compact: true, id: "race-run-btn" }, "Run Fresh Race")
     ),
     h("p", { id: "race-arena-status", className: "docs-filter-count", role: "status", "aria-live": "polite" },
-      "Ready to execute isolated sandboxed iframe swim lanes with performance.mark() and rAF paint confirmation."),
+      "Ready to execute 4 same-origin swim-lane frames with performance.mark() and rAF paint confirmation."),
     h("div", { id: "race-lanes-host", className: "bench-lane-stack" }))
   );
 }
