@@ -245,6 +245,20 @@ function summarizeCompletedRace() {
     ? "paint paused (offscreen)"
     : `${winner.paintMs.toFixed(2)} ms paint`;
 
+  for (const lane of all) {
+    const paintText = lane.paintTimedOut
+      ? "paint paused"
+      : `paint ${lane.paintMs.toFixed(2)} ms`;
+    if (lane === winner && spread >= 0.1) {
+      lane.timeEl.textContent = `WINNER | exec ${lane.execMs.toFixed(2)} ms | ${paintText}`;
+    } else if (spread >= 0.1 && winner.execMs >= 0.05) {
+      const ratio = (lane.execMs / winner.execMs).toFixed(1);
+      lane.timeEl.textContent = `exec ${lane.execMs.toFixed(2)} ms | ${paintText} (${ratio}x)`;
+    } else {
+      lane.timeEl.textContent = `exec ${lane.execMs.toFixed(2)} ms | ${paintText}`;
+    }
+  }
+
   if (spread < 0.1) {
     arenaStatus.textContent = `Race complete -- Within timer resolution (tie: ${winner.execMs.toFixed(2)} ms to ${slowest.execMs.toFixed(2)} ms exec; ranked by exec time).`;
     return;
@@ -264,6 +278,7 @@ function launchRace(labelText) {
   const profiles = LANE_PROFILES.get(target) || LANE_PROFILES.get("button");
   const activeTheme = readActiveTheme();
   const rotation = raceRunSeq % profiles.length;
+  const runId = raceRunSeq;
   raceRunSeq += 1;
 
   arena.hidden = false;
@@ -271,10 +286,34 @@ function launchRace(labelText) {
     arenaTitle.textContent = `Live Browser Race Arena -- ${labelText || targetLabel}`;
   }
   if (arenaStatus) {
-    arenaStatus.textContent = `Running fresh isolated sandbox="allow-scripts" swim lanes (${target}, scale=${scale.toLocaleString("en-US")})...`;
+    arenaStatus.textContent = `Running 4 isolated swim lanes (${target}, scale=${scale.toLocaleString("en-US")})...`;
   }
 
   const pendingLaunch = [];
+  let started = false;
+  let loadedCount = 0;
+
+  function fireAllLanes() {
+    if (started || raceTimedOut) return;
+    started = true;
+    for (let i = 0; i < pendingLaunch.length; i++) {
+      const item = pendingLaunch[(i + rotation) % pendingLaunch.length];
+      if (!laneStateMap.has(item.laneId) || item.entry.transferred) continue;
+      const win = item.frame.contentWindow;
+      if (!win) continue;
+      try {
+        win.postMessage(
+          { type: "race-init", laneId: item.laneId, lib: item.profile.lib, target, scale, theme: activeTheme },
+          window.location.origin,
+          [item.channel.port2]
+        );
+        item.entry.transferred = true;
+      } catch {
+        // Frame may have been removed before launch completed.
+      }
+    }
+  }
+
   for (const profile of profiles) {
     const laneId = generateLaneId();
     const channel = new MessageChannel();
@@ -300,7 +339,7 @@ function launchRace(labelText) {
 
     const frame = document.createElement("iframe");
     frame.className = "bench-lane-frame";
-    frame.setAttribute("sandbox", "allow-scripts");
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
     frame.setAttribute("title", `${profile.label} isolated benchmark lane`);
 
     const entry = {
@@ -348,31 +387,21 @@ function launchRace(labelText) {
 
     const onLoad = () => {
       if (!laneStateMap.has(laneId) || raceTimedOut) return;
-      const win = frame.contentWindow;
-      if (!win) return;
-      try {
-        win.postMessage(
-          { type: "race-init", laneId, lib: profile.lib, target, scale, theme: activeTheme },
-          "*",
-          [channel.port2]
-        );
-        entry.transferred = true;
-      } catch {
-        // Frame may have been removed before load completed.
+      loadedCount += 1;
+      if (loadedCount >= pendingLaunch.length) {
+        requestAnimationFrame(fireAllLanes);
       }
     };
 
     card.append(head, progress);
     lanesHost.append(card);
-    pendingLaunch.push({ card, frame, onLoad });
+    pendingLaunch.push({ card, frame, onLoad, laneId, profile, channel, entry });
   }
 
-  // Rotate iframe mount/load order across runs to reduce top-lane launch bias
-  // without triggering a premature about:blank load event.
   for (let i = 0; i < pendingLaunch.length; i++) {
     const item = pendingLaunch[(i + rotation) % pendingLaunch.length];
     item.frame.addEventListener("load", item.onLoad, { once: true });
-    item.frame.src = "race-lane.html";
+    item.frame.src = `race-lane.html?run=${runId}&lane=${i}`;
     item.card.append(item.frame);
   }
 

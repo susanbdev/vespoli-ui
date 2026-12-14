@@ -208,7 +208,7 @@ export function SelectionAndFilteringExample() {
 export function DenseVirtualTableExample() {
   const totalRows = 5_000;
   const rowHeight = 36;
-  const win = computeVirtualRange(720, 180, rowHeight, totalRows, 2);
+  const win = computeVirtualRange(0, 180, rowHeight, totalRows, 2);
 
   const visibleIndices: number[] = [];
   for (let i = win.startIndex; i < win.endIndex; i += 1) {
@@ -217,32 +217,39 @@ export function DenseVirtualTableExample() {
 
   return (
     <Stack gap={3}>
-      <Table aria-label="Virtualized deployment telemetry">
-        <TableHead>
-          <TableRow>
-            <HeaderCell aria-sort="ascending">Sequence</HeaderCell>
-            <HeaderCell>Service</HeaderCell>
-            <HeaderCell>Status</HeaderCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {win.topSpacerBits.map((bit) => (
-            <VirtualSpacer key={`top-${bit}`} bit={bit} />
-          ))}
-          {visibleIndices.map((idx) => (
-            <TableRow key={idx} selected={idx === win.startIndex}>
-              <TableCell>#{idx + 1}</TableCell>
-              <TableCell>edge-worker-{idx % 12}</TableCell>
-              <TableCell>
-                <Badge tone="accent">healthy</Badge>
-              </TableCell>
+      <div
+        className="docs-virtual-viewport"
+        tabIndex={0}
+        role="region"
+        aria-label="Virtualized deployment telemetry viewport"
+      >
+        <Table aria-label="Virtualized deployment telemetry">
+          <TableHead>
+            <TableRow>
+              <HeaderCell aria-sort="ascending">Sequence</HeaderCell>
+              <HeaderCell>Service</HeaderCell>
+              <HeaderCell>Status</HeaderCell>
             </TableRow>
-          ))}
-          {win.bottomSpacerBits.map((bit) => (
-            <VirtualSpacer key={`bot-${bit}`} bit={bit} />
-          ))}
-        </TableBody>
-      </Table>
+          </TableHead>
+          <TableBody>
+            {win.topSpacerBits.map((bit) => (
+              <VirtualSpacer key={`top-${bit}`} bit={bit} />
+            ))}
+            {visibleIndices.map((idx) => (
+              <TableRow key={idx} selected={idx === win.startIndex}>
+                <TableCell>#{idx + 1}</TableCell>
+                <TableCell>edge-worker-{idx % 12}</TableCell>
+                <TableCell>
+                  <Badge tone="accent">healthy</Badge>
+                </TableCell>
+              </TableRow>
+            ))}
+            {win.bottomSpacerBits.map((bit) => (
+              <VirtualSpacer key={`bot-${bit}`} bit={bit} />
+            ))}
+          </TableBody>
+        </Table>
+      </div>
 
       <Pagination aria-label="Telemetry pages">
         <Button variant="quiet" compact>

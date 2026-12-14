@@ -159,7 +159,7 @@ function SubmoduleArena({ submodules, totalCount }) {
           }, `Run Live ${sub.id} Race`)
         ),
         h("div", { className: "benchmark-scroll", tabIndex: 0, role: "region", "aria-label": `${sub.label} metrics` },
-          h(Table, null,
+          h(Table, { className: "bench-matrix-table" },
             h("caption", { className: "benchmark-caption" }, `${sub.label} (${sub.metrics.length} metrics of ${totalCount} total)`),
             h(TableHead, null, h(TableRow, null,
               h(HeaderCell, { scope: "col" }, "Metric"),
